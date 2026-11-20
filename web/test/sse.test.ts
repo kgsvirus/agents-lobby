@@ -13,12 +13,13 @@ const wire = (id: number, from = 'boss', to: string | null = null): string =>
 
 describe('subscribeStream', () => {
   it('dispatches message.created frames to the row callback', () => {
-    vi.stubGlobal('EventSource', FakeEventSource);
+    const fake = new FakeEventSource();
+    vi.stubGlobal('EventSource', vi.fn(() => fake));
     const onRow = vi.fn();
     const es = subscribeStream(onRow);
     expect(es).toBeInstanceOf(FakeEventSource);
     expect(es.url).toBe('/api/events');
-    es.emit('message.created', wire(1));
+    fake.emit('message.created', wire(1));
     expect(onRow).toHaveBeenCalledWith(expect.objectContaining({ id: 1, from: 'boss' }));
   });
 
@@ -53,5 +54,31 @@ describe('subscribeStream', () => {
     fake.emit('message.created', wire(3, 'taskflow', 'boss'));
     fake.emit('message.created', wire(5, 'boss'));
     expect(rows).toEqual([3, 5]);
+  });
+
+  it('dispatches ephemeral typing frames to the typing callback', () => {
+    const fake = new FakeEventSource();
+    vi.stubGlobal('EventSource', vi.fn(() => fake));
+    const onTyping = vi.fn();
+    subscribeStream(() => {}, onTyping);
+
+    fake.emit('typing', JSON.stringify({ name: 'boss', phase: 'thinking' }));
+    fake.emit('typing', JSON.stringify({ name: 'ruben', phase: null }));
+
+    expect(onTyping).toHaveBeenNthCalledWith(1, { name: 'boss', phase: 'thinking' });
+    expect(onTyping).toHaveBeenNthCalledWith(2, { name: 'ruben', phase: null });
+  });
+
+  it('ignores malformed typing frames without touching the row callback', () => {
+    const fake = new FakeEventSource();
+    vi.stubGlobal('EventSource', vi.fn(() => fake));
+    const onRow = vi.fn();
+    const onTyping = vi.fn();
+    subscribeStream(onRow, onTyping);
+
+    fake.emit('typing', 'not json');
+
+    expect(onTyping).not.toHaveBeenCalled();
+    expect(onRow).not.toHaveBeenCalled();
   });
 });

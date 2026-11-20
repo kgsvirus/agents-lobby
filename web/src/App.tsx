@@ -11,8 +11,10 @@ import { ProjectsNav } from './components/ProjectsSidebar';
 import { ProjectDetail } from './components/ProjectDetail';
 import { ChatFeed } from './components/ChatFeed';
 import { Composer } from './components/Composer';
+import { TypingIndicator } from './components/TypingIndicator';
 import { Sidebar, SidebarContent, SidebarInset, SidebarProvider } from './components/ui/sidebar';
 import { PHASES } from './lib/phases';
+import { typingInView } from './lib/typing';
 
 // Client-side only (static export; no SSR data fetching, no Server Actions,
 // no db access — decision 2). Sidebar collapse state is read in a mount
@@ -42,7 +44,8 @@ export default function App() {
     activity: false,
   });
   const [reloadKey, setReloadKey] = useState(0);
-  const { feed, failed: feedFailed, retry: retryFeed, loadOlder, recents } = useMessages(view, agents);
+  const { feed, failed: feedFailed, retry: retryFeed, loadOlder, recents, typing } = useMessages(view, agents);
+  const typingEntries = typingInView(typing, view, agents);
   const [theme, selectTheme] = useTheme();
 
   useEffect(() => {
@@ -200,6 +203,9 @@ export default function App() {
               onRetry={retryFeed}
               onLoadOlder={loadOlder}
               resetKey={viewKey(view)}
+              footer={
+                typingEntries.length > 0 ? <TypingIndicator entries={typingEntries} /> : null
+              }
             />
             <Composer
               key={`${view.kind}:${'name' in view ? view.name : ''}`}

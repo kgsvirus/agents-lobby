@@ -35,10 +35,16 @@ export type SessionResolver = (sessionId: string) => SessionResolution | null;
  *    wake-prompt echoes, and makes NO what-to-store decision.
  *  - kind "reply": session-reply capture (session.text.ended with text); from =
  *    resolved session name, to = null — chat routes it via its last-prompt
- *    record with the "boss" fallback (bridge.mjs:195). */
+ *    record with the "boss" fallback (bridge.mjs:195).
+ *  - kind "activity": ephemeral turn activity for the typing line. Only phase
+ *    starts and turn boundaries cross this boundary — deltas would be one
+ *    event per token. */
+export type ActivityPhase = 'thinking' | 'typing' | 'working' | 'done';
+
 export type NormalizedEvent =
   | { readonly kind: 'inbox'; readonly from: string; readonly to: string; readonly body: string; readonly sessionId: string; readonly ts: string }
-  | { readonly kind: 'reply'; readonly from: string; readonly to: string | null; readonly body: string; readonly sessionId: string; readonly ts: string };
+  | { readonly kind: 'reply'; readonly from: string; readonly to: string | null; readonly body: string; readonly sessionId: string; readonly ts: string }
+  | { readonly kind: 'activity'; readonly name: string; readonly sessionId: string; readonly phase: ActivityPhase; readonly ts: string };
 
 // --- Trust boundary: raw SSE envelope + the two consumed event types --------
 // Shapes verified against bridge.mjs's actual parsing paths (bridge.mjs:146-205):
@@ -61,6 +67,25 @@ const replyDataSchema = z.looseObject({
   text: z.string().min(1),
 });
 
+/** Phase starts and turn boundaries. Everything else (deltas, per-tool ends,
+ *  step events) is deliberately absent: the typing line changes a handful of
+ *  times per turn, not once per token or per tool result. */
+const ACTIVITY_PHASES: Readonly<Record<string, ActivityPhase>> = {
+  'session.execution.started': 'typing',
+  'session.reasoning.started': 'thinking',
+  'session.text.started': 'typing',
+  'session.tool.input.started': 'working',
+  'session.shell.started': 'working',
+  'session.execution.succeeded': 'done',
+  'session.execution.failed': 'done',
+  'session.execution.interrupted': 'done',
+  'session.idle': 'done',
+};
+
+const activityDataSchema = z.looseObject({
+  sessionID: z.string().min(1),
+});
+
 /** Pure, unit-tested. Raw (already JSON-parsed) SSE event + session resolution
  *  → NormalizedEvent | null. Malformed/unknown raw shapes → null (no throw, no
  *  any — bridge.mjs:154-165 skip semantics). `ts` defaults to now (capture
@@ -73,6 +98,15 @@ export function normalizeServerEvent(
   const envelope = sseEnvelopeSchema.safeParse(raw);
   if (!envelope.success) return null;
   const { type, data } = envelope.data;
+
+  const phase = ACTIVITY_PHASES[type];
+  if (phase !== undefined) {
+    const parsed = activityDataSchema.safeParse(data);
+    if (!parsed.success) return null;
+    const session = resolveSession(parsed.data.sessionID);
+    if (!session) return null; // unknown session → no typing line
+    return { kind: 'activity', name: session.name, sessionId: parsed.data.sessionID, phase, ts };
+  }
 
   if (type === 'session.inbox.enqueued') {
     const parsed = inboxDataSchema.safeParse(data);

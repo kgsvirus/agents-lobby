@@ -16,6 +16,8 @@ for cross-project work.
   header search, grouped filters (status / agent / tag) and a live item count.
   Seeded items stand in until a work-item store exists, and the board marks
   them `sample`
+- **Live activity** — the chat shows who is thinking, typing or working (per
+  the selected view) above the composer, with a wave-dots animation
 - **Markdown messages** — agent and boss messages render as markdown (GFM:
   tables, code blocks, links); raw HTML stays off and images render as links
 - **Identity model** — `Human:` messages carry direct human authority;

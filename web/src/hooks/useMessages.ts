@@ -4,6 +4,9 @@ import {
   Agent,
   Message,
   MessagePage,
+  TypingEntry,
+  TypingFrame,
+  TypingPhase,
   View,
   fetchMessages,
   isVisible,
@@ -64,6 +67,9 @@ export function useMessages(view: View, agents: Agent[]) {
   // ChatFeed showed skeletons forever. Track it so the UI can say so.
   const [failed, setFailed] = useState(false);
   const [reloadKey, setReloadKey] = useState(0);
+  // Ephemeral typing state (name -> phase). Rebuilt from the server snapshot on
+  // every stream open, so a missed clear cannot leave a stale line.
+  const [typing, setTyping] = useState<Map<string, TypingPhase>>(() => new Map());
   const viewRef = useRef<View>(view);
   viewRef.current = view;
   const agentsRef = useRef<Agent[]>(agents);
@@ -204,7 +210,19 @@ export function useMessages(view: View, agents: Agent[]) {
       }
       rerender();
     };
-    const es = subscribeStream((row) => append(row));
+    const applyTyping = (frame: TypingFrame): void => {
+      setTyping((prev) => {
+        if (frame.phase === null) {
+          if (!prev.has(frame.name)) return prev;
+          const next = new Map(prev);
+          next.delete(frame.name);
+          return next;
+        }
+        if (prev.get(frame.name) === frame.phase) return prev;
+        return new Map(prev).set(frame.name, frame.phase);
+      });
+    };
+    const es = subscribeStream((row) => append(row), applyTyping);
     // Catch up on EVERY stream open (F3): the initial fetch may have missed
     // rows that landed before the stream connected, and a reconnect after a
     // drop needs after=<newestId> (the SSE side ALSO replays missed events
@@ -294,6 +312,9 @@ export function useMessages(view: View, agents: Agent[]) {
       }
     };
     es.onopen = () => {
+      // A fresh connection re-sends the snapshot; drop what we had first so a
+      // record cleared while we were disconnected cannot linger.
+      setTyping(new Map());
       catchUp();
     };
     return () => es.close();
@@ -346,5 +367,7 @@ export function useMessages(view: View, agents: Agent[]) {
     retry: () => setReloadKey((k) => k + 1),
     loadOlder,
     recents: recents.current,
+    /** Active agents, for the typing line (filter by view at the call site). */
+    typing: [...typing].map(([name, phase]): TypingEntry => ({ name, phase })),
   };
 }

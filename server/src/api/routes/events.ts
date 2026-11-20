@@ -7,6 +7,7 @@
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import type { BusEvent } from '../../infrastructure/events/bus.js';
+import type { TypingPhase, TypingTracker } from '../../modules/chat/application/typing-tracker.js';
 import type { WireMessage } from '../../shared/schemas/wire.js';
 
 const HEARTBEAT_MS = 25_000;
@@ -30,6 +31,10 @@ export interface EventsRouteOptions {
    *  Test-only injection point (the real-listener SSE harness makes fake timers
    *  impractical); production never sets it, so behavior is unchanged. */
   readonly heartbeatMs?: number;
+  /** Ephemeral typing state (in-memory, never persisted). When present the
+   *  route writes an `event: typing` frame per active agent on connect and one
+   *  per phase change. Frames carry no `id`, so Last-Event-ID is unaffected. */
+  readonly typing?: TypingTracker;
 }
 
 export function eventsRoutes(app: FastifyInstance, opts: EventsRouteOptions): void {
@@ -123,9 +128,21 @@ export function eventsRoutes(app: FastifyInstance, opts: EventsRouteOptions): vo
 
       const heartbeat = setInterval(() => write(':hb\n\n'), opts.heartbeatMs ?? HEARTBEAT_MS);
       if (typeof heartbeat.unref === 'function') heartbeat.unref();
+      // Typing: snapshot first (a fresh tab sees what is already active), then
+      // live phase changes. No `id:` - these frames are ephemeral and must not
+      // advance the client's Last-Event-ID cursor.
+      let unsubscribeTyping: (() => void) | null = null;
+      if (opts.typing !== undefined) {
+        const typing = opts.typing;
+        const typingFrame = (name: string, phase: TypingPhase | null): string =>
+          `event: typing\ndata: ${JSON.stringify({ name, phase })}\n\n`;
+        for (const entry of typing.snapshot()) write(typingFrame(entry.name, entry.phase));
+        unsubscribeTyping = typing.subscribe((name, phase) => write(typingFrame(name, phase)));
+      }
       res.on('close', () => {
         clearInterval(heartbeat);
         unsubscribe();
+        unsubscribeTyping?.();
       });
       return reply;
     });

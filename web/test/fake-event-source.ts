@@ -11,7 +11,7 @@ export class FakeEventSource {
   closed = false;
   private listeners = new Map<string, Array<(e: { data?: string }) => void>>();
 
-  constructor(url: string) {
+  constructor(url = '/api/events') {
     this.url = url;
     FakeEventSource.instances.push(this);
   }

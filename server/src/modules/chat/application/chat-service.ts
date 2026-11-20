@@ -179,6 +179,9 @@ export class ChatService {
    *  observed-inbound reply attribution, the peer delivery-turn suppressor, and
    *  the boss wake trigger (peer-to-peer traffic does not wake boss). */
   async handleEvent(event: NormalizedEvent): Promise<void> {
+    // Activity is presentation-only (the typing line) - the composition root
+    // routes it to the typing tracker; it never becomes chat history.
+    if (event.kind === 'activity') return;
     if (event.kind === 'inbox') {
       // A delivered prompt is the session's next-turn boundary: whatever a
       // peer send armed is over (the body is already archived). The event is

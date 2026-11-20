@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef } from 'react';
+import { useLayoutEffect, useRef, type ReactNode } from 'react';
 import { LoaderCircle, MessageSquare } from 'lucide-react';
 import type { Message } from '../lib/api';
 import { MessageBubble } from './MessageBubble';
@@ -16,6 +16,7 @@ export function ChatFeed({
   onRetry,
   onLoadOlder,
   resetKey,
+  footer,
 }: {
   active?: boolean;
   msgs: Message[];
@@ -28,6 +29,9 @@ export function ChatFeed({
   onRetry?: () => void;
   onLoadOlder?: () => void;
   resetKey: string;
+  /** Rendered below the scroll area but INSIDE the messages surface (typing
+   *  line): part of the conversation container, never scrolling with it. */
+  footer?: ReactNode;
 }) {
   const ref = useRef<HTMLDivElement>(null);
   // display:none zeroes scrollTop, so when the module round-trips the feed
@@ -52,6 +56,22 @@ export function ChatFeed({
     // append height (the Chrome-only anchor bug, traced live).
     pending: null as null | { id: number; pos: number },
   });
+
+  const hasFooter = footer !== undefined && footer !== null;
+
+  useLayoutEffect(() => {
+    // The typing line is in the message flow (it scrolls with history, like a
+    // bubble). It appears AFTER the send's own scroll-to-bottom, so its height
+    // would sit below the fold and clip behind the composer. Follow it down
+    // when the reader is at (or within a row's height of) the bottom; leave a
+    // reader who scrolled up alone.
+    if (!active || !hasFooter) return;
+    const el = ref.current;
+    if (!el) return;
+    const distance = el.scrollHeight - el.scrollTop - el.clientHeight;
+    if (distance <= 40) el.scrollTo({ top: el.scrollHeight });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [hasFooter, active]);
 
   useLayoutEffect(() => {
     // Hidden feed: every measurement is 0/0, so scrolling and the
@@ -216,6 +236,7 @@ export function ChatFeed({
       ) : (
         msgs.map((m) => <MessageBubble key={m.id} m={m} directional={directional} />)
       )}
+      {footer}
     </div>
   );
 }

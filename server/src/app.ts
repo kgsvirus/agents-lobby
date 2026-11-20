@@ -26,6 +26,7 @@ import { ChatMessageRepository } from './modules/chat/infrastructure/message-rep
 import { readPeerAllowlist } from './modules/chat/infrastructure/peer-allowlist.js';
 import { SessionStore } from './api/middleware/session.js';
 import { ChatService } from './modules/chat/application/chat-service.js';
+import { createTypingTracker } from './modules/chat/application/typing-tracker.js';
 import { chatRoutes } from './modules/chat/presentation/routes.js';
 import { AgentMirrorRepository } from './modules/agents/infrastructure/agent-mirror-repository.js';
 import { AgentsService } from './modules/agents/application/agents-service.js';
@@ -70,6 +71,11 @@ export function buildApp(config: AppConfig, options: BuildAppOptions = {}): Fast
   const { sqlite, db } = openDatabase(config.dbPath);
   runMigrations(db, migrationsFolder());
   const bus = new EventBus(sqlite);
+  // Ephemeral per-agent activity for the chat's typing line: no table, no
+  // replay, swept so a lost end event cannot leave a permanent indicator.
+  const typing = createTypingTracker();
+  const typingSweep = setInterval(() => typing.sweep(), 30_000);
+  if (typeof typingSweep.unref === 'function') typingSweep.unref();
 
   // Phase 4 chat module wiring: store repository (same sqlite handle as the
   // bus — ingest transaction joins), per-request registry reader, injected
@@ -175,6 +181,7 @@ export function buildApp(config: AppConfig, options: BuildAppOptions = {}): Fast
   app.register(eventsRoutes, {
     messageFor,
     heartbeatMs: options.eventsHeartbeatMs,
+    typing,
   });
 
   // /ui static serving (decision 2): the web/ Next.js export, bridge cache
@@ -189,12 +196,20 @@ export function buildApp(config: AppConfig, options: BuildAppOptions = {}): Fast
   // an unhandled rejection. Session resolution re-reads the registry per
   // event line (bridge-faithful).
   const unsubscribeEvents = opencode.events.subscribe(
-    (event) => chat.handleEvent(event),
+    (event) => {
+      // Activity feeds the ephemeral typing line only; chat history never sees it.
+      if (event.kind === 'activity') {
+        typing.note(event.name, event.phase);
+        return;
+      }
+      return chat.handleEvent(event);
+    },
     createSessionResolver(() => registry.loadSync()),
   );
 
   app.addHook('onClose', async () => {
     unsubscribeEvents();
+    clearInterval(typingSweep);
     bus.close();
     sqlite.close();
   });

@@ -165,3 +165,56 @@ describe('pumpSseStream (bridge.mjs:146-159 port)', () => {
     expect(raws).toEqual([{ type: 'good' }]);
   });
 });
+
+// Activity events feed the chat's ephemeral typing line. Only turn-level
+// boundaries and phase starts cross the adapter: deltas would be an event per
+// token, and per-tool ends would flicker the indicator between tools.
+describe('normalizeServerEvent - activity', () => {
+  const activity = (type: string, sessionID = 'ses_dev') =>
+    normalizeServerEvent({ type, data: { sessionID } }, resolver, TS);
+
+  it('maps turn and phase starts to phases', () => {
+    expect(activity('session.execution.started')).toEqual({
+      kind: 'activity',
+      name: 'devx',
+      sessionId: 'ses_dev',
+      phase: 'typing',
+      ts: TS,
+    });
+    expect(activity('session.reasoning.started')).toMatchObject({ phase: 'thinking' });
+    expect(activity('session.text.started')).toMatchObject({ phase: 'typing' });
+    expect(activity('session.tool.input.started')).toMatchObject({ phase: 'working' });
+    expect(activity('session.shell.started')).toMatchObject({ phase: 'working' });
+  });
+
+  it('maps turn ends to done', () => {
+    for (const type of [
+      'session.execution.succeeded',
+      'session.execution.failed',
+      'session.execution.interrupted',
+      'session.idle',
+    ]) {
+      expect(activity(type)).toMatchObject({ kind: 'activity', phase: 'done' });
+    }
+  });
+
+  it('ignores deltas and per-tool ends', () => {
+    for (const type of [
+      'session.reasoning.delta',
+      'session.reasoning.ended',
+      'session.text.delta',
+      'session.tool.called',
+      'session.tool.success',
+      'session.tool.failed',
+      'session.tool.progress',
+      'session.shell.ended',
+      'session.step.started',
+    ]) {
+      expect(activity(type)).toBeNull();
+    }
+  });
+
+  it('drops activity for unknown sessions', () => {
+    expect(activity('session.execution.started', 'ses_unknown')).toBeNull();
+  });
+});

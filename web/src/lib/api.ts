@@ -37,6 +37,20 @@ export type View =
   | { kind: 'project'; name: string }
   | { kind: 'agent'; name: string };
 
+// Ephemeral activity for the typing line. Never persisted: the server sends a
+// snapshot on connect and one frame per phase change (`phase: null` clears).
+export type TypingPhase = 'thinking' | 'typing' | 'working';
+
+export interface TypingEntry {
+  name: string;
+  phase: TypingPhase;
+}
+
+export interface TypingFrame {
+  name: string;
+  phase: TypingPhase | null;
+}
+
 // Maps a View to the server's view param: all | boss | agent:<name> | project:<name>.
 export const viewParam = (view: View | null): string | null => {
   if (view === null) return null;
@@ -214,11 +228,22 @@ export const fetchMessages = async (
 // auto-reconnect is the safety net (on reconnect it sends Last-Event-ID and
 // the server replays missed events; the hook additionally catches up with
 // after=<newestId> on open).
-export const subscribeStream = (onRow: (m: Message) => void): EventSource => {
+export const subscribeStream = (
+  onRow: (m: Message) => void,
+  onTyping?: (frame: TypingFrame) => void,
+): EventSource => {
   const es = new EventSource(`${API_BASE}/api/events`);
   es.addEventListener('message.created', (e) => {
     try {
       onRow(JSON.parse((e as MessageEvent).data) as Message);
+    } catch {
+      /* ignore malformed frames */
+    }
+  });
+  es.addEventListener('typing', (e) => {
+    if (onTyping === undefined) return;
+    try {
+      onTyping(JSON.parse((e as MessageEvent).data) as TypingFrame);
     } catch {
       /* ignore malformed frames */
     }

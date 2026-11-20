@@ -9,6 +9,7 @@ import { join } from 'node:path';
 import { buildApp, type BuildAppOptions } from '../src/app.js';
 import { openDatabase } from '../src/infrastructure/database/client.js';
 import type { WireMessage } from '../src/shared/schemas/wire.js';
+import { fakeOpenCode } from './chat-fakes.js';
 import { makeConfig, sleep, tempDir, testDbPath } from './helpers.js';
 
 function wire(id: number, text = `m${id}`): WireMessage {
@@ -386,6 +387,73 @@ describe('GET /api/events (SSE)', () => {
       const sse = await openSse(url);
       expect(sse.res.status).toBe(200);
       await sse.until('lobby.checkpoint'); // stream actually delivers, not just 200
+      sse.abort();
+    } finally {
+      await app.close();
+    }
+  });
+});
+
+// Ephemeral typing state: snapshot on connect, one frame per phase change, and
+// no `id:` (these frames must not advance the Last-Event-ID cursor).
+describe('GET /api/events - typing frames', () => {
+  it('sends the active snapshot on connect, then live phase changes and clears', async () => {
+    const dir = tempDir();
+    const registryPath = join(dir, 'agents.json');
+    writeFileSync(
+      registryPath,
+      JSON.stringify({
+        serverUrl: null,
+        boss: { name: 'boss', project: 'Agents-Lobby', session: 'ses_boss' },
+        agents: [{ name: 'ruben', project: 'TaskFlow', session: 'ses_ruben' }],
+      }),
+    );
+    const fake = fakeOpenCode();
+    const app = buildApp(makeConfig(dir, { LOBBY_REGISTRY_PATH: registryPath }), {
+      opencode: fake.integration,
+      eventsHeartbeatMs: 60_000,
+    });
+    await app.ready();
+    await app.listen({ host: '127.0.0.1', port: 0 });
+    const address = app.server.address();
+    if (address === null || typeof address === 'string') throw new Error('no listen address');
+    try {
+      // Activity before any client connects: the snapshot must carry it.
+      await fake.deliver({
+        kind: 'activity',
+        name: 'ruben',
+        sessionId: 'ses_ruben',
+        phase: 'thinking',
+        ts: '2026-11-21T10:00:00.000Z',
+      });
+
+      const sse = await openSse(`http://127.0.0.1:${address.port}/api/events`);
+      const snapshot = await sse.until('event: typing');
+      expect(snapshot).toContain('"name":"ruben"');
+      expect(snapshot).toContain('"phase":"thinking"');
+
+      await fake.deliver({
+        kind: 'activity',
+        name: 'ruben',
+        sessionId: 'ses_ruben',
+        phase: 'working',
+        ts: '2026-11-21T10:00:01.000Z',
+      });
+      const live = await sse.until('"phase":"working"');
+      expect(live).toContain('event: typing');
+
+      await fake.deliver({
+        kind: 'activity',
+        name: 'ruben',
+        sessionId: 'ses_ruben',
+        phase: 'done',
+        ts: '2026-11-21T10:00:02.000Z',
+      });
+      const cleared = await sse.until('"phase":null');
+      expect(cleared).toContain('event: typing');
+
+      // Frames are ephemeral: none of them may carry an event id.
+      expect(cleared).not.toMatch(/id: \d+\nevent: typing/);
       sse.abort();
     } finally {
       await app.close();
