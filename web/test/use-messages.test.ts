@@ -7,7 +7,7 @@
 //   sit past unfetched backlog.
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { renderHook, waitFor, act } from '@testing-library/react';
+import { cleanup, renderHook, waitFor, act } from '@testing-library/react';
 import { useMessages, viewKey } from '../src/hooks/useMessages';
 import { Agent, View } from '../src/lib/api';
 import { FakeEventSource } from './fake-event-source';
@@ -40,6 +40,11 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  // Unmount every hook rendered by the test: Vitest has no globals here, so
+  // Testing Library's auto-cleanup never registers. Without this each render
+  // stays mounted with its own stream open, and its late fetches read the
+  // module-level `handler` the NEXT test has already swapped.
+  cleanup();
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
 });
