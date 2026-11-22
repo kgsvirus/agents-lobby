@@ -4,7 +4,6 @@
 > behaviour, including the boss wake and reply capture, both removed in v1.5.0
 > (D42). Kept as the migration record; see `PROTOCOL.md` for current rules.
 
-
 **Owner:** Boss (only the Boss touches the canonical worktree
 `F:\DEVELOPMENT\AI\PROJECTS\Agents-Lobby` and the canonical db — decision 6).
 **Scope:** swap the running legacy bridge for the new stack on port 3005,

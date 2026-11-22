@@ -2,13 +2,10 @@
 //
 // Each test names the defect it prevents from coming back:
 //   R1 identity is decided by the credential kind, not by the name alone
-//   R2 a peer send to `human` also arms the sender-turn suppressor
-//   R3 an inbound enqueued mid-turn never loses the next reply
 //   R4 retrying an undelivered message reports skipped, not sent
 //   R5 an idempotency key is owned by its sender (and a lost race is a hit)
 //   R6 a peer name cannot forge an authority prefix
-//   R7 boss bookmark advances past rows filtered out of the wake slice
-//   R8 a failed arm-clear fails OPEN (archives) and startup clears stale arms
+//   R9 authority-looking prefix text is rejected case-insensitively
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';

@@ -215,7 +215,7 @@ entry point:
   (port of the bridge listener): zod validation at the trust boundary, session-reply
   capture and inbox-item semantics interpreted INSIDE, emitted as
   `NormalizedEvent {kind: inbox|reply|activity, from, to, body, sessionId, ts}`
-(activity adds `name`, `phase` and—on a turn end—`outcome`). The `handler`
+  (activity adds `name`, `phase` and - on a turn end - `outcome`). The `handler`
   is the injectable sink Phase 4 (chat) will connect to its capture policy + the
   event bus. Bounded-exponential reconnect, capped at the bridge's flat 5 s;
   unsubscribe aborts the in-flight stream.

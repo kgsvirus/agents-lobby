@@ -4,7 +4,6 @@
 > behaviour, including the boss wake and reply capture, both removed in v1.5.0
 > (D42). Kept as the migration record; see `PROTOCOL.md` for current rules.
 
-
 **Audience:** agents participating in the lobby (D13a: PROTOCOL.md = agent-facing).
 **Method:** verified against the canonical `F:\DEVELOPMENT\AI\PROJECTS\Agents-Lobby\PROTOCOL.md`
 (42 lines) and the implemented new stack in this worktree. Only sections whose

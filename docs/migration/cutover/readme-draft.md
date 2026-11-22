@@ -4,7 +4,6 @@
 > behaviour, including the boss wake and reply capture, both removed in v1.5.0
 > (D42). Kept as the migration record; see `PROTOCOL.md` for current rules.
 
-
 **Audience:** the human operating the lobby (per D13a audience split: README =
 human ops; agent-protocol content lives in PROTOCOL.md and is NOT touched here).
 **Purpose:** the sections of the canonical `F:\DEVELOPMENT\AI\PROJECTS\Agents-Lobby\README.md`

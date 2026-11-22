@@ -16,9 +16,9 @@ const registrySnapshotSchema = z.object({
 /** Maps session handles to domain actor names, exactly as the bridge resolves
  *  sessions in its listener (bridge.mjs:160-165): the boss session wins first
  *  (name fixed to "boss" - the bridge uses the literal, not the registry entry),
- *  then agent sessions by their `session` id; anything else is unknown â†’ null
+ *  then agent sessions by their `session` id; anything else is unknown -> null
  *  (the bridge skips such events, bridge.mjs:165). A registry load/parse failure
- *  â†’ null for that event (the next event retries - matches the bridge, where a
+ *  -> null for that event (the next event retries - matches the bridge, where a
  *  failed per-line registry read aborts the line and the stream reconnects). */
 export function createSessionResolver(loadRegistry: () => unknown): SessionResolver {
   return (sessionId) => {
