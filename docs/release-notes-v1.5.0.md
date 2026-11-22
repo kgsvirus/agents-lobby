@@ -86,6 +86,11 @@ agent that keeps answering in-session produces **silence**, not a report.
 
 ## Measurement method
 
+Verified live on OpenCode 2.3.2 (2026-11-22): a tool-using turn emits exactly
+**one** `session.execution.started` and **one** `session.execution.succeeded`
+(observed: reasoning -> tool call -> text, one pair), so "one row per turn"
+holds for a turn that runs tools, not just for a plain answer.
+
 Before/after row counts can be reproduced from the database:
 
 ```powershell
