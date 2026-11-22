@@ -185,8 +185,6 @@ describe('normalizeServerEvent - activity', () => {
     expect(activity('session.reasoning.started')).toMatchObject({ phase: 'thinking' });
     expect(activity('session.text.started')).toMatchObject({ phase: 'typing' });
     expect(activity('session.tool.input.started')).toMatchObject({ phase: 'working' });
-    // tool.progress keeps a long tool run "live" for the reply buffer.
-    expect(activity('session.tool.progress')).toMatchObject({ phase: 'working' });
     expect(activity('session.shell.started')).toMatchObject({ phase: 'working' });
   });
 
@@ -207,6 +205,7 @@ describe('normalizeServerEvent - activity', () => {
       'session.tool.called',
       'session.tool.success',
       'session.tool.failed',
+      'session.tool.progress',
       'session.shell.ended',
       'session.step.started',
     ]) {

@@ -89,7 +89,6 @@ const ACTIVITY_PHASES: Readonly<Record<string, ActivityPhase>> = {
   'session.reasoning.started': 'thinking',
   'session.text.started': 'typing',
   'session.tool.input.started': 'working',
-  'session.tool.progress': 'working',
   'session.shell.started': 'working',
   'session.execution.succeeded': 'done',
   'session.execution.failed': 'done',

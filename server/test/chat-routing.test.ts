@@ -236,6 +236,49 @@ describe('ChatService.handleEvent - capture policy', () => {
     });
     // The stranded flush failed and logged; the inbound was still archived.
     expect(savedRows(f).map((r) => r.text)).toEqual(['important question']);
+    // The failed parts stayed queued and are retried on the next flush.
+    await flaky.flushTurn('ses_boss');
+    expect(savedRows(f).map((r) => r.text)).toEqual(['important question', 'stranded']);
+  });
+
+  it('a failed turn flush is retried as its own row, never merged into the next turn', async () => {
+    const f = makeChatFixture(registry);
+    let failNext = true;
+    const flaky = new ChatService({
+      store: {
+        insert: (row, dedup) => {
+          if (failNext) {
+            failNext = false;
+            throw Object.assign(new Error('disk says no'), { code: 'SQLITE_IOERR' });
+          }
+          return f.store.insert(row, dedup);
+        },
+        busyTimeout: () => f.store.busyTimeout(),
+        setBusyTimeout: (ms) => f.store.setBusyTimeout(ms),
+        query: (params) => f.store.query(params),
+        lastActivity: (names) => f.store.lastActivity(names),
+        findOwnMessage: (key, sender) => f.store.findOwnMessage(key, sender),
+        isMessageIdConflict: (err) => f.store.isMessageIdConflict(err),
+        markDeliverySent: (id) => f.store.markDeliverySent(id),
+        markDeliveryRetried: (id) => f.store.markDeliveryRetried(id),
+        unconfirmedPeerDeliveries: () => f.store.unconfirmedPeerDeliveries(),
+      },
+      registry,
+      ports: { prompts: f.opencode.integration.prompts, bus: f.bus },
+    });
+    // Turn 1's answer is buffered; its end is lost.
+    await flaky.handleEvent({
+      kind: 'reply', from: 'boss', to: null, body: 'turn one answer', sessionId: 'ses_boss', ts: new Date(Date.now() - 60_000).toISOString(),
+    });
+    // Turn 2 starts: the stranded flush fails (one IO error), parts are queued.
+    await flaky.noteActivity('ses_boss', 'typing', 'start');
+    await flaky.handleEvent({
+      kind: 'reply', from: 'boss', to: null, body: 'turn two answer', sessionId: 'ses_boss', ts: new Date().toISOString(),
+    });
+    // A successful end must not keep only the last part: the queued turn-1
+    // answer is retried first, then turn 2 is archived.
+    await flaky.flushTurn('ses_boss', 'succeeded');
+    expect(savedRows(f).map((r) => r.text)).toEqual(['turn one answer', 'turn two answer']);
   });
 
   it('flushAll archives every buffered turn as interrupted', async () => {

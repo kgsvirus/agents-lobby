@@ -112,10 +112,11 @@ export class ChatService {
    *  so the human reads answers, not narration. Only the boss's own session is
    *  buffered; agent replies are not chat messages (send-only reporting). */
   readonly #replyBuffer = new Map<string, Array<{ readonly ts: string; readonly body: string }>>();
-  /** Session -> start of the turn whose parts are buffered (diagnostic + turn
-   *  bookkeeping) and -> last activity stamp (liveness: a turn is running while
-   *  it keeps emitting activity, however long). */
-  readonly #turnStart = new Map<string, number>();
+  /** Parts whose archive failed: retried as one interrupted row, never mixed
+   *  into the turn buffer. */
+  readonly #stranded = new Map<string, Array<{ readonly ts: string; readonly body: string }>>();
+  /** Session -> last activity stamp: a turn is "running" while it keeps
+   *  emitting activity, however long. */
   readonly #lastActivity = new Map<string, number>();
   /** Recently delivered prompt texts per target session, so the inbox echo of
    *  a /send is not archived a second time. Bounded: a session keeps at most
@@ -227,22 +228,22 @@ export class ChatService {
     turn?: 'start' | 'end',
   ): Promise<void> {
     if (turn === 'start') {
+      // Anything still buffered belongs to a turn whose end was lost. A failed
+      // archive moves the parts to the retry queue instead of mixing them into
+      // the new turn.
       try {
         await this.flushTurn(sessionId, 'interrupted');
       } catch (err) {
         console.error('[chat] stranded-turn flush at turn start failed:', err);
       }
-      this.#turnStart.set(sessionId, Date.now());
       this.#lastActivity.set(sessionId, Date.now());
       return;
     }
     if (turn === 'end' || phase === 'done') {
-      this.#turnStart.delete(sessionId);
       this.#lastActivity.delete(sessionId);
       return;
     }
     this.#lastActivity.set(sessionId, Date.now());
-    if (!this.#turnStart.has(sessionId)) this.#turnStart.set(sessionId, Date.now());
   }
 
   /** A turn is running while it emitted activity within STALE_ACTIVE_MS. A
@@ -252,7 +253,6 @@ export class ChatService {
     if (last === undefined) return false;
     if (Date.now() - last > STALE_ACTIVE_MS) {
       this.#lastActivity.delete(sessionId);
-      this.#turnStart.delete(sessionId);
       return false;
     }
     return true;
@@ -261,12 +261,14 @@ export class ChatService {
   /** Archives the buffered turn for a session: ONE row - the last text part on
    *  success, every part joined when the turn failed or was interrupted (so a
    *  partial answer is never lost). Idempotent: a second call finds no buffer.
-   *  A failed save restores the parts, so the next flush (or shutdown) retries
-   *  instead of losing the turn. */
+   *  A failed save moves the parts to the stranded queue (never back into the
+   *  turn buffer, where a later "succeeded" archive would keep only the last
+   *  part and drop them); the next flush, sweep or shutdown retries them. */
   async flushTurn(
     sessionId: string,
     outcome: 'succeeded' | 'interrupted' = 'succeeded',
   ): Promise<void> {
+    await this.#retryStranded(sessionId);
     const parts = this.#replyBuffer.get(sessionId);
     if (parts === undefined || parts.length === 0) return;
     this.#replyBuffer.delete(sessionId);
@@ -275,11 +277,31 @@ export class ChatService {
     try {
       await this.#save({ ts: last.ts, from: BOSS, to: 'human', body, sessionId }, true);
     } catch (err) {
-      const current = this.#replyBuffer.get(sessionId) ?? [];
-      this.#replyBuffer.set(sessionId, [...parts, ...current]);
+      this.#stranded.set(sessionId, [...(this.#stranded.get(sessionId) ?? []), ...parts]);
       throw err;
     }
   }
+
+  /** Retries parts whose archive failed earlier, as ONE interrupted row. They
+   *  are kept apart from the turn buffer so a later "succeeded" archive can
+   *  never keep only the last part. Throws if the retry itself fails (the parts
+   *  stay queued). */
+  async #retryStranded(sessionId: string): Promise<void> {
+    const parts = this.#stranded.get(sessionId);
+    if (parts === undefined || parts.length === 0) return;
+    this.#stranded.delete(sessionId);
+    const last = parts[parts.length - 1]!;
+    try {
+      await this.#save(
+        { ts: last.ts, from: BOSS, to: 'human', body: parts.map((p) => p.body).join('\n'), sessionId },
+        true,
+      );
+    } catch (err) {
+      this.#stranded.set(sessionId, [...parts, ...(this.#stranded.get(sessionId) ?? [])]);
+      throw err;
+    }
+  }
+
 
   /** Sweep: parts buffered past `maxAgeMs` on an IDLE session are stranded (a
    *  lost turn end, or text arriving after it). Archived as interrupted so the
@@ -287,6 +309,13 @@ export class ChatService {
    *  buffer is re-read each iteration: an awaited flush can empty and refill
    *  it, and a stale snapshot must never archive fresh parts. */
   async sweepReplies(maxAgeMs: number): Promise<void> {
+    for (const sessionId of [...this.#stranded.keys()]) {
+      try {
+        await this.#retryStranded(sessionId);
+      } catch (err) {
+        console.error(`[chat] stranded retry failed for ${sessionId}:`, err);
+      }
+    }
     for (const sessionId of [...this.#replyBuffer.keys()]) {
       const parts = this.#replyBuffer.get(sessionId);
       if (parts === undefined || parts.length === 0) continue;
@@ -300,18 +329,28 @@ export class ChatService {
       }
     }
   }
-  /** Shutdown: archive every buffered turn as an interrupted one. Without this,
-   *  a restart mid-turn silently loses the answer (the buffer is process
-   *  memory). Never throws - the process is closing. */
+
+  /** Shutdown: archive every buffered turn and every failed-save queue as an
+   *  interrupted row. Without this, a restart mid-turn silently loses the
+   *  answer (both maps are process memory). Never throws - the process is
+   *  closing. */
   async flushAll(): Promise<void> {
-    // Loop: a failed save restores its parts, and a snapshot taken once could
-    // miss them. Bounded so a failing store cannot spin at shutdown.
-    for (let pass = 0; pass < 3 && this.#replyBuffer.size > 0; pass++) {
+    // Loop: a failed save queues its parts for retry, and a snapshot taken
+    // once could miss them. Bounded so a failing store cannot spin at shutdown.
+    for (let pass = 0; pass < 3; pass++) {
+      if (this.#replyBuffer.size === 0 && this.#stranded.size === 0) break;
       for (const sessionId of [...this.#replyBuffer.keys()]) {
         try {
           await this.flushTurn(sessionId, 'interrupted');
         } catch (err) {
           console.error(`[chat] shutdown flush failed for ${sessionId}:`, err);
+        }
+      }
+      for (const sessionId of [...this.#stranded.keys()]) {
+        try {
+          await this.#retryStranded(sessionId);
+        } catch (err) {
+          console.error(`[chat] shutdown stranded retry failed for ${sessionId}:`, err);
         }
       }
     }
