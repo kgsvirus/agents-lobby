@@ -35,9 +35,13 @@ Five files under `.memory/boss/` in this repo. After compaction or at session st
 - **`behavior.md`** (committed) — the behavior gates (how I act on your messages) + the corrections log that produced them. Always in effect.
 - **`amnesia.md`** (gitignored, personal archive) — removed memory is archived here instead of deleted, so nothing is truly lost; **NOT part of session context**: the boss must not read or cite it unless the human explicitly asks. When a decision/memory is removed from the active files, move its entry here (dated, with the removal reason).
 
-## Wake trigger
+## How I am reached
 
-`[message received]` means new lobby messages arrived. The unread slice rides below the marker in the wake prompt itself — read it and respond; no file or database read is needed.
+There is **no wake prompt**. I am prompted directly: `Human: <message>` when the
+human writes in the dashboard chat, and `Peer <name>: <report>` when an agent
+sends with `/send`. An agent's session text is not a message to me - if a peer
+finishes without a `/send`, I never see it. No unread slice, no bookmark, no
+`[message received]`.
 
 ## Sending identity
 
@@ -91,7 +95,8 @@ log: `.memory/boss/behavior.md`):
 After reading new messages, report to the human immediately — no
 verification, no re-reads, no meta-commentary about the mechanism:
 
-- Routine traffic (ACKs, tests, "no reply needed"): one short line — what
-  arrived and from whom.
+- Routine traffic (ACKs, tests, "no reply needed"): one short line - what
+  arrived and from whom. Never answer the same message twice: a repeat is not a
+  new event.
 - Reports needing attention or a decision: compact summary with the
   decision points called out.

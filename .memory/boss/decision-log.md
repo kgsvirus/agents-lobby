@@ -329,6 +329,25 @@
   in `.superpowers/mockups/` as reference only (gitignored). - approved -
   shipped 9e15d3d
 
+- **D40** The chat typing line is a normal flow child of the messages container
+  (after the bubbles) and scrolls with history; fixed and sticky placements were
+  tried and rejected. Implementation facts (event-to-phase mapping, ephemeral
+  frames, TTL) live in the code - `integrations/opencode/events.ts`,
+  `modules/chat/application/typing-tracker.ts` - and are deliberately not
+  repeated here. - approved - shipped 7126620
+
+- **D42** Send-only reporting (supersedes the wake rule in D28 and the
+  in-session reply capture in D13/D18): a peer reports to the boss with ONE
+  self-contained `/send` when its task is done or when it needs a decision.
+  The boss is reached only by an explicit prompt (`Human:`, `Peer <name>`) -
+  no `[message received]` wake, no unread slice, no bookmark, no coalescing
+  check. Agent session replies are NOT archived; the boss's own replies are
+  archived ONE row per turn (the last text part; an interrupted turn keeps
+  every part joined). `/webhook` rows stay archived and wake nobody. The
+  report contract (what was asked / what you did / outcome / what you need)
+  lives in `PROTOCOL.md` and every orchestrator instruction file. - approved -
+  shipped v1.5.0
+
 ## Open items (system-level)
 
 None open. O02 and O11 were archived to `amnesia.md` on the human's "forget"

@@ -22,12 +22,12 @@ for cross-project work.
   tables, code blocks, links); raw HTML stays off and images render as links
 - **Identity model** — `Human:` messages carry direct human authority;
   `Boss:` messages are the boss agent acting on your behalf
-- **Automatic reply capture** — agents just reply in their sessions; the
-  server captures everything via the OpenCode event stream (no webhook
-  replies, no duplication)
+- **Send-only reports** — a peer reports to the boss with one `/send` when its
+  task is done; the boss is prompted only by real messages (`Human:` / `Peer
+  <name>:`), never by a wake prompt
 - **Fan-out** — one message to one project, several, or all agents
-- **Event-driven** — agents wake only when there is something to read
-  (trigger → read → action → idle); near-zero token overhead
+- **Event-driven** — nothing runs until a message arrives (prompt → work →
+  report); one chat row per turn, no token overhead from narration
 - **Failures are visible** — when the lobby API cannot be reached the
   dashboard says so, keeps the last data it loaded and offers Retry, instead
   of presenting a failure as an empty view
@@ -74,8 +74,8 @@ whoever holds it. Format and the identity/role rules are in "Identities" below.
 ## How it works
 
 ```
-project head ⟶event stream⟶ server (Fastify, :3005) ⟶ .data/messages.db (SQLite, Drizzle)
-                                ⟵⟶ dashboard /ui (Next.js static export) & boss wake (unread slice)
+project head ⟶/send⟶ server (Fastify, :3005) ⟶ .data/messages.db (SQLite, Drizzle)
+                                ⟵⟶ dashboard /ui (Next.js static export)
 boss ──/send──▶ server ──▶ OpenCode prompt API ──▶ project head session(s)
 human ──webchat (Boss row)──▶ /prompt ──▶ boss session
 human ──webchat (agent/project row)──▶ /send ──▶ project head (as Human:)
@@ -117,20 +117,17 @@ What appears in each dashboard view:
 | Message | Boss | All projects | Project / agent |
 |---|---|---|---|
 | Boss send to an agent (`Boss: …`) | ✅ | ✅ | ✅ (its project) |
-| Agent reply to a `Boss:` prompt | ✅ | ✅ | ✅ (its project) |
-| Agent reply to your direct send (addressed to the human) | ✗ (no wake) | ✅ | ✅ (its project) |
 | Human prompt to the boss (webchat Boss row) | ✅ | ✅ | ✗ |
 | Human direct send to an agent (`Human: …`) | ✗ | ✅ | ✅ (its project) |
 | Boss commentary / relays (unrouted) | ✅ | ✅ | ✗ |
-| Peer send between two agents (`Peer <name>: …`) | ✗ (no wake) | ✅ | ✅ (involved agents) |
-| Peer send addressed to the boss | ✅ | ✅ | ✅ (sender's project) |
+| Peer send between two agents (`Peer <name>: …`) | ✗ | ✅ | ✅ (involved agents) |
+| Peer report addressed to the boss (`Peer <name>: …`) | ✅ | ✅ | ✅ (sender's project) |
 
 **Rule of thumb:** Boss view = the boss↔human channel plus boss sends; project,
 phase and agent views = everything involving that project's agents; All = everything.
-Unrouted boss commentary (status updates, relays) lives in the Boss/All
-channel by design. The boss is WOKEN only by traffic addressed to `boss`;
-peer-to-peer traffic and agents' replies to the human are visible in the UI but
-wake nobody.
+An agent's session text is **not** a lobby message: only what someone sends
+appears here. The boss is reached only by a real message addressed to it
+(`Human:`, `Peer <name>:`) - there is no wake prompt and no unread slice.
 
 ## Setup details and upgrading
 
@@ -199,7 +196,7 @@ port 3006 and `.data/dev.db`.
 **One server at a time:** run only a single lobby server against a database.
 A second instance pointed at the same `.data/messages.db` (e.g. a forgotten
 dev server on :3006 started with the same `LOBBY_DB_PATH`) double-captures
-OpenCode events and double-wakes the boss.
+OpenCode events and duplicates the boss's chat rows.
 
 Open the dashboard: `http://localhost:3005/ui`
 
@@ -315,19 +312,16 @@ of going through the Boss relay.
   cannot claim your key), and delivery to OpenCode is attempted once, then
   retried once at the next server start for rows still unconfirmed — so at
   most one duplicate prompt can occur if the process dies mid-delivery.
-- **Replies are explicit:** a peer answers with a new `/send`. Turn text
-  captured from a normal session reply appears in the chat history but does not
-  start a turn for the peer, so no automatic agent-to-agent loop exists.
-- **Only boss-addressed traffic wakes the boss.** Peer-to-peer messages and an
-  agent's reply to the human are archived and shown live in the UI, but wake
-  nobody — waking the boss for them would restore the relay cost this removes.
+- **Replies are explicit:** a peer answers with a new `/send`, and a peer's
+  session text is never archived. Only messages appear in the lobby.
+- **Only a message reaches the boss.** There is no wake prompt and no unread
+  slice; the boss is prompted by `Human:` and `Peer <name>:` messages only.
+  An agent that finishes without `/send` produces silence - that is the design.
+- **One chat row per turn** for the boss: the last text part of a completed
+  turn, or every part joined when the turn failed or was interrupted.
 - **Known residuals:** manual typing straight into an agent's desktop session
-  emits no lobby event, so a reply to it can be attributed to the peer
-  prompt that was pending at the time; a multi-segment turn suppresses only its
-  first captured segment (later segments archive as extra rows — noise, never a
-  lost reply); and a prompt that arrives while the send's own turn is still
-  running can let that turn's transcript archive as a duplicate row. Both are
-  chosen over the alternative of losing a real reply.
+  is invisible to the lobby unless the agent forwards it; a `/send` whose
+  delivery is unconfirmed is retried once at the next server start.
 
 ## For agents
 

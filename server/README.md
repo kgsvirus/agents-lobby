@@ -82,8 +82,8 @@ Phase 4 (chat module — bridge-compatible semantics, `bridge.mjs` references):
 - `POST /webhook` `{ from?, message? }` → `{ status: "ok" }` (legacy capture
   path, `bridge.mjs:342-363`, with the bridge's TRUTHINESS semantics: sender =
   `from || "unknown"` — any truthy JSON type passes to the store as-is;
-  receiver NULL, `session_id` NULL, body trimmed; then the same coalesced boss
-  wake — not awaited, `bridge.mjs:357`). Any falsy/whitespace `message` → 400
+  receiver NULL, `session_id` NULL, body trimmed; the row wakes nobody). Any
+  falsy/whitespace `message` → 400
   `message is required`; a truthy non-string `message`, JSON `null` bodies,
   malformed/empty bodies and save-path failures → the bridge's blanket-catch
   400 `Invalid JSON` (content-type-agnostic raw `JSON.parse`).
@@ -113,19 +113,15 @@ test/     vitest suites
 
 `src/modules/chat/` is the first domain module:
 
-- `domain/` — pure rules: message/view types, the wake-slice filter
-  (`wakeSliceRows`, bridge.mjs:111-113), the HTTP query arithmetic
+- `domain/` — pure rules: message/view types, the HTTP query arithmetic
   (`parseMessageQuery`, bridge.mjs:270-275). No Fastify, no drizzle.
-- `application/` — `ChatService`: capture policy (boss-only filter + wake-echo
-  suppression of the enqueued wake text, bridge.mjs:166-185; boss
-  `text.ended` replies capture UNCONDITIONALLY — Boss ruling 2026-11-19,
-  option (d): the reply to a wake is the relay the human reads), reply routing
-  via the in-memory `lastPromptFrom` map with the `"boss"` fallback
-  (bridge.mjs:195), `/send` fan-out (bridge.mjs:390-443), `/prompt` to boss,
-  and the wake orchestration (single-flight — each attempt queues behind the
-  in-flight one and re-checks after it completes, so overlapping wakes cannot
-  deliver the same rows twice — then coalescing → slice → prompt →
-  bookmark-through-the-slice, bridge.mjs:98-130).
+- `application/` — `ChatService`: capture policy (boss-only inbox filter +
+  echo suppression of prompts the service itself delivered; an agent's session
+  text is NOT archived), the boss's per-TURN reply buffer (one row per turn —
+  the last text part on success, every part joined when the turn failed or was
+  interrupted), `/send` fan-out (bridge.mjs:390-443) and `/prompt` to boss.
+  There is NO wake: the boss is prompted only by `Human:` / `Peer <name>:`
+  messages, and `/webhook` rows wake nobody.
   Ingest is ATOMIC: message row + `message.created` event commit together
   through `EventBus.transaction()` (BEGIN IMMEDIATE + busy_timeout). A busy
   ingest retries within a 15 s budget: every attempt's SYNCHRONOUS driver wait
@@ -222,23 +218,17 @@ entry point:
   is the injectable sink Phase 4 (chat) will connect to its capture policy + the
   event bus. Bounded-exponential reconnect, capped at the bridge's flat 5 s;
   unsubscribe aborts the in-flight stream.
-- `sessions.hasPendingUserInput(sessionId)` — wake-coalescing check; the inbox
-  wire shape and the `type === "user"` interpretation stay internal (bridge.mjs:102-106).
-  `createSessionResolver(loadRegistry)` maps session handles → domain actor names
-  exactly as the bridge listener does (boss first, fixed name `"boss"`).
+- `sessions` — the session resolver only: `createSessionResolver(loadRegistry)`
+  maps session handles → domain actor names exactly as the bridge listener does
+  (boss first, fixed name `"boss"`). The inbox/pending-input port was removed
+  with the wake (send-only reporting).
 - `prompts.prompt(sessionId, text)` — POST prompt with `delivery: "queue"`
   adapter-internal (bridge.mjs:86-92). **`prompts.isAvailable()`** — the neutral
   availability check (bridge's `!SERVER_URL`, as a boolean; Phase 4 review
   ruling): TRUE only when an effective server URL was resolved at creation —
-  no URL/transport detail crosses. **`lastPromptFrom` split (adjudication):** the
-  who-prompted-whom map is Phase 4 chat's application state; the adapter contributes
-  the ack signals — `prompt()` resolving = delivered (chat records `lastPromptFrom`
-  BEFORE awaiting, bridge.mjs:416), rejecting = skipped. **Boss wake:** the wake
-  TEXT format is adapter-owned and BYTE-IDENTICAL to the bridge (`WAKE_PROMPT`,
-  `composeWakePrompt`, `formatWakeLine`, `parseWakeLine`; asserted byte-for-byte
-  against `bridge.mjs` in `test/opencode-prompts.test.ts`). Slice CONSTRUCTION
-  (unread-row selection, bookmark advance, empty-slice semantics, bridge.mjs:111-124)
-  is Phase 4 chat.
+  no URL/transport detail crosses. `prompt()` resolving = delivered, rejecting
+  = skipped. There is no wake text format and no slice construction: a report
+  is a plain `/send` prompt, composed by the chat layer as `Peer <name>: …`.
 - Effective server-URL discovery (`opencode service status` → first-line URL)
   and the Basic-auth read of `~/.config/opencode/service.json` happen inside
   `client.ts` (bridge.mjs:22-73); callers may inject only the CONFIGURED fallback

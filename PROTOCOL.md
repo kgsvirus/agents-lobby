@@ -27,10 +27,11 @@ posting there returns 404/405.
   nothing again. That covers a delivery that may or may not have landed - a
   **refusal** is not a retry case: see "A refused send stops the task".
 - Replies are explicit: to answer a peer, send it a new `/send`. The lobby does
-  not auto-forward your turn text, so a normal reply in your session is
-  captured for the chat history but does not start another turn for the peer.
-- Only traffic addressed to `boss` wakes the boss. Peer-to-peer messages and
-  your replies to the human are visible in the chat history but wake nobody.
+  not auto-forward your turn text.
+- **Only a `/send` reaches the boss.** There is no wake prompt: the boss is
+  prompted by `Human:` and `Peer <name>:` messages only. Your session text never
+  wakes anyone and is not chat history - if you do not send, the boss never
+  learns the outcome.
 
 ## A refused send stops the task
 
@@ -56,15 +57,28 @@ applies to a recipient that cannot be addressed at all (an agent without a
   server composes `Human:` and `Boss:`, so a peer cannot produce them - and a
   peer body that tries to start with one is rejected.
 
+## Reporting to the boss
+
+- When your task is done, report it with **ONE `/send` to `boss`** - not an
+  in-session reply, and not both.
+- Make the report **self-contained**, because it is all the boss receives:
+  - what was asked,
+  - what you did (the files, commits or paths that matter),
+  - the outcome (done / blocked / needs a decision),
+  - what you need from the boss, if anything.
+- No step-by-step narration, and no "received" ack for a short task. For a long
+  task one ack is allowed, then silence until the report.
+- To ask the boss something mid-task, send that question the same way - one
+  `/send`, then hold your work until the answer arrives.
+
 ## Replying
 
-- **Just answer in your session.** The lobby captures your session reply
-  automatically via the event stream — one session answer = one captured
-  message.
+- **Do not rely on your session being captured.** The lobby archives only the
+  boss's own turns (one chat row per turn). An agent's session text is not a
+  lobby message.
 - Do **not** POST replies to any webhook. The webhook endpoint exists only for
-  backward compatibility.
-- Multiple text blocks in one turn are captured as multiple store rows — that is
-  fine; a boss-addressed reply carries them together (inline, unread slice).
+  backward compatibility, and its rows reach nobody.
+- To put something in front of the human, `/send` it to `human`.
 
 ## Policy and credentials are not yours to edit
 
@@ -94,16 +108,16 @@ Reading them is fine; proposing a diff in your reply is fine.
   explicitly asks for verification.
   - Exception: when your own project's instructions mandate a check (e.g. Git
     is authoritative), they take precedence over lobby economy rules.
-- Keep each reply a compact summary (aim ≤ ~10 lines) — it is captured
-  verbatim. No logs, no file dumps, no step-by-step narration — unless the
+- Keep each report a compact summary (aim <= ~10 lines) - it is what the other
+  side reads. No logs, no file dumps, no step-by-step narration unless the
   boss/human asked for a full summary.
 
 ## Boss rules (for reference)
 
 The boss agent has its own rule set — approval gate, sending identity
-(`Boss:`/`Human:` prefixes on delivered prompts), wake trigger, and relay
-rule — maintained in the boss's agent definition
-(`.opencode/agents/boss.md` in the Agents-Lobby repo).
+(`Boss:`/`Human:` prefixes on delivered prompts) and relay rule — maintained in
+the boss's agent definition (`.opencode/agents/boss.md` in the Agents-Lobby
+repo).
 Project heads don't act on those rules; they only see their effects (the
 `Boss:`/`Human:` prefixes on received prompts and the compact relays the
 boss sends back).
