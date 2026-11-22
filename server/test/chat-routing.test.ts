@@ -1,4 +1,4 @@
-// Chat application - capture policy (send-only reporting):
+﻿// Chat application - capture policy (send-only reporting):
 // boss-only inbox capture with echo suppression, and the boss's own replies
 // archived ONE row per turn (last part on success, every part when
 // interrupted). An agent's session text is never chat history. Fakes only -
@@ -109,12 +109,9 @@ describe('ChatService.handleEvent - capture policy', () => {
 
   it('an inbound enqueued MID-TURN is not a boundary (no split row)', async () => {
     const f = makeChatFixture(registry);
-    // The turn is running: activity started it, and its parts carry real times
-    // (the live stream stamps them with `now`).
-    f.service.noteActivity('ses_boss', 'typing');
-    const t1 = new Date().toISOString();
+    await f.service.noteActivity('ses_boss', 'typing', 'start'); // turn running
     await f.service.handleEvent({
-      kind: 'reply', from: 'boss', to: null, body: 'narration so far', sessionId: 'ses_boss', ts: t1,
+      kind: 'reply', from: 'boss', to: null, body: 'narration so far', sessionId: 'ses_boss', ts: new Date().toISOString(),
     });
     // A queued prompt lands while the turn is still running.
     await f.service.handleEvent({
@@ -125,21 +122,43 @@ describe('ChatService.handleEvent - capture policy', () => {
     await f.service.handleEvent({
       kind: 'reply', from: 'boss', to: null, body: 'the real answer', sessionId: 'ses_boss', ts: new Date().toISOString(),
     });
-    f.service.noteActivity('ses_boss', 'done');
     await f.service.flushTurn('ses_boss');
+    await f.service.noteActivity('ses_boss', 'done', 'end');
     expect(savedRows(f).map((r) => [r.from, r.text])).toEqual([
       ['human', 'queued question'],
       ['boss', 'the real answer'],
     ]);
   });
 
-  it('a stale active marker does not block the fallback', async () => {
+  it('a long turn stays live while activity continues (no split)', async () => {
     const f = makeChatFixture(registry);
-    f.service.noteActivity('ses_boss', 'working');
+    const nowSpy = vi.spyOn(Date, 'now');
+    try {
+      nowSpy.mockReturnValue(1_000_000);
+      await f.service.noteActivity('ses_boss', 'typing', 'start');
+      // 40 minutes of work, with activity along the way.
+      nowSpy.mockReturnValue(1_000_000 + 40 * 60_000);
+      await f.service.noteActivity('ses_boss', 'working');
+      await f.service.handleEvent({
+        kind: 'reply', from: 'boss', to: null, body: 'mid-turn part', sessionId: 'ses_boss',
+        ts: new Date(1_000_000 + 40 * 60_000).toISOString(),
+      });
+      await f.service.handleEvent({
+        kind: 'inbox', from: 'human', to: 'boss', body: 'queued', sessionId: 'ses_boss',
+        ts: new Date(1_000_000 + 40 * 60_000).toISOString(),
+      });
+    } finally {
+      nowSpy.mockRestore();
+    }
+    expect(savedRows(f).map((r) => r.text)).toEqual(['queued']);
+  });
+
+  it('a silent session past the stale window is idle: the inbound flushes the stranded answer', async () => {
+    const f = makeChatFixture(registry);
+    await f.service.noteActivity('ses_boss', 'working');
     await f.service.handleEvent({
       kind: 'reply', from: 'boss', to: null, body: 'stranded answer', sessionId: 'ses_boss', ts: '2026-11-17T10:00:00.000Z',
     });
-    // Simulate the marker being older than STALE_ACTIVE_MS (15 min).
     const spy = vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 16 * 60_000);
     try {
       await f.service.handleEvent({
@@ -151,27 +170,20 @@ describe('ChatService.handleEvent - capture policy', () => {
     expect(savedRows(f).map((r) => r.text)).toEqual(['stranded answer', 'next']);
   });
 
-  it('a lost done does not lose the stranded answer when the next turn starts', async () => {
+  it('a lost done is recovered at the next turn START, with no inbound event', async () => {
     const f = makeChatFixture(registry);
-    // Turn 1: the answer arrives, but its `done` event is lost.
     await f.service.handleEvent({
-      kind: 'reply', from: 'boss', to: null, body: 'first answer', sessionId: 'ses_boss', ts: '2026-11-17T10:00:00.000Z',
+      kind: 'reply', from: 'boss', to: null, body: 'first answer', sessionId: 'ses_boss',
+      ts: new Date(Date.now() - 60_000).toISOString(),
     });
-    // Turn 2 starts, then its prompt is enqueued while it runs.
-    f.service.noteActivity('ses_boss', 'typing');
+    // Turn 2 was already queued: no inbox event fires. Its start recovers turn 1.
+    await f.service.noteActivity('ses_boss', 'typing', 'start');
+    expect(savedRows(f).map((r) => r.text)).toEqual(['first answer']);
     await f.service.handleEvent({
-      kind: 'inbox', from: 'human', to: 'boss', body: 'next question', sessionId: 'ses_boss', ts: '2026-11-17T10:02:00.000Z',
+      kind: 'reply', from: 'boss', to: null, body: 'second answer', sessionId: 'ses_boss', ts: new Date().toISOString(),
     });
-    await f.service.handleEvent({
-      kind: 'reply', from: 'boss', to: null, body: 'second answer', sessionId: 'ses_boss', ts: '2026-11-17T10:02:05.000Z',
-    });
-    f.service.noteActivity('ses_boss', 'done');
     await f.service.flushTurn('ses_boss');
-    expect(savedRows(f).map((r) => [r.from, r.text])).toEqual([
-      ['boss', 'first answer'], // stranded turn recovered
-      ['human', 'next question'],
-      ['boss', 'second answer'],
-    ]);
+    expect(savedRows(f).map((r) => r.text)).toEqual(['first answer', 'second answer']);
   });
 
   it('sweeps a stranded answer older than the age, but never a running turn', async () => {
@@ -179,52 +191,17 @@ describe('ChatService.handleEvent - capture policy', () => {
     await f.service.handleEvent({
       kind: 'reply', from: 'boss', to: null, body: 'stranded', sessionId: 'ses_boss', ts: '2026-11-17T10:00:00.000Z',
     });
-    f.service.noteActivity('ses_boss', 'typing'); // a turn is running: untouched
+    await f.service.noteActivity('ses_boss', 'typing', 'start'); // running: untouched (and it would flush - so seed after)
+    await f.service.handleEvent({
+      kind: 'reply', from: 'boss', to: null, body: 'live part', sessionId: 'ses_boss', ts: '2026-11-17T10:00:01.000Z',
+    });
     await f.service.sweepReplies(60_000);
-    expect(savedRows(f)).toEqual([]);
-    f.service.noteActivity('ses_boss', 'done');
+    expect(savedRows(f).map((r) => r.text)).toEqual(['stranded']); // the start flush, not the sweep
+    await f.service.noteActivity('ses_boss', 'done', 'end');
     await f.service.sweepReplies(60_000);
-    expect(savedRows(f).map((r) => r.text)).toEqual(['stranded']);
+    expect(savedRows(f).map((r) => r.text)).toEqual(['stranded', 'live part']);
   });
 
-  it('a queued prompt with no new inbound recovers the stranded turn at the next turn end', async () => {
-    const f = makeChatFixture(registry);
-    // Turn 1's answer is buffered and its `done` is lost.
-    const turnOne = new Date(Date.now() - 60_000).toISOString();
-    await f.service.handleEvent({
-      kind: 'reply', from: 'boss', to: null, body: 'first answer', sessionId: 'ses_boss', ts: turnOne,
-    });
-    // Turn 2 was already queued: no new inbound event will fire.
-    f.service.noteActivity('ses_boss', 'typing');
-    await f.service.handleEvent({
-      kind: 'reply', from: 'boss', to: null, body: 'second answer', sessionId: 'ses_boss', ts: new Date().toISOString(),
-    });
-    await f.service.flushTurnEnd('ses_boss', 'succeeded');
-    expect(savedRows(f).map((r) => r.text)).toEqual(['first answer', 'second answer']);
-  });
-
-  it('a later activity phase does not move the turn start (no mid-turn split)', async () => {
-    const f = makeChatFixture(registry);
-    const nowSpy = vi.spyOn(Date, 'now');
-    try {
-      nowSpy.mockReturnValue(1_000);
-      f.service.noteActivity('ses_boss', 'typing'); // turn start
-      nowSpy.mockReturnValue(2_000);
-      f.service.noteActivity('ses_boss', 'working'); // later phase - must not move it
-      await f.service.handleEvent({
-        kind: 'reply', from: 'boss', to: null, body: 'mid-turn part', sessionId: 'ses_boss',
-        ts: new Date(1_500).toISOString(),
-      });
-      nowSpy.mockReturnValue(2_500);
-      await f.service.handleEvent({
-        kind: 'inbox', from: 'human', to: 'boss', body: 'queued', sessionId: 'ses_boss', ts: new Date(2_400).toISOString(),
-      });
-    } finally {
-      nowSpy.mockRestore();
-    }
-    // The part belongs to the running turn: only the inbound is a row.
-    expect(savedRows(f).map((r) => r.text)).toEqual(['queued']);
-  });
 
   it('a failing stranded flush does not cost the inbound itself', async () => {
     const f = makeChatFixture(registry);

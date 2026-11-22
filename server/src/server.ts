@@ -14,7 +14,11 @@ const app = buildApp(config, {
 /** One close per process: a second signal while closing must not re-enter. */
 let closing = false;
 const shutdown = async (signal: string): Promise<void> => {
-  if (closing) return;
+  if (closing) {
+    // A signal while already closing means the close is wedged: force it.
+    app.log.warn(`[server] ${signal} received during shutdown; forcing exit`);
+    process.exit(1);
+  }
   closing = true;
   app.log.info(`[server] ${signal} received; closing (buffered chat turns are flushed)`);
   let code = 0;
@@ -38,6 +42,6 @@ try {
   // hooks (OpenCode event-stream unsubscribe, bus, db) only run on close(),
   // so without this the stream/retry timers can outlive the failed listen.
   closing = true; // no second close from a signal racing startup
-  await app.close().catch(() => {});
   process.exitCode = 1;
+  await app.close().catch(() => {});
 }

@@ -43,6 +43,7 @@ export type SessionResolver = (sessionId: string) => SessionResolution | null;
  *    differently from an interrupted one. */
 export type ActivityPhase = 'thinking' | 'typing' | 'working' | 'done';
 export type ActivityOutcome = 'succeeded' | 'failed' | 'interrupted';
+export type ActivityTurn = 'start' | 'end';
 
 export type NormalizedEvent =
   | { readonly kind: 'inbox'; readonly from: string; readonly to: string; readonly body: string; readonly sessionId: string; readonly ts: string }
@@ -52,6 +53,9 @@ export type NormalizedEvent =
       readonly name: string;
       readonly sessionId: string;
       readonly phase: ActivityPhase;
+      /** Present on the two boundaries the chat needs: a turn started (flush
+       *  anything stranded from a turn whose end was lost) or ended. */
+      readonly turn?: ActivityTurn;
       readonly outcome?: ActivityOutcome;
       readonly ts: string;
     };
@@ -85,11 +89,22 @@ const ACTIVITY_PHASES: Readonly<Record<string, ActivityPhase>> = {
   'session.reasoning.started': 'thinking',
   'session.text.started': 'typing',
   'session.tool.input.started': 'working',
+  'session.tool.progress': 'working',
   'session.shell.started': 'working',
   'session.execution.succeeded': 'done',
   'session.execution.failed': 'done',
   'session.execution.interrupted': 'done',
   'session.idle': 'done',
+};
+
+/** The two turn boundaries. `execution.started` is the only start signal; the
+ *  ends carry the outcome (see ACTIVITY_OUTCOMES). */
+const ACTIVITY_TURNS: Readonly<Record<string, ActivityTurn>> = {
+  'session.execution.started': 'start',
+  'session.execution.succeeded': 'end',
+  'session.execution.failed': 'end',
+  'session.execution.interrupted': 'end',
+  'session.idle': 'end',
 };
 
 /** How the turn ended, for the chat layer's flush decision (Task 3): a
@@ -125,11 +140,13 @@ export function normalizeServerEvent(
     const session = resolveSession(parsed.data.sessionID);
     if (!session) return null; // unknown session → no typing line
     const outcome = ACTIVITY_OUTCOMES[type];
+    const turn = ACTIVITY_TURNS[type];
     return {
       kind: 'activity',
       name: session.name,
       sessionId: parsed.data.sessionID,
       phase,
+      ...(turn === undefined ? {} : { turn }),
       ...(outcome === undefined ? {} : { outcome }),
       ts,
     };

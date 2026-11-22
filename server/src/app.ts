@@ -203,15 +203,19 @@ export function buildApp(config: AppConfig, options: BuildAppOptions = {}): Fast
     async (event) => {
       if (event.kind === 'activity') {
         typing.note(event.name, event.phase);
-        if (event.phase === 'done') {
-          // Recover a stranded earlier turn first, then archive this one.
-          await chat.flushTurnEnd(
-            event.sessionId,
-            event.outcome === 'succeeded' || event.outcome === undefined ? 'succeeded' : 'interrupted',
-          );
-          chat.noteActivity(event.sessionId, 'done');
+        if (event.turn === 'end' || event.phase === 'done') {
+          try {
+            await chat.flushTurn(
+              event.sessionId,
+              event.outcome === 'succeeded' || event.outcome === undefined ? 'succeeded' : 'interrupted',
+            );
+          } finally {
+            // The marker must clear even when the save failed (the parts are
+            // restored and will be retried, but the session is no longer live).
+            await chat.noteActivity(event.sessionId, 'done', 'end');
+          }
         } else {
-          chat.noteActivity(event.sessionId, event.phase);
+          await chat.noteActivity(event.sessionId, event.phase, event.turn);
         }
         return;
       }

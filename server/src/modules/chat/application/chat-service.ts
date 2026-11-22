@@ -1,4 +1,4 @@
-// Chat application — message routing, fan-out and prompt-to-boss
+﻿// Chat application — message routing, fan-out and prompt-to-boss
 // (bridge.mjs ports, post-cutover: send-only reporting). Classification policy
 // lives here in domain terms only: the boss-only filter compares a normalized
 // item's `to` against the boss identity, and echo detection compares the body
@@ -112,9 +112,11 @@ export class ChatService {
    *  so the human reads answers, not narration. Only the boss's own session is
    *  buffered; agent replies are not chat messages (send-only reporting). */
   readonly #replyBuffer = new Map<string, Array<{ readonly ts: string; readonly body: string }>>();
-  /** Session -> start of the turn currently in flight (activity events). Used
-   *  to tell a mid-turn enqueue (not a boundary) from a stranded answer. */
-  readonly #activeSince = new Map<string, number>();
+  /** Session -> start of the turn whose parts are buffered (diagnostic + turn
+   *  bookkeeping) and -> last activity stamp (liveness: a turn is running while
+   *  it keeps emitting activity, however long). */
+  readonly #turnStart = new Map<string, number>();
+  readonly #lastActivity = new Map<string, number>();
   /** Recently delivered prompt texts per target session, so the inbox echo of
    *  a /send is not archived a second time. Bounded: a session keeps at most
    *  the last 20 deliveries. */
@@ -176,14 +178,15 @@ export class ChatService {
   async handleEvent(event: NormalizedEvent): Promise<void> {
     if (event.kind === 'activity') return;
     if (event.kind === 'inbox') {
-      // Fallback for a LOST turn-end event. An enqueue can arrive mid-turn
-      // (delivery: queue), so when a turn is running only parts written BEFORE
-      // that turn started are flushed - the running turn's own `done` archives
-      // the rest. A failing flush must never cost the inbound itself.
-      try {
-        await this.flushTurn(event.sessionId, 'interrupted', this.#activeCutoff(event.sessionId));
-      } catch (err) {
-        console.error('[chat] stranded-turn flush before inbound failed (inbound still archived):', err);
+      // A running turn is not a boundary (delivery: queue can enqueue mid-turn).
+      // An idle session with buffered text means the turn end was lost: archive
+      // it before the inbound. A failing flush must never cost the inbound.
+      if (!this.#isRunning(event.sessionId)) {
+        try {
+          await this.flushTurn(event.sessionId, 'interrupted');
+        } catch (err) {
+          console.error('[chat] stranded-turn flush before inbound failed (inbound still archived):', err);
+        }
       }
       if (event.to !== BOSS) return; // agent session input is not chat history
       // Skip the synthetic echo of a prompt this service delivered (/send
@@ -208,93 +211,86 @@ export class ChatService {
     this.#replyBuffer.set(event.sessionId, parts);
   }
 
-  /** Tracks whether a session has a turn in flight. The marker holds the TURN
-   *  START: it is set by the first activity of a turn only (later phases -
-   *  text, tools - must not move it, or a mid-turn part would look older than
-   *  the turn). Cleared when the turn ends. A value older than STALE_MS cannot
-   *  be trusted (a lost `done` would otherwise keep a session "active"
-   *  forever), so it is treated as idle. */
-  noteActivity(sessionId: string, phase: 'thinking' | 'typing' | 'working' | 'done'): void {
-    if (phase === 'done') {
-      this.#activeSince.delete(sessionId);
+  /** Tracks a session's turn state.
+   *  - `turn === 'start'`: a new turn began. Anything still buffered belongs to
+   *    a turn whose end was never seen (a lost `done`), so it is archived as
+   *    interrupted BEFORE this turn's parts are collected - that is what makes
+   *    a stranded answer recoverable even when the next turn came from an
+   *    already-queued prompt (no inbound event fires).
+   *  - `turn === 'end'` (or phase `done`): the turn is over; the buffer must
+   *    already have been flushed by the caller.
+   *  - any other phase only refreshes the liveness stamp: a turn is "running"
+   *    while it keeps emitting activity, however long that lasts. */
+  async noteActivity(
+    sessionId: string,
+    phase: 'thinking' | 'typing' | 'working' | 'done',
+    turn?: 'start' | 'end',
+  ): Promise<void> {
+    if (turn === 'start') {
+      try {
+        await this.flushTurn(sessionId, 'interrupted');
+      } catch (err) {
+        console.error('[chat] stranded-turn flush at turn start failed:', err);
+      }
+      this.#turnStart.set(sessionId, Date.now());
+      this.#lastActivity.set(sessionId, Date.now());
       return;
     }
-    if (!this.#activeSince.has(sessionId)) this.#activeSince.set(sessionId, Date.now());
+    if (turn === 'end' || phase === 'done') {
+      this.#turnStart.delete(sessionId);
+      this.#lastActivity.delete(sessionId);
+      return;
+    }
+    this.#lastActivity.set(sessionId, Date.now());
+    if (!this.#turnStart.has(sessionId)) this.#turnStart.set(sessionId, Date.now());
   }
 
-  /** The timestamp at which the currently running turn started, if one is
-   *  running. `undefined` = idle (or the marker is too old to trust, see
-   *  STALE_ACTIVE_MS), which means every buffered part is stranded. */
-  #activeCutoff(sessionId: string): number | undefined {
-    const since = this.#activeSince.get(sessionId);
-    if (since === undefined) return undefined;
-    if (Date.now() - since > STALE_ACTIVE_MS) {
-      this.#activeSince.delete(sessionId);
-      return undefined;
+  /** A turn is running while it emitted activity within STALE_ACTIVE_MS. A
+   *  silent session is idle: a lost end event must not look "active" forever. */
+  #isRunning(sessionId: string): boolean {
+    const last = this.#lastActivity.get(sessionId);
+    if (last === undefined) return false;
+    if (Date.now() - last > STALE_ACTIVE_MS) {
+      this.#lastActivity.delete(sessionId);
+      this.#turnStart.delete(sessionId);
+      return false;
     }
-    return since;
+    return true;
   }
 
   /** Archives the buffered turn for a session: ONE row - the last text part on
    *  success, every part joined when the turn failed or was interrupted (so a
-   *  partial answer is never lost). `before` limits the flush to parts written
-   *  before that timestamp (a stranded turn while a new one is already
-   *  running); the rest stay buffered. Idempotent: a second call finds no
-   *  buffer. A failed save restores the flushed parts, so the next flush (or
-   *  shutdown) retries instead of losing the turn. */
+   *  partial answer is never lost). Idempotent: a second call finds no buffer.
+   *  A failed save restores the parts, so the next flush (or shutdown) retries
+   *  instead of losing the turn. */
   async flushTurn(
     sessionId: string,
     outcome: 'succeeded' | 'interrupted' = 'succeeded',
-    before?: number,
   ): Promise<void> {
-    const all = this.#replyBuffer.get(sessionId);
-    if (all === undefined || all.length === 0) return;
-    const selected = before === undefined ? all : all.filter((p) => Date.parse(p.ts) < before);
-    if (selected.length === 0) return;
-    const rest = before === undefined ? [] : all.filter((p) => Date.parse(p.ts) >= before);
-    if (rest.length === 0) this.#replyBuffer.delete(sessionId);
-    else this.#replyBuffer.set(sessionId, rest);
-    const last = selected[selected.length - 1]!;
-    const body = outcome === 'interrupted' ? selected.map((p) => p.body).join('\n') : last.body;
+    const parts = this.#replyBuffer.get(sessionId);
+    if (parts === undefined || parts.length === 0) return;
+    this.#replyBuffer.delete(sessionId);
+    const last = parts[parts.length - 1]!;
+    const body = outcome === 'interrupted' ? parts.map((p) => p.body).join('\n') : last.body;
     try {
       await this.#save({ ts: last.ts, from: BOSS, to: 'human', body, sessionId }, true);
     } catch (err) {
       const current = this.#replyBuffer.get(sessionId) ?? [];
-      this.#replyBuffer.set(sessionId, [...selected, ...current]);
+      this.#replyBuffer.set(sessionId, [...parts, ...current]);
       throw err;
     }
   }
 
-  /** Turn end: archive parts stranded from an EARLIER turn first (a lost `done`
-   *  whose next turn came from an already-queued prompt - no inbound event
-   *  fires, so only this path can recover it), then the finished turn itself.
-   *  Parts are split at the current turn's start. */
-  async flushTurnEnd(
-    sessionId: string,
-    outcome: 'succeeded' | 'interrupted',
-  ): Promise<void> {
-    const start = this.#activeSince.get(sessionId);
-    if (start !== undefined) {
-      try {
-        await this.flushTurn(sessionId, 'interrupted', start);
-      } catch (err) {
-        console.error('[chat] stranded-turn flush at turn end failed:', err);
-      }
-    }
-    await this.flushTurn(sessionId, outcome);
-  }
-
-  /** Sweep: parts that have been buffered past `maxAgeMs` while no turn is
-   *  running are stranded (a lost `done`, or text arriving after it). They are
-   *  archived as interrupted so the answer is not invisible forever. A running
-   *  turn is never touched. The buffer is re-read each iteration: an awaited
-   *  flush can empty and refill it, and a stale snapshot must never archive
-   *  fresh parts. */
+  /** Sweep: parts buffered past `maxAgeMs` on an IDLE session are stranded (a
+   *  lost turn end, or text arriving after it). Archived as interrupted so the
+   *  answer is not invisible forever; a running turn is never touched. The
+   *  buffer is re-read each iteration: an awaited flush can empty and refill
+   *  it, and a stale snapshot must never archive fresh parts. */
   async sweepReplies(maxAgeMs: number): Promise<void> {
     for (const sessionId of [...this.#replyBuffer.keys()]) {
       const parts = this.#replyBuffer.get(sessionId);
       if (parts === undefined || parts.length === 0) continue;
-      if (this.#activeCutoff(sessionId) !== undefined) continue;
+      if (this.#isRunning(sessionId)) continue;
       const oldest = parts[0];
       if (oldest === undefined || Date.now() - Date.parse(oldest.ts) < maxAgeMs) continue;
       try {
@@ -304,7 +300,6 @@ export class ChatService {
       }
     }
   }
-
   /** Shutdown: archive every buffered turn as an interrupted one. Without this,
    *  a restart mid-turn silently loses the answer (the buffer is process
    *  memory). Never throws - the process is closing. */

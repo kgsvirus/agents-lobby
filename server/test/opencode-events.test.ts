@@ -173,26 +173,29 @@ describe('normalizeServerEvent - activity', () => {
   const activity = (type: string, sessionID = 'ses_dev') =>
     normalizeServerEvent({ type, data: { sessionID } }, resolver, TS);
 
-  it('maps turn and phase starts to phases', () => {
+  it('maps turn and phase starts to phases, and marks the turn start', () => {
     expect(activity('session.execution.started')).toEqual({
       kind: 'activity',
       name: 'devx',
       sessionId: 'ses_dev',
       phase: 'typing',
+      turn: 'start',
       ts: TS,
     });
     expect(activity('session.reasoning.started')).toMatchObject({ phase: 'thinking' });
     expect(activity('session.text.started')).toMatchObject({ phase: 'typing' });
     expect(activity('session.tool.input.started')).toMatchObject({ phase: 'working' });
+    // tool.progress keeps a long tool run "live" for the reply buffer.
+    expect(activity('session.tool.progress')).toMatchObject({ phase: 'working' });
     expect(activity('session.shell.started')).toMatchObject({ phase: 'working' });
   });
 
   it('maps turn ends to done and carries the outcome for the flush decision', () => {
-    expect(activity('session.execution.succeeded')).toMatchObject({ phase: 'done', outcome: 'succeeded' });
-    expect(activity('session.execution.failed')).toMatchObject({ phase: 'done', outcome: 'failed' });
-    expect(activity('session.execution.interrupted')).toMatchObject({ phase: 'done', outcome: 'interrupted' });
+    expect(activity('session.execution.succeeded')).toMatchObject({ phase: 'done', turn: 'end', outcome: 'succeeded' });
+    expect(activity('session.execution.failed')).toMatchObject({ phase: 'done', turn: 'end', outcome: 'failed' });
+    expect(activity('session.execution.interrupted')).toMatchObject({ phase: 'done', turn: 'end', outcome: 'interrupted' });
     // `session.idle` carries no outcome; the chat treats it as succeeded.
-    expect(activity('session.idle')).toMatchObject({ kind: 'activity', phase: 'done' });
+    expect(activity('session.idle')).toMatchObject({ kind: 'activity', phase: 'done', turn: 'end' });
     expect(activity('session.idle')).not.toHaveProperty('outcome');
   });
 
@@ -204,7 +207,6 @@ describe('normalizeServerEvent - activity', () => {
       'session.tool.called',
       'session.tool.success',
       'session.tool.failed',
-      'session.tool.progress',
       'session.shell.ended',
       'session.step.started',
     ]) {
