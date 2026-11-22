@@ -1,4 +1,4 @@
-﻿// Peer messaging - regression pins for the review findings.
+// Peer messaging - regression pins for the review findings.
 //
 // Each test names the defect it prevents from coming back:
 //   R1 identity is decided by the credential kind, not by the name alone

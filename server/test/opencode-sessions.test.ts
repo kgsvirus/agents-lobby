@@ -1,4 +1,4 @@
-﻿// OpenCode session resolver tests (bridge.mjs:160-165 port).
+// OpenCode session resolver tests (bridge.mjs:160-165 port).
 import { describe, expect, it } from 'vitest';
 import { createSessionResolver } from '../src/integrations/opencode/sessions.js';
 

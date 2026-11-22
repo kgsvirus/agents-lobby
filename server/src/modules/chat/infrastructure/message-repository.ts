@@ -58,7 +58,7 @@ export class ChatMessageRepository implements ChatMessageStore {
   constructor(db: Database.Database) {
     this.#db = db;
     this.#insertStmt = db.prepare(
-      'INSERT INTO messages (ts, sender, receiver, body, session_id, message_id, capture_suppressed, delivery_state) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+      'INSERT INTO messages (ts, sender, receiver, body, session_id, message_id, delivery_state) VALUES (?, ?, ?, ?, ?, ?, ?)',
     );
     // Duplicate-capture lookup (work order Task 1.2; review fixes 3-4). The
     // db-level check is the choke point every event-capture insert goes
@@ -116,7 +116,6 @@ export class ChatMessageRepository implements ChatMessageStore {
       row.body,
       row.sessionId,
       row.messageId ?? null,
-      0,
       row.deliveryState ?? 1,
     );
     return { row: toWire(this.#rowByIdStmt.get(Number(r.lastInsertRowid))), inserted: true };

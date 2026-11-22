@@ -1,4 +1,4 @@
-﻿// Chat message repository — behavior pins on the NEW implementation only.
+// Chat message repository — behavior pins on the NEW implementation only.
 // The legacy-vs-new equivalence cases (which imported the retired store.mjs)
 // were removed with the legacy retirement (809440a on main); the portable
 // cases below keep asserting the repository semantics directly: wire shape,

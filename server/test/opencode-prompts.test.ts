@@ -1,4 +1,4 @@
-﻿// OpenCode prompt port tests (bridge.mjs:86-92 port, retired on main in
+// OpenCode prompt port tests (bridge.mjs:86-92 port, retired on main in
 // 809440a). Upstream is a fake - no live server, and never a real prompt to a
 // real session.
 import { describe, expect, it, vi } from 'vitest';

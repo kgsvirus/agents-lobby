@@ -1,13 +1,8 @@
-﻿// POST /webhook � legacy capture path pins (bridge.mjs:342-363 semantics,
-// retired on main in 809440a): field-by-field save semantics, the bridge's
-// exact error texts inside the shared envelope; the webhook wakes nobody.
-// with the byte-identical wake prompt (same wake as the reply capture �
-// reused from ChatService, not duplicated). No live OpenCode calls.
-//
-// The wake is fire-and-forget (bridge.mjs:357 does not await it), so tests do
-// NOT sleep-and-hope: they poll for the wake's LAST observable action � the
-// bookmark advance (bridge.mjs:124) or, on the skip path, the skip log
-// (bridge.mjs:104) � before closing the app or asserting on it.
+// POST /webhook - legacy capture path pins (bridge.mjs:342-363 semantics,
+// retired on main in 809440a): field-by-field save semantics and the bridge's
+// exact error texts inside the shared envelope. A webhook row is archived for
+// the dashboard and wakes nobody: no prompt, no wake, no bookmark. No live
+// OpenCode calls.
 import Database from 'better-sqlite3';
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -15,7 +10,6 @@ import { describe, expect, it, vi } from 'vitest';
 import { buildApp } from '../src/app.js';
 import type { FastifyInstance } from 'fastify';
 import { ChatMessageRepository } from '../src/modules/chat/infrastructure/message-repository.js';
-import { WAKE_PROMPT } from '../src/integrations/opencode/prompts.js';
 import { makeConfig, tempDir } from './helpers.js';
 import { fakeOpenCode } from './chat-fakes.js';
 
@@ -60,7 +54,7 @@ describe('POST /webhook (bridge.mjs:342-363)', () => {
       expect(res.json()).toEqual({ status: 'ok' });
 
       // Bridge save semantics (bridge.mjs:42-43,350-355): from || "unknown",
-      // to: null, body trimmed, sessionId: null � the wire row must match.
+      // to: null, body trimmed, sessionId: null - the wire row must match.
       const expected = { from: 'greg', to: null, text: 'hi there' };
 
       const db = ctx.openDb();
@@ -111,7 +105,7 @@ describe('POST /webhook (bridge.mjs:342-363)', () => {
     const ctx = setup();
     try {
       await ctx.app.ready();
-      // bridge.mjs:347-348 � (message || "").trim(); !text ? 400 "message is
+      // bridge.mjs:347-348 - (message || "").trim(); !text ? 400 "message is
       // required". A MISSING message key, '', null, 0 and false are ALL the
       // same falsy path; whitespace-only trims to ''.
       for (const payload of [
@@ -124,7 +118,7 @@ describe('POST /webhook (bridge.mjs:342-363)', () => {
         const res = await ctx.app.inject({ method: 'POST', url: '/webhook', payload: payload as Record<string, unknown> });
         expect(res.statusCode, JSON.stringify(payload)).toBe(400);
         // Byte-equal message text per the standing envelope ruling (envelope
-        // shape stays, text stays bridge-identical � task-5 ruling).
+        // shape stays, text stays bridge-identical - task-5 ruling).
         expect(res.json()).toEqual({ error: { code: 'invalid_input', message: 'message is required' } });
       }
       const db = ctx.openDb();
@@ -187,7 +181,7 @@ describe('POST /webhook (bridge.mjs:342-363)', () => {
 
       // Truthy non-string senders: SQLite TEXT affinity (legacy store.mjs
       // schema, deleted on main in 809440a) coerces the number 123 ? '123.0'
-      // � the value is passed through AS-IS by the repository, and the
+      // - the value is passed through AS-IS by the repository, and the
       // column's TEXT affinity does the coercion (same for both drivers).
 
       // Values BOTH drivers reject binding (objects) ? save failure ? the
@@ -220,7 +214,7 @@ describe('POST /webhook (bridge.mjs:342-363)', () => {
     try {
       await ctx.app.ready();
       // Inject the failure AT THE REPOSITORY (the real bridge-parity case:
-      // store.insert throws INSIDE the transaction � bridge.mjs:350 ? :359-361),
+      // store.insert throws INSIDE the transaction - bridge.mjs:350 ? :359-361),
       // not merely at the transaction wrapper.
       const insertSpy = vi
         .spyOn(ChatMessageRepository.prototype, 'insert')
@@ -232,7 +226,7 @@ describe('POST /webhook (bridge.mjs:342-363)', () => {
         expect(res.statusCode).toBe(400);
         expect(res.json()).toEqual({ error: { code: 'invalid_json', message: 'Invalid JSON' } });
       } finally {
-        // Restore even when an assertion above fails � a leaked prototype spy
+        // Restore even when an assertion above fails - a leaked prototype spy
         // would break every later test in this file that hits the repository.
         insertSpy.mockRestore();
       }
@@ -242,7 +236,7 @@ describe('POST /webhook (bridge.mjs:342-363)', () => {
       } finally {
         db.close();
       }
-      expect(ctx.opencode.promptCalls).toEqual([]); // bridge.mjs:357 � wake only after save
+      expect(ctx.opencode.promptCalls).toEqual([]); // bridge.mjs:357 - wake only after save
     } finally {
       errSpy.mockRestore();
       await ctx.app.close();
@@ -256,7 +250,7 @@ describe('POST /webhook (bridge.mjs:342-363)', () => {
       for (const headers of [{ 'content-type': 'application/json' }, {}]) {
         const res = await ctx.app.inject({ method: 'POST', url: '/webhook', payload: 'nope{', headers });
         expect(res.statusCode).toBe(400);
-        // bridge.mjs:360 � { error: "Invalid JSON" }; envelope keeps the text.
+        // bridge.mjs:360 - { error: "Invalid JSON" }; envelope keeps the text.
         expect(res.json()).toEqual({ error: { code: 'invalid_json', message: 'Invalid JSON' } });
       }
       expect(ctx.opencode.promptCalls).toEqual([]);
@@ -286,7 +280,7 @@ describe('POST /webhook (bridge.mjs:342-363)', () => {
     const ctx = setup();
     try {
       await ctx.app.ready();
-      // The bridge never inspects Content-Type � it accumulates the raw bytes
+      // The bridge never inspects Content-Type - it accumulates the raw bytes
       // (:343-344) and JSON.parses them (:346). Valid JSON under text/plain ?
       // 200 + saved row; invalid JSON under text/plain ? 400 "Invalid JSON".
       const ok = await ctx.app.inject({

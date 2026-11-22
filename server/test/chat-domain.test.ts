@@ -1,4 +1,4 @@
-﻿// Chat domain - composed prompt prefixes (new stack).
+// Chat domain - composed prompt prefixes (new stack).
 import { describe, expect, it } from 'vitest';
 import { composePrompt, parsePromptSender } from '../src/modules/chat/domain/prefix.js';
 

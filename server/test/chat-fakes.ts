@@ -19,26 +19,17 @@ export interface FakeOpenCode {
   /** Configure prompt outcomes per session id: undefined = resolve; a code = reject. */
   readonly promptOutcome: Map<string, PortErrorCode>;
   /** Neutral availability (default true). Set false to simulate "no effective
-   *  server URL" (bridge !SERVER_URL — finding 3 semantics). */
+   *  server URL" (bridge !SERVER_URL - finding 3 semantics). */
   available: boolean;
   /** Deliver a normalized event through the subscribed sink (as the stream would). */
   deliver(event: NormalizedEvent): Promise<void>;
   /** The resolver the composition root registered (for direct checks). */
   resolveSession(sessionId: string): ReturnType<SessionResolver>;
-  /** Gate to hold prompt promises open mid-flight (race tests). */
-  readonly holdPrompts: Set<string>;
-  /** Sessions whose prompts stay PENDING until releasePrompts(sessionId). */
-  readonly deferPrompts: Set<string>;
-  /** Resolve every pending deferred prompt for a session (the enqueue ack). */
-  releasePrompts(sessionId: string): void;
 }
 
 export function fakeOpenCode(): FakeOpenCode {
   const promptCalls: FakeOpenCode['promptCalls'] = [];
   const promptOutcome = new Map<string, PortErrorCode>();
-  const holdPrompts = new Set<string>();
-  const deferPrompts = new Set<string>();
-  const deferredResolvers = new Map<string, Array<() => void>>();
   let available = true;
   let handler: ((event: NormalizedEvent) => void | Promise<void>) | null = null;
   let resolver: SessionResolver | null = null;
@@ -54,20 +45,6 @@ export function fakeOpenCode(): FakeOpenCode {
       isAvailable: () => available,
       prompt(sessionId, text) {
         promptCalls.push({ sessionId, text });
-        if (deferPrompts.has(sessionId)) {
-          return new Promise<void>((resolve, reject) => {
-            const list = deferredResolvers.get(sessionId) ?? [];
-            list.push(() => {
-              const code = promptOutcome.get(sessionId);
-              if (code !== undefined) reject(new PortError(code, 'fake failure'));
-              else resolve();
-            });
-            deferredResolvers.set(sessionId, list);
-          });
-        }
-        if (holdPrompts.has(sessionId)) {
-          return new Promise<void>(() => {}); // held open until the test resolves it
-        }
         const code = promptOutcome.get(sessionId);
         if (code !== undefined) return Promise.reject(new PortError(code, 'fake failure'));
         return Promise.resolve();
@@ -83,12 +60,6 @@ export function fakeOpenCode(): FakeOpenCode {
     },
     set available(value: boolean) {
       available = value;
-    },
-    holdPrompts,
-    deferPrompts,
-    releasePrompts: (sessionId) => {
-      for (const resolve of deferredResolvers.get(sessionId) ?? []) resolve();
-      deferredResolvers.delete(sessionId);
     },
     deliver: async (event) => {
       if (handler === null) throw new Error('chat sink not subscribed');
