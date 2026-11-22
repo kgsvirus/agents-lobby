@@ -62,6 +62,13 @@ describe('typing tracker', () => {
     expect(t.snapshot()).toEqual([]);
   });
 
+  it('keeps a long-running tool visible: the default ttl covers silent runs', () => {
+    const t = createTypingTracker();
+    t.note('boss', 'working', 0);
+    t.sweep(6 * 60_000); // a six-minute build, no events in between
+    expect(t.snapshot()).toEqual([{ name: 'boss', phase: 'working' }]);
+  });
+
   it('sweeps entries older than the ttl and keeps fresh ones', () => {
     const t = createTypingTracker({ ttlMs: 90_000 });
     const listener = vi.fn();

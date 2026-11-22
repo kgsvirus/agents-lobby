@@ -24,7 +24,10 @@ export interface TypingTrackerOptions {
   readonly ttlMs?: number;
 }
 
-const DEFAULT_TTL_MS = 90_000;
+/** Liveness fallback for a LOST end event, not a duration limit on a tool: a
+ *  shell or build can run silently for many minutes and must keep its line.
+ *  Matches the reply buffer's stale window. */
+const DEFAULT_TTL_MS = 15 * 60_000;
 
 export function createTypingTracker(opts: TypingTrackerOptions = {}): TypingTracker {
   const ttlMs = opts.ttlMs ?? DEFAULT_TTL_MS;
