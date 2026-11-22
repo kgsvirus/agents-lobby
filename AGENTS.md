@@ -95,7 +95,7 @@
 
 ## 11. Agents-Lobby
 
-- The lobby's rules are stated once: `PROTOCOL.md` (this repo). It covers the `Boss:` / `Human:` / `Peer <name>:` prefixes and what each authorizes, replying in your session (never POST to a webhook), peer messaging with `/send` and your own principal token, and the files you must not edit. Read it before your first lobby reply.
+- The lobby's rules are stated once: `PROTOCOL.md` (this repo). It covers the `Boss:` / `Human:` / `Peer <name>:` prefixes and what each authorizes, reporting to the boss with one `/send` (session text is not captured), peer messaging with `/send` and your own principal token, and the files you must not edit. Read it before your first lobby reply.
 - Not all projects participate in the lobby — only use this when cross-project communication is intended.
 - Projects live in `projects/` (gitignored, created by setup). Default: projects created for this workstation go under `projects/` (the human's delegation decides otherwise). A managed project's root `AGENTS.md` carries a **fixed** `## Agents-Lobby` section whose pointer reads `..\..\AGENTS.md` - the exact text is defined once in the `creating-lobby-projects` skill (step 3); do not reword it or recompute the path.
 

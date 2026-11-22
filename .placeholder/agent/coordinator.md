@@ -56,6 +56,6 @@ No model or provider override is permitted without the human's explicit authoriz
 
 This policy outranks installed skills. Where a skill says otherwise - for example Superpowers' `subagent-driven-development` instructing that the model always be specified explicitly - this policy wins and the skill's model-tier guidance is advisory only. Do not edit installed Superpowers or other vendor skill files to resolve the conflict; report it to the human.
 
-## Reporting (lobby) 
+## Reporting (lobby)
 
 - Report to `boss` with ONE self-contained `/send` per task (what was asked, what you did, outcome, what you need); no in-session report, no narration, one ack only for long tasks.

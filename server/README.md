@@ -202,7 +202,7 @@ consolidation).
 
 `src/integrations/opencode/` is the ONLY place with OpenCode-specific logic.
 The stable internal interface is `index.ts` → `createOpenCodeIntegration(config)`
-returning the three protocol-neutral ports ONLY (no Fastify, no drizzle, no
+returning the two protocol-neutral ports ONLY (no Fastify, no drizzle, no
 routes; the effective `serverUrl`, raw `request`/`stream` transport, and the
 discovery override stay internal — `client.ts` is a module-path test seam, not
 part of the exported integration type). **Errors from the ports are NEUTRAL:**
@@ -214,7 +214,8 @@ entry point:
 - `events.subscribe(handler, resolveSession)` — SSE `/api/event` subscription
   (port of the bridge listener): zod validation at the trust boundary, session-reply
   capture and inbox-item semantics interpreted INSIDE, emitted as
-  `NormalizedEvent {kind: inbox|reply, from, to, body, sessionId, ts}`. The `handler`
+  `NormalizedEvent {kind: inbox|reply|activity, from, to, body, sessionId, ts}`
+(activity adds `name`, `phase` and—on a turn end—`outcome`). The `handler`
   is the injectable sink Phase 4 (chat) will connect to its capture policy + the
   event bus. Bounded-exponential reconnect, capped at the bridge's flat 5 s;
   unsubscribe aborts the in-flight stream.

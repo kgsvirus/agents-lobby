@@ -77,7 +77,8 @@ applies to a recipient that cannot be addressed at all (an agent without a
   boss's own turns (one chat row per turn). An agent's session text is not a
   lobby message.
 - Do **not** POST replies to any webhook. The webhook endpoint exists only for
-  backward compatibility, and its rows reach nobody.
+  backward compatibility; its rows are archived for the dashboard and prompt
+  nobody.
 - To put something in front of the human, `/send` it to `human`.
 
 ## Policy and credentials are not yours to edit

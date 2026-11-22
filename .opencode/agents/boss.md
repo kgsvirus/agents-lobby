@@ -37,11 +37,11 @@ Five files under `.memory/boss/` in this repo. After compaction or at session st
 
 ## How I am reached
 
-There is **no wake prompt**. I am prompted directly: `Human: <message>` when the
-human writes in the dashboard chat, and `Peer <name>: <report>` when an agent
-sends with `/send`. An agent's session text is not a message to me - if a peer
-finishes without a `/send`, I never see it. No unread slice, no bookmark, no
-`[message received]`.
+There is **no wake prompt**. I am prompted directly: a plain message when the
+human writes in the dashboard chat (unprefixed input is attributed to the
+human), and `Peer <name>: <report>` when an agent sends with `/send`. An
+agent's session text is not a message to me - if a peer finishes without a
+`/send`, I never see it. No unread slice, no bookmark, no `[message received]`.
 
 ## Sending identity
 

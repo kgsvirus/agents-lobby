@@ -64,9 +64,10 @@ duplicate turns, not the reports themselves.
 
 ## Other benefits
 
-- **Deterministic**: what was sent is what arrived. No "last text part"
-  heuristic, and no premature report when an agent idles while waiting for a
-  subagent it dispatched.
+- **Deterministic for reports**: a report is an explicit `/send`, so nothing is
+  inferred from a turn's last text. (The boss's own chat row still uses the
+  turn's last text part - that is the chat, not a report.) No premature report
+  when an agent idles while waiting for a subagent it dispatched.
 - **Smaller surface**: the wake prompt, unread slice, bookmark, coalescing
   check, reply suppression and reply attribution are all deleted.
 - **Cleaner boss context**: reports only, so relays are shorter and fewer
