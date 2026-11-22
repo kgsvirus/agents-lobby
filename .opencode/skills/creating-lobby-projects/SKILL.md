@@ -41,7 +41,7 @@ are never part of scaffolding.
    else; exists with a **different** `default_agent` -> **STOP and ask the
    human**; do not change it; unparseable or unreadable JSON -> **STOP and ask**,
    never rewrite a config you cannot parse.
-5. **Provision the orchestrator:** copy `.placeholder/agent/scrum-master.md` to
+5. **Provision the orchestrator:** copy `.templates/agents/scrum-master.md` to
    `<project dir>/.opencode/agents/scrum-master.md`. This is what makes the
    `default_agent` in step 4 resolve to a real file. If it already exists, ask
    the human: **replace**, **merge** (exactly as defined in

@@ -27,7 +27,7 @@ pinned to its own agent file.
    for the answer, use it verbatim. It is the agent's lobby identity and is
    separate from the agent-file name (`dev` the file, `ruben` the identity).
 3. **Provision the agent file:** `<project dir>/.opencode/agents/<agent-name>.md`
-   from `.placeholder/agent/<agent-name>.md` in the lobby repo.
+   from `.templates/agents/<agent-name>.md` in the lobby repo.
    - missing -> copy it verbatim.
    - exists -> **ask the human which to do**, with the file and what it holds:
      - **replace** - overwrite it with the template (project-specific content

@@ -111,4 +111,4 @@ That move removed both blockers this section used to describe:
 - Architecture record: `docs/migration/architecture.md`
 - Server API/config reference: `server/README.md`
 - Lobby protocol rules: `PROTOCOL.md`
-- Agent templates: `.placeholder/agent/`
+- Agent templates: `.templates/agents/`

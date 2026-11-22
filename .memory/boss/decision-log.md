@@ -262,8 +262,8 @@
   - approved (shipped)
 
 - **D31** One orchestrator per project, two templates by purpose - **do not
-  delete `coordinator.md`**: `.placeholder/agent/scrum-master.md` is what new
-  projects ship and what `default_agent` names; `.placeholder/agent/coordinator.md`
+  delete `coordinator.md`**: `.templates/agents/scrum-master.md` is what new
+  projects ship and what `default_agent` names; `.templates/agents/coordinator.md`
   is KEPT (2026-11-19) because re-spawning a TaskFlow agent (greg/ruben/Dummy)
   needs its coordinator template - deleting it would leave hand-writing as the
   only way back. Both are `mode: primary`; their model-routing text is

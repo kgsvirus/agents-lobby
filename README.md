@@ -354,7 +354,7 @@ session first engages with the lobby (the lobby `AGENTS.md` points here).
 | `.memory/boss/local-context.md` | Machine-specific boss memory (gitignored) |
 | `.memory/boss/local-context.example.md` | Local-memory template |
 | `projects/` | Machine-local project workspaces (gitignored; created by setup) |
-| `.placeholder/agent/` | Agent templates: `scrum-master.md` (orchestrator for new projects), `coordinator.md` (the older orchestrator, for existing projects and re-registration), plus the peer briefs |
+| `.templates/agents/` | Agent templates: `scrum-master.md` (orchestrator for new projects), `coordinator.md` (the older orchestrator, for existing projects and re-registration), plus the peer briefs |
 | `.opencode/skills/` | Lobby skills — see **Skills** below |
 | `.archives/docs/PROJECT_ANALYSIS.md` | Pre-migration project analysis (human-authored input; local archive, gitignored) |
 | `incoming_messages.txt` | Pre-db message log archive (gitignored) |
