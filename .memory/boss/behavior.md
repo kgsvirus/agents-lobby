@@ -94,6 +94,17 @@ at the top of this file.)
   that merged two bullets). Lesson: verify written deliverables
   against the approved structure before declaring the step complete.
   (Gate 7)
+- 2026-11-22 - Repo-wide search filters twice produced false results, in
+  opposite directions: a case-insensitive `\projects\` exclusion also
+  matched the repo root (`...\PROJECTS\Agents-Lobby`), so every path was
+  excluded and "no references anywhere" was empty; later a four-backslash
+  `-cmatch '^(projects|...)\\\\'` exclusion matched nothing, so the walk
+  descended into every `node_modules` under `projects/` and ran for
+  minutes. Lesson: repo-wide searches use the grep/glob tools (they honour
+  ignore files, so `projects/` and `node_modules` are skipped for free);
+  when PowerShell is unavoidable, filter on relative paths with `-notlike`
+  and print the scanned-file count FIRST, so a filter that matches nothing
+  (or everything) is visible before conclusions are drawn.
 
 ## Memory governance
 
