@@ -140,8 +140,8 @@ export function normalizeServerEvent(
     if (!parsed.success) return null;
     const item = parsed.data.item;
     // item.type === "user" → normalized human input (bridge.mjs:172-178 maps
-    // only the SHAPE here; the wake-echo comparison and the boss-only filter
-    // are the application's capture policy over the normalized event).
+    // only the SHAPE here; the boss-only filter is the application's capture
+    // policy over the normalized event).
     if (item === undefined || item.type !== 'user') return null;
     const text = item.payload?.text;
     if (text === undefined) return null;

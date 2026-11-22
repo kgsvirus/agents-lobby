@@ -29,9 +29,9 @@ export interface MessagePage {
 
 /** A new capture-point message before it has an id (store.mjs:41). The optional
  *  peer-messaging fields are omitted by capture paths: `messageId` is the
- *  client-supplied idempotency key of an explicit send, `captureSuppressed`
- *  arms the sender-turn suppressor, and `deliveryState` 0 marks a row whose
- *  prompt is not yet confirmed (1 = delivered/legacy, 2 = retried once). */
+ *  client-supplied idempotency key of an explicit send, and `deliveryState` 0
+ *  marks a row whose prompt is not yet confirmed (1 = delivered/legacy,
+ *  2 = retried once). */
 export interface NewMessage {
   readonly ts: string;
   readonly from: string;
