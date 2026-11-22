@@ -176,11 +176,12 @@ export class ChatService {
   async handleEvent(event: NormalizedEvent): Promise<void> {
     if (event.kind === 'activity') return;
     if (event.kind === 'inbox') {
-      // Fallback for a LOST turn-end event: flush a stranded answer before the
-      // inbound is recorded. An enqueue can arrive mid-turn (delivery: queue),
-      // so a session with a running execution is NOT a turn boundary - its own
-      // `done` event will flush it.
-      if (!this.#isActive(event.sessionId)) await this.flushTurn(event.sessionId, 'interrupted');
+      // Fallback for a LOST turn-end event. An enqueue can arrive mid-turn
+      // (delivery: queue), so when a turn is running only parts written BEFORE
+      // that turn started are flushed - the running turn's own `done` archives
+      // the rest. With no turn running, everything buffered is stranded.
+      const cutoff = this.#activeCutoff(event.sessionId);
+      await this.flushTurn(event.sessionId, 'interrupted', cutoff);
       if (event.to !== BOSS) return; // agent session input is not chat history
       // Skip the synthetic echo of a prompt this service delivered (/send
       // archives the row itself); everything else is genuine input.
@@ -216,35 +217,64 @@ export class ChatService {
     this.#activeSince.set(sessionId, Date.now());
   }
 
-  #isActive(sessionId: string): boolean {
+  /** The timestamp at which the currently running turn started, if one is
+   *  running. `undefined` = idle (or the marker is too old to trust, see
+   *  STALE_ACTIVE_MS), which means every buffered part is stranded. */
+  #activeCutoff(sessionId: string): number | undefined {
     const since = this.#activeSince.get(sessionId);
-    if (since === undefined) return false;
+    if (since === undefined) return undefined;
     if (Date.now() - since > STALE_ACTIVE_MS) {
       this.#activeSince.delete(sessionId);
-      return false;
+      return undefined;
     }
-    return true;
+    return since;
   }
 
   /** Archives the buffered turn for a session: ONE row - the last text part on
    *  success, every part joined when the turn failed or was interrupted (so a
-   *  partial answer is never lost). Idempotent: a second call finds no buffer.
-   *  A failed save restores the buffer, so the next flush (or shutdown) retries
-   *  instead of losing the whole turn. */
+   *  partial answer is never lost). `before` limits the flush to parts written
+   *  before that timestamp (a stranded turn while a new one is already
+   *  running); the rest stay buffered. Idempotent: a second call finds no
+   *  buffer. A failed save restores the flushed parts, so the next flush (or
+   *  shutdown) retries instead of losing the turn. */
   async flushTurn(
     sessionId: string,
     outcome: 'succeeded' | 'interrupted' = 'succeeded',
+    before?: number,
   ): Promise<void> {
-    const parts = this.#replyBuffer.get(sessionId);
-    if (parts === undefined || parts.length === 0) return;
-    this.#replyBuffer.delete(sessionId);
-    const last = parts[parts.length - 1]!;
-    const body = outcome === 'interrupted' ? parts.map((p) => p.body).join('\n') : last.body;
+    const all = this.#replyBuffer.get(sessionId);
+    if (all === undefined || all.length === 0) return;
+    const selected = before === undefined ? all : all.filter((p) => Date.parse(p.ts) < before);
+    if (selected.length === 0) return;
+    const rest = before === undefined ? [] : all.filter((p) => Date.parse(p.ts) >= before);
+    if (rest.length === 0) this.#replyBuffer.delete(sessionId);
+    else this.#replyBuffer.set(sessionId, rest);
+    const last = selected[selected.length - 1]!;
+    const body = outcome === 'interrupted' ? selected.map((p) => p.body).join('\n') : last.body;
     try {
       await this.#save({ ts: last.ts, from: BOSS, to: 'human', body, sessionId }, true);
     } catch (err) {
-      this.#replyBuffer.set(sessionId, parts);
+      const current = this.#replyBuffer.get(sessionId) ?? [];
+      this.#replyBuffer.set(sessionId, [...selected, ...current]);
       throw err;
+    }
+  }
+
+  /** Sweep: parts that have been buffered past `maxAgeMs` while no turn is
+   *  running are stranded (a lost `done`, or text arriving after it). They are
+   *  archived as interrupted so the answer is not invisible forever. A running
+   *  turn is never touched. */
+  async sweepReplies(maxAgeMs: number): Promise<void> {
+    const now = Date.now();
+    for (const [sessionId, parts] of [...this.#replyBuffer]) {
+      if (this.#activeCutoff(sessionId) !== undefined) continue;
+      const oldest = parts[0];
+      if (oldest === undefined || now - Date.parse(oldest.ts) < maxAgeMs) continue;
+      try {
+        await this.flushTurn(sessionId, 'interrupted');
+      } catch (err) {
+        console.error(`[chat] stranded-turn sweep failed for ${sessionId}:`, err);
+      }
     }
   }
 
@@ -252,11 +282,15 @@ export class ChatService {
    *  a restart mid-turn silently loses the answer (the buffer is process
    *  memory). Never throws - the process is closing. */
   async flushAll(): Promise<void> {
-    for (const sessionId of [...this.#replyBuffer.keys()]) {
-      try {
-        await this.flushTurn(sessionId, 'interrupted');
-      } catch (err) {
-        console.error(`[chat] shutdown flush failed for ${sessionId}:`, err);
+    // Loop: a failed save restores its parts, and a snapshot taken once could
+    // miss them. Bounded so a failing store cannot spin at shutdown.
+    for (let pass = 0; pass < 3 && this.#replyBuffer.size > 0; pass++) {
+      for (const sessionId of [...this.#replyBuffer.keys()]) {
+        try {
+          await this.flushTurn(sessionId, 'interrupted');
+        } catch (err) {
+          console.error(`[chat] shutdown flush failed for ${sessionId}:`, err);
+        }
       }
     }
   }

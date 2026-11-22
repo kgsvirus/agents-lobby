@@ -128,6 +128,11 @@ export function buildApp(config: AppConfig, options: BuildAppOptions = {}): Fast
     ports: { prompts: opencode.prompts, bus },
     readAllowlist: () => readPeerAllowlist(config.peerAllowlistPath),
   });
+  // Stranded-answer sweep: a lost turn-end event (or text arriving after it)
+  // would otherwise keep an answer out of the chat until the next prompt. Only
+  // parts older than 5 minutes on an idle session are archived.
+  const replySweep = setInterval(() => void chat.sweepReplies(5 * 60_000), 60_000);
+  if (typeof replySweep.unref === 'function') replySweep.unref();
   // One store per process: browser sessions are server state and must not be
   // re-created per request.
   const sessions = new SessionStore();
@@ -216,6 +221,7 @@ export function buildApp(config: AppConfig, options: BuildAppOptions = {}): Fast
   app.addHook('onClose', async () => {
     unsubscribeEvents();
     clearInterval(typingSweep);
+    clearInterval(replySweep);
     // A restart mid-turn must not lose the answer: the buffer is process memory.
     await chat.flushAll();
     bus.close();
