@@ -345,8 +345,9 @@
   archived ONE row per turn (the last text part; an interrupted turn keeps
   every part joined). `/webhook` rows stay archived and wake nobody. The
   report contract (what was asked / what you did / outcome / what you need)
-  lives in `PROTOCOL.md` and every orchestrator instruction file. - approved -
-  shipped v1.5.0
+  lives in `PROTOCOL.md` ONLY - the orchestrator instruction files carry no
+  copy (D31) - and it applies to TASK reports, not ordinary replies: a plain
+  message stays plain. - approved - shipped v1.5.0
 
 ## Open items (system-level)
 

@@ -17,9 +17,11 @@ as a normal `Peer <name>: ...` prompt - the same shape peers already receive.
 - **One chat row per boss turn.** A turn's text parts are buffered and archived
   as one row: the last part on success, every part joined when the turn failed
   or was interrupted.
-- **Report contract** in `PROTOCOL.md` and every orchestrator instruction file:
-  what was asked, what you did (files/commits/paths), the outcome, what you need
-  from the boss. No step narration, no "received" acks for short tasks.
+- **Report contract** in `PROTOCOL.md`: what was asked, what you did
+  (files/commits/paths), the outcome, what you need from the boss. It applies to
+  **task reports** - an ordinary reply stays a short plain message, with no
+  template and no fields to fill. No step narration, no "received" acks for
+  short tasks.
 - `/webhook` rows are still archived for backward compatibility and now wake
   nobody.
 

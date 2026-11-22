@@ -59,17 +59,22 @@ applies to a recipient that cannot be addressed at all (an agent without a
 
 ## Reporting to the boss
 
-- When your task is done, report it with **ONE `/send` to `boss`** - not an
-  in-session reply, and not both.
-- Make the report **self-contained**, because it is all the boss receives:
+- **When the boss gives you a task**, report it with **ONE `/send` to `boss`**
+  when the task is done - not an in-session reply, and not both.
+- Make a task report **self-contained**, because it is all the boss receives:
   - what was asked,
   - what you did (the files, commits or paths that matter),
   - the outcome (done / blocked / needs a decision),
   - what you need from the boss, if anything.
-- No step-by-step narration, and no "received" ack for a short task. For a long
-  task one ack is allowed, then silence until the report.
+- **Ordinary conversation is not a task report.** When you are just answering,
+  asking or acknowledging, send one short plain message - no template, no
+  headings, no fields to fill. The report shape is for work, not for chat.
+- No step-by-step narration during a task, and no "received" ack for a short
+  task. For a long task one ack is allowed, then silence until the report.
 - To ask the boss something mid-task, send that question the same way - one
   `/send`, then hold your work until the answer arrives.
+- Every message reaches the boss the same way (a `/send`); the shape above
+  applies to the ones that report work.
 
 ## Replying
 
