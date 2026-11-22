@@ -179,9 +179,12 @@ export class ChatService {
       // Fallback for a LOST turn-end event. An enqueue can arrive mid-turn
       // (delivery: queue), so when a turn is running only parts written BEFORE
       // that turn started are flushed - the running turn's own `done` archives
-      // the rest. With no turn running, everything buffered is stranded.
-      const cutoff = this.#activeCutoff(event.sessionId);
-      await this.flushTurn(event.sessionId, 'interrupted', cutoff);
+      // the rest. A failing flush must never cost the inbound itself.
+      try {
+        await this.flushTurn(event.sessionId, 'interrupted', this.#activeCutoff(event.sessionId));
+      } catch (err) {
+        console.error('[chat] stranded-turn flush before inbound failed (inbound still archived):', err);
+      }
       if (event.to !== BOSS) return; // agent session input is not chat history
       // Skip the synthetic echo of a prompt this service delivered (/send
       // archives the row itself); everything else is genuine input.
@@ -205,16 +208,18 @@ export class ChatService {
     this.#replyBuffer.set(event.sessionId, parts);
   }
 
-  /** Tracks whether a session has a turn in flight. Started on any activity
-   *  event, cleared when the turn ends. A value older than STALE_MS cannot be
-   *  trusted (a lost `done` event would otherwise keep a session "active"
-   *  forever and block the inbound fallback), so it is treated as idle. */
+  /** Tracks whether a session has a turn in flight. The marker holds the TURN
+   *  START: it is set by the first activity of a turn only (later phases -
+   *  text, tools - must not move it, or a mid-turn part would look older than
+   *  the turn). Cleared when the turn ends. A value older than STALE_MS cannot
+   *  be trusted (a lost `done` would otherwise keep a session "active"
+   *  forever), so it is treated as idle. */
   noteActivity(sessionId: string, phase: 'thinking' | 'typing' | 'working' | 'done'): void {
     if (phase === 'done') {
       this.#activeSince.delete(sessionId);
       return;
     }
-    this.#activeSince.set(sessionId, Date.now());
+    if (!this.#activeSince.has(sessionId)) this.#activeSince.set(sessionId, Date.now());
   }
 
   /** The timestamp at which the currently running turn started, if one is
@@ -260,16 +265,38 @@ export class ChatService {
     }
   }
 
+  /** Turn end: archive parts stranded from an EARLIER turn first (a lost `done`
+   *  whose next turn came from an already-queued prompt - no inbound event
+   *  fires, so only this path can recover it), then the finished turn itself.
+   *  Parts are split at the current turn's start. */
+  async flushTurnEnd(
+    sessionId: string,
+    outcome: 'succeeded' | 'interrupted',
+  ): Promise<void> {
+    const start = this.#activeSince.get(sessionId);
+    if (start !== undefined) {
+      try {
+        await this.flushTurn(sessionId, 'interrupted', start);
+      } catch (err) {
+        console.error('[chat] stranded-turn flush at turn end failed:', err);
+      }
+    }
+    await this.flushTurn(sessionId, outcome);
+  }
+
   /** Sweep: parts that have been buffered past `maxAgeMs` while no turn is
    *  running are stranded (a lost `done`, or text arriving after it). They are
    *  archived as interrupted so the answer is not invisible forever. A running
-   *  turn is never touched. */
+   *  turn is never touched. The buffer is re-read each iteration: an awaited
+   *  flush can empty and refill it, and a stale snapshot must never archive
+   *  fresh parts. */
   async sweepReplies(maxAgeMs: number): Promise<void> {
-    const now = Date.now();
-    for (const [sessionId, parts] of [...this.#replyBuffer]) {
+    for (const sessionId of [...this.#replyBuffer.keys()]) {
+      const parts = this.#replyBuffer.get(sessionId);
+      if (parts === undefined || parts.length === 0) continue;
       if (this.#activeCutoff(sessionId) !== undefined) continue;
       const oldest = parts[0];
-      if (oldest === undefined || now - Date.parse(oldest.ts) < maxAgeMs) continue;
+      if (oldest === undefined || Date.now() - Date.parse(oldest.ts) < maxAgeMs) continue;
       try {
         await this.flushTurn(sessionId, 'interrupted');
       } catch (err) {

@@ -4,8 +4,8 @@
 // Environment variables (all optional):
 //   LOBBY_HOST                  Bind address. Default `127.0.0.1` (local trusted
 //                               environment — decision 4).
-//   LOBBY_PORT                  Listen port. Default `3006` (decision 5: 3005
-//                               stays the legacy bridge's production port).
+//   LOBBY_PORT                  Listen port. Default `3006` (dev); the
+//                               production server runs on 3005.
 //   LOBBY_BODY_LIMIT            Max request body size in bytes. Default `1048576` (1 MB).
 //   LOBBY_DB_PATH               SQLite database file. Relative paths resolve
 //                               against the process cwd. Default `.data/dev.db`

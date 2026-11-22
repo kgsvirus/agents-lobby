@@ -17,12 +17,15 @@ const shutdown = async (signal: string): Promise<void> => {
   if (closing) return;
   closing = true;
   app.log.info(`[server] ${signal} received; closing (buffered chat turns are flushed)`);
+  let code = 0;
   try {
     // onClose flushes the chat's per-turn buffer before the db is closed.
     await app.close();
-  } finally {
-    process.exit(0);
+  } catch (err) {
+    app.log.error(err);
+    code = 1; // a failed shutdown (e.g. a lost flush) must not report success
   }
+  process.exit(code);
 };
 process.on('SIGINT', () => void shutdown('SIGINT'));
 process.on('SIGTERM', () => void shutdown('SIGTERM'));
@@ -34,6 +37,7 @@ try {
   // A failed listen must not leave the app's resources alive: the onClose
   // hooks (OpenCode event-stream unsubscribe, bus, db) only run on close(),
   // so without this the stream/retry timers can outlive the failed listen.
+  closing = true; // no second close from a signal racing startup
   await app.close().catch(() => {});
   process.exitCode = 1;
 }

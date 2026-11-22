@@ -120,6 +120,10 @@ test/     vitest suites
   text is NOT archived), the boss's per-TURN reply buffer (one row per turn —
   the last text part on success, every part joined when the turn failed or was
   interrupted), `/send` fan-out (bridge.mjs:390-443) and `/prompt` to boss.
+  Durability of that buffer: the turn's parts are archived on the turn-end
+  event; a stranded turn (lost turn-end) is recovered by the next inbound, by
+  the next turn end, by a once-a-minute sweep after 5 idle minutes, and by
+  `flushAll` on shutdown (SIGINT/SIGTERM included, before the db closes).
   There is NO wake: the boss is prompted only by `Human:` / `Peer <name>:`
   messages, and `/webhook` rows wake nobody.
   Ingest is ATOMIC: message row + `message.created` event commit together

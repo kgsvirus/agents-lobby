@@ -203,13 +203,15 @@ export function buildApp(config: AppConfig, options: BuildAppOptions = {}): Fast
     async (event) => {
       if (event.kind === 'activity') {
         typing.note(event.name, event.phase);
-        chat.noteActivity(event.sessionId, event.phase);
-        // Turn boundary: archive this session's buffered answer as ONE row.
         if (event.phase === 'done') {
-          await chat.flushTurn(
+          // Recover a stranded earlier turn first, then archive this one.
+          await chat.flushTurnEnd(
             event.sessionId,
             event.outcome === 'succeeded' || event.outcome === undefined ? 'succeeded' : 'interrupted',
           );
+          chat.noteActivity(event.sessionId, 'done');
+        } else {
+          chat.noteActivity(event.sessionId, event.phase);
         }
         return;
       }
