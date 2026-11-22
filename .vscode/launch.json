@@ -1,0 +1,16 @@
+{
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "type": "node",
+      "request": "launch",
+      "name": "Debug lobby server",
+      "cwd": "${workspaceFolder}",
+      "program": "${workspaceFolder}/server/src/server.ts",
+      "runtimeArgs": ["--import", "tsx"],
+      "env": { "LOBBY_PORT": "3007" },
+      "console": "integratedTerminal",
+      "skipFiles": ["<node_internals>/**"]
+    }
+  ]
+}
