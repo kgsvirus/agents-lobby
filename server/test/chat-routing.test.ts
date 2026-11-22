@@ -3,8 +3,9 @@
 // archived ONE row per turn (last part on success, every part when
 // interrupted). An agent's session text is never chat history. Fakes only -
 // no live OpenCode server, no canonical db.
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type { WireMessage } from '../src/shared/schemas/wire.js';
+import { ChatService } from '../src/modules/chat/application/chat-service.js';
 import { exampleRegistry, fakeRegistry, makeChatFixture } from './chat-fakes.js';
 
 const registry = fakeRegistry(exampleRegistry());
@@ -91,12 +92,12 @@ describe('ChatService.handleEvent - capture policy', () => {
     expect(savedRows(f)).toHaveLength(1);
   });
 
-  it('a new inbound flushes the buffered boss turn before recording it', async () => {
+  it('a new inbound flushes a STRANDED boss turn before recording it', async () => {
     const f = makeChatFixture(registry);
     await f.service.handleEvent({
       kind: 'reply', from: 'boss', to: null, body: 'previous answer', sessionId: 'ses_boss', ts: '2026-11-17T10:00:00.000Z',
     });
-    // No turn-end event (stream blip): the human's next prompt is the boundary.
+    // No turn-end event (stream blip): the human's next prompt is the fallback.
     await f.service.handleEvent({
       kind: 'inbox', from: 'human', to: 'boss', body: 'next question', sessionId: 'ses_boss', ts: '2026-11-17T10:05:00.000Z',
     });
@@ -104,6 +105,96 @@ describe('ChatService.handleEvent - capture policy', () => {
       ['boss', 'previous answer'],
       ['human', 'next question'],
     ]);
+  });
+
+  it('an inbound enqueued MID-TURN is not a boundary (no split row)', async () => {
+    const f = makeChatFixture(registry);
+    // The turn is running: activity started it.
+    f.service.noteActivity('ses_boss', 'typing');
+    await f.service.handleEvent({
+      kind: 'reply', from: 'boss', to: null, body: 'narration so far', sessionId: 'ses_boss', ts: '2026-11-17T10:00:00.000Z',
+    });
+    // A queued prompt lands while the turn is still running.
+    await f.service.handleEvent({
+      kind: 'inbox', from: 'human', to: 'boss', body: 'queued question', sessionId: 'ses_boss', ts: '2026-11-17T10:00:01.000Z',
+    });
+    expect(savedRows(f).map((r) => r.text)).toEqual(['queued question']); // no narration row
+    // The turn finishes: exactly one boss row, the last part.
+    await f.service.handleEvent({
+      kind: 'reply', from: 'boss', to: null, body: 'the real answer', sessionId: 'ses_boss', ts: '2026-11-17T10:00:05.000Z',
+    });
+    f.service.noteActivity('ses_boss', 'done');
+    await f.service.flushTurn('ses_boss');
+    expect(savedRows(f).map((r) => [r.from, r.text])).toEqual([
+      ['human', 'queued question'],
+      ['boss', 'the real answer'],
+    ]);
+  });
+
+  it('a stale active marker does not block the fallback', async () => {
+    const f = makeChatFixture(registry);
+    f.service.noteActivity('ses_boss', 'working');
+    await f.service.handleEvent({
+      kind: 'reply', from: 'boss', to: null, body: 'stranded answer', sessionId: 'ses_boss', ts: '2026-11-17T10:00:00.000Z',
+    });
+    // Simulate the marker being older than STALE_ACTIVE_MS (15 min).
+    const spy = vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 16 * 60_000);
+    try {
+      await f.service.handleEvent({
+        kind: 'inbox', from: 'human', to: 'boss', body: 'next', sessionId: 'ses_boss', ts: '2026-11-17T10:20:00.000Z',
+      });
+    } finally {
+      spy.mockRestore();
+    }
+    expect(savedRows(f).map((r) => r.text)).toEqual(['stranded answer', 'next']);
+  });
+
+  it('flushAll archives every buffered turn as interrupted', async () => {
+    const f = makeChatFixture(registry);
+    await f.service.handleEvent({
+      kind: 'reply', from: 'boss', to: null, body: 'part one', sessionId: 'ses_boss', ts: '2026-11-17T10:00:00.000Z',
+    });
+    await f.service.handleEvent({
+      kind: 'reply', from: 'boss', to: null, body: 'part two', sessionId: 'ses_boss', ts: '2026-11-17T10:00:01.000Z',
+    });
+    await f.service.flushAll();
+    expect(savedRows(f).map((r) => r.text)).toEqual(['part one\npart two']);
+    await f.service.flushAll(); // idempotent
+    expect(savedRows(f)).toHaveLength(1);
+  });
+
+  it('a failed save restores the buffer instead of losing the turn', async () => {
+    const f = makeChatFixture(registry);
+    let failNext = true;
+    const flaky = new ChatService({
+      store: {
+        insert: (row, dedup) => {
+          if (failNext) {
+            failNext = false;
+            throw Object.assign(new Error('disk says no'), { code: 'SQLITE_IOERR' });
+          }
+          return f.store.insert(row, dedup);
+        },
+        busyTimeout: () => f.store.busyTimeout(),
+        setBusyTimeout: (ms) => f.store.setBusyTimeout(ms),
+        query: (params) => f.store.query(params),
+        lastActivity: (names) => f.store.lastActivity(names),
+        findOwnMessage: (key, sender) => f.store.findOwnMessage(key, sender),
+        isMessageIdConflict: (err) => f.store.isMessageIdConflict(err),
+        markDeliverySent: (id) => f.store.markDeliverySent(id),
+        markDeliveryRetried: (id) => f.store.markDeliveryRetried(id),
+        unconfirmedPeerDeliveries: () => f.store.unconfirmedPeerDeliveries(),
+      },
+      registry,
+      ports: { prompts: f.opencode.integration.prompts, bus: f.bus },
+    });
+    await flaky.handleEvent({
+      kind: 'reply', from: 'boss', to: null, body: 'the answer', sessionId: 'ses_boss', ts: '2026-11-17T10:00:00.000Z',
+    });
+    await expect(flaky.flushTurn('ses_boss')).rejects.toThrow();
+    expect(savedRows(f)).toEqual([]); // nothing written
+    await flaky.flushTurn('ses_boss'); // retried from the restored buffer
+    expect(savedRows(f).map((r) => r.text)).toEqual(['the answer']);
   });
 
   it('never archives an agent reply', async () => {

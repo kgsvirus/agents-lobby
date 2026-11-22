@@ -1,4 +1,4 @@
-﻿// Chat application — message routing, fan-out and prompt-to-boss
+// Chat application — message routing, fan-out and prompt-to-boss
 // (bridge.mjs ports, post-cutover: send-only reporting). Classification policy
 // lives here in domain terms only: the boss-only filter compares a normalized
 // item's `to` against the boss identity, and echo detection compares the body
@@ -35,6 +35,12 @@ const BUSY_RETRY_BUDGET_MS = 15_000;
  *  the driver's busy-wait granularity adds its last sleep past the cap — the
  *  cap plus one such quantum is the irreducible synchronous slice. */
 const BUSY_ATTEMPT_CAP_MS = 250;
+
+/** A turn marked active but silent for longer than this is treated as idle: a
+ *  lost `done` event must not keep a session "active" forever (it would block
+ *  the inbound fallback that flushes a stranded answer). Longer than any normal
+ *  tool run, short enough that the next inbound still cleans up. */
+const STALE_ACTIVE_MS = 15 * 60_000;
 
 /** Async backoff nap between busy retries — setTimeout, so the event loop runs
  *  (timers, HTTP, SSE) while another connection holds the write lock. */
@@ -106,6 +112,9 @@ export class ChatService {
    *  so the human reads answers, not narration. Only the boss's own session is
    *  buffered; agent replies are not chat messages (send-only reporting). */
   readonly #replyBuffer = new Map<string, Array<{ readonly ts: string; readonly body: string }>>();
+  /** Session -> start of the turn currently in flight (activity events). Used
+   *  to tell a mid-turn enqueue (not a boundary) from a stranded answer. */
+  readonly #activeSince = new Map<string, number>();
   /** Recently delivered prompt texts per target session, so the inbox echo of
    *  a /send is not archived a second time. Bounded: a session keeps at most
    *  the last 20 deliveries. */
@@ -162,14 +171,16 @@ export class ChatService {
    *    against prompts this service delivered); agent session input is not.
    *  - reply: only the BOSS's own text is buffered for the turn; an agent's
    *    answer is not a chat message - a peer reports with an explicit /send.
-   *  - activity: presentation-only (typing line) - the composition root routes
-   *    it to the typing tracker and to flushTurn. */
+   *  - activity: the composition root routes it to the typing tracker and,
+   *    through `noteActivity`, keeps the per-turn buffer's execution state. */
   async handleEvent(event: NormalizedEvent): Promise<void> {
     if (event.kind === 'activity') return;
     if (event.kind === 'inbox') {
-      // A new inbound prompt is a turn boundary: flush anything buffered for
-      // this session first, so a lost turn-end event cannot strand an answer.
-      await this.flushTurn(event.sessionId);
+      // Fallback for a LOST turn-end event: flush a stranded answer before the
+      // inbound is recorded. An enqueue can arrive mid-turn (delivery: queue),
+      // so a session with a running execution is NOT a turn boundary - its own
+      // `done` event will flush it.
+      if (!this.#isActive(event.sessionId)) await this.flushTurn(event.sessionId, 'interrupted');
       if (event.to !== BOSS) return; // agent session input is not chat history
       // Skip the synthetic echo of a prompt this service delivered (/send
       // archives the row itself); everything else is genuine input.
@@ -193,9 +204,33 @@ export class ChatService {
     this.#replyBuffer.set(event.sessionId, parts);
   }
 
+  /** Tracks whether a session has a turn in flight. Started on any activity
+   *  event, cleared when the turn ends. A value older than STALE_MS cannot be
+   *  trusted (a lost `done` event would otherwise keep a session "active"
+   *  forever and block the inbound fallback), so it is treated as idle. */
+  noteActivity(sessionId: string, phase: 'thinking' | 'typing' | 'working' | 'done'): void {
+    if (phase === 'done') {
+      this.#activeSince.delete(sessionId);
+      return;
+    }
+    this.#activeSince.set(sessionId, Date.now());
+  }
+
+  #isActive(sessionId: string): boolean {
+    const since = this.#activeSince.get(sessionId);
+    if (since === undefined) return false;
+    if (Date.now() - since > STALE_ACTIVE_MS) {
+      this.#activeSince.delete(sessionId);
+      return false;
+    }
+    return true;
+  }
+
   /** Archives the buffered turn for a session: ONE row - the last text part on
    *  success, every part joined when the turn failed or was interrupted (so a
-   *  partial answer is never lost). Idempotent: a second call finds no buffer. */
+   *  partial answer is never lost). Idempotent: a second call finds no buffer.
+   *  A failed save restores the buffer, so the next flush (or shutdown) retries
+   *  instead of losing the whole turn. */
   async flushTurn(
     sessionId: string,
     outcome: 'succeeded' | 'interrupted' = 'succeeded',
@@ -205,7 +240,25 @@ export class ChatService {
     this.#replyBuffer.delete(sessionId);
     const last = parts[parts.length - 1]!;
     const body = outcome === 'interrupted' ? parts.map((p) => p.body).join('\n') : last.body;
-    await this.#save({ ts: last.ts, from: BOSS, to: 'human', body, sessionId }, true);
+    try {
+      await this.#save({ ts: last.ts, from: BOSS, to: 'human', body, sessionId }, true);
+    } catch (err) {
+      this.#replyBuffer.set(sessionId, parts);
+      throw err;
+    }
+  }
+
+  /** Shutdown: archive every buffered turn as an interrupted one. Without this,
+   *  a restart mid-turn silently loses the answer (the buffer is process
+   *  memory). Never throws - the process is closing. */
+  async flushAll(): Promise<void> {
+    for (const sessionId of [...this.#replyBuffer.keys()]) {
+      try {
+        await this.flushTurn(sessionId, 'interrupted');
+      } catch (err) {
+        console.error(`[chat] shutdown flush failed for ${sessionId}:`, err);
+      }
+    }
   }
 
   /** One atomic ingest: message row + message.created event commit together
@@ -309,8 +362,8 @@ export class ChatService {
    *  Peer mode (a credential decided `from`): the sender may be an agent. A
    *  peer sends to exactly ONE recipient, must be allowed by the contact
    *  allowlist, and carries a `msg_...` idempotency key. Its exact body is
-   *  archived BEFORE delivery (single writer), the row arms the sender-turn
-   *  capture suppressor, and the delivery state tracks confirmation. */
+   *  archived BEFORE delivery (single writer), and the delivery state tracks
+   *  confirmation. */
   async sendMessage(input: SendInput): Promise<SendResult> {
     const text = (input.message || '').trim();
     if (!text) throw new AppError(400, 'invalid_input', 'message is required');
@@ -480,9 +533,9 @@ export class ChatService {
     return { entries: ordered(entries), human };
   }
 
-  /** Peer send: archive first (exact body + idempotency key + armed
-   *  suppressor), then prompt. Recipients are resolved by ROLE: a role token
-   *  fans out to every holder; `human` is archive-only (no session). */
+  /** Peer send: archive first (exact body + idempotency key), then prompt.
+   *  Recipients are resolved by ROLE: a role token fans out to every holder;
+   *  `human` is archive-only (no session). */
   async #sendPeer(
     sender: { readonly kind: 'peer'; readonly name: string },
     to: SendInput['to'],
@@ -506,7 +559,7 @@ export class ChatService {
     }
     // A duplicated name cannot be told apart: two sessions, one identity. The
     // registry still LISTS duplicates (bridge compatibility), but a peer send
-    // from an ambiguous name would arm the wrong turn, so refuse it.
+    // from an ambiguous name cannot be attributed, so refuse it.
     if (senderEntries.length > 1) {
       throw new AppError(409, 'ambiguous_sender', `agent name is not unique in the registry: ${sender.name}`);
     }

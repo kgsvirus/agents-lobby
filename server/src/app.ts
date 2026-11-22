@@ -198,6 +198,7 @@ export function buildApp(config: AppConfig, options: BuildAppOptions = {}): Fast
     async (event) => {
       if (event.kind === 'activity') {
         typing.note(event.name, event.phase);
+        chat.noteActivity(event.sessionId, event.phase);
         // Turn boundary: archive this session's buffered answer as ONE row.
         if (event.phase === 'done') {
           await chat.flushTurn(
@@ -215,6 +216,8 @@ export function buildApp(config: AppConfig, options: BuildAppOptions = {}): Fast
   app.addHook('onClose', async () => {
     unsubscribeEvents();
     clearInterval(typingSweep);
+    // A restart mid-turn must not lose the answer: the buffer is process memory.
+    await chat.flushAll();
     bus.close();
     sqlite.close();
   });

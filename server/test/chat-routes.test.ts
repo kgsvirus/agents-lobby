@@ -1,4 +1,4 @@
-﻿// Chat presentation — HTTP shape tests via Fastify .inject(): /api/messages
+// Chat presentation — HTTP shape tests via Fastify .inject(): /api/messages
 // (three view forms + after/limit + 400 envelopes), /api/last-activity, /send
 // + /prompt shapes and the optional bearer gate. Registry semantics are the
 // bridge's: agents.json is RE-READ per request, so a file swap between
@@ -465,6 +465,71 @@ describe('chat sink wiring through the composition root', () => {
       // and is pinned by test/opencode-stream.test.ts ("survives handler
       // errors without dropping the connection"); this test pins the wiring
       // half: the sink callback returns the promise instead of voiding it.
+    } finally {
+      await ctx.app.close();
+    }
+  });
+});
+
+describe('per-turn boss archive through the composition root', () => {
+  const reply = (body: string, ts: string) =>
+    ({ kind: 'reply', from: 'boss', to: null, body, sessionId: 'ses_boss', ts }) as const;
+  const activity = (phase: 'thinking' | 'typing' | 'working' | 'done', ts: string, outcome?: 'succeeded' | 'failed' | 'interrupted') =>
+    ({ kind: 'activity', name: 'boss', sessionId: 'ses_boss', phase, ...(outcome === undefined ? {} : { outcome }), ts }) as const;
+
+  it('a done activity archives ONE row - the last text part', async () => {
+    const ctx = setup({ registry: REAL_REGISTRY });
+    try {
+      await ctx.app.ready();
+      await ctx.opencode.deliver(reply('Checking the files:', '2026-11-17T10:00:00.000Z'));
+      await ctx.opencode.deliver(reply('Found it.', '2026-11-17T10:00:02.000Z'));
+      await ctx.opencode.deliver(activity('done', '2026-11-17T10:00:03.000Z', 'succeeded'));
+      const res = await ctx.app.inject({ method: 'GET', url: '/api/messages' });
+      expect(res.json().messages.map((m: { text: string }) => m.text)).toEqual(['Found it.']);
+    } finally {
+      await ctx.app.close();
+    }
+  });
+
+  it('an interrupted turn archives every part in one row', async () => {
+    const ctx = setup({ registry: REAL_REGISTRY });
+    try {
+      await ctx.app.ready();
+      await ctx.opencode.deliver(reply('Cause: capture per segment.', '2026-11-17T10:00:00.000Z'));
+      await ctx.opencode.deliver(reply('Fix: buffer per turn.', '2026-11-17T10:00:01.000Z'));
+      await ctx.opencode.deliver(activity('done', '2026-11-17T10:00:02.000Z', 'interrupted'));
+      const res = await ctx.app.inject({ method: 'GET', url: '/api/messages' });
+      expect(res.json().messages.map((m: { text: string }) => m.text)).toEqual([
+        'Cause: capture per segment.\nFix: buffer per turn.',
+      ]);
+    } finally {
+      await ctx.app.close();
+    }
+  });
+
+  it('session.idle after execution.succeeded does not write a second row', async () => {
+    const ctx = setup({ registry: REAL_REGISTRY });
+    try {
+      await ctx.app.ready();
+      await ctx.opencode.deliver(reply('answer', '2026-11-17T10:00:00.000Z'));
+      await ctx.opencode.deliver(activity('done', '2026-11-17T10:00:01.000Z', 'succeeded'));
+      await ctx.opencode.deliver(activity('done', '2026-11-17T10:00:02.000Z')); // session.idle
+      const res = await ctx.app.inject({ method: 'GET', url: '/api/messages' });
+      expect(res.json().messages).toHaveLength(1);
+    } finally {
+      await ctx.app.close();
+    }
+  });
+
+  it("an agent session's done activity archives nothing", async () => {
+    const ctx = setup({ registry: REAL_REGISTRY });
+    try {
+      await ctx.app.ready();
+      await ctx.opencode.deliver({
+        kind: 'activity', name: 'taskflow', sessionId: 'ses_taskflow', phase: 'done', outcome: 'succeeded', ts: '2026-11-17T10:00:00.000Z',
+      });
+      const res = await ctx.app.inject({ method: 'GET', url: '/api/messages' });
+      expect(res.json().messages).toEqual([]);
     } finally {
       await ctx.app.close();
     }
