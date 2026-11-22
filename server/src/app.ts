@@ -16,11 +16,10 @@ import { healthRoutes } from './api/routes/health.js';
 import { eventsRoutes } from './api/routes/events.js';
 import { uiRoutes, defaultUiRoot } from './api/routes/ui.js';
 import { createOpenCodeIntegration, type OpenCodeIntegration } from './integrations/opencode/index.js';
-// Session-resolver + wake-text helpers come through the adapter's ENTRY SURFACE
-// (the documented split points, exported consciously from index.ts — the
-// resolver maps session handles to domain names (per-event-line registry
-// re-read) and the wake prompt format is adapter-owned (byte-identical
-// contract). Both are pure; no transport crosses here.
+// The session resolver comes through the adapter's ENTRY SURFACE (the
+// documented split point, exported consciously from index.ts — the resolver
+// maps session handles to domain names with a per-event-line registry
+// re-read). It is pure; no transport crosses here.
 import { createSessionResolver } from './integrations/opencode/index.js';
 import { ChatMessageRepository } from './modules/chat/infrastructure/message-repository.js';
 import { readPeerAllowlist } from './modules/chat/infrastructure/peer-allowlist.js';
@@ -126,11 +125,11 @@ export function buildApp(config: AppConfig, options: BuildAppOptions = {}): Fast
   const chat = new ChatService({
     store,
     registry,
-    ports: { prompts: opencode.prompts, sessions: opencode.sessions, bus },
+    ports: { prompts: opencode.prompts, bus },
     readAllowlist: () => readPeerAllowlist(config.peerAllowlistPath),
   });
-  // One store per process: browser sessions are server state, like the wake
-  // bookmark, and must not be re-created per request.
+  // One store per process: browser sessions are server state and must not be
+  // re-created per request.
   const sessions = new SessionStore();
   // Fail-closed is correct but silent: an operator who created principals
   // expects the policy file to exist, and a missing one denies every send.
@@ -189,17 +188,23 @@ export function buildApp(config: AppConfig, options: BuildAppOptions = {}): Fast
   app.register(uiRoutes, { rootDir: config.uiDir ?? defaultUiRoot() });
 
   // The Phase 3 event-stream sink: normalized events flow into the chat
-  // application (boss-only filter, echo suppression, reply routing, wake).
+  // application (boss-only capture, echo suppression, per-turn reply archive).
   // The promise is RETURNED, not voided: an ingest failure (db write /
   // event-persistence error) rejects into the adapter's handler-error path
   // (pumpSseStream catch → logged, stream keeps running) instead of becoming
   // an unhandled rejection. Session resolution re-reads the registry per
   // event line (bridge-faithful).
   const unsubscribeEvents = opencode.events.subscribe(
-    (event) => {
-      // Activity feeds the ephemeral typing line only; chat history never sees it.
+    async (event) => {
       if (event.kind === 'activity') {
         typing.note(event.name, event.phase);
+        // Turn boundary: archive this session's buffered answer as ONE row.
+        if (event.phase === 'done') {
+          await chat.flushTurn(
+            event.sessionId,
+            event.outcome === 'succeeded' || event.outcome === undefined ? 'succeeded' : 'interrupted',
+          );
+        }
         return;
       }
       return chat.handleEvent(event);

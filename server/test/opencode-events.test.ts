@@ -187,15 +187,13 @@ describe('normalizeServerEvent - activity', () => {
     expect(activity('session.shell.started')).toMatchObject({ phase: 'working' });
   });
 
-  it('maps turn ends to done', () => {
-    for (const type of [
-      'session.execution.succeeded',
-      'session.execution.failed',
-      'session.execution.interrupted',
-      'session.idle',
-    ]) {
-      expect(activity(type)).toMatchObject({ kind: 'activity', phase: 'done' });
-    }
+  it('maps turn ends to done and carries the outcome for the flush decision', () => {
+    expect(activity('session.execution.succeeded')).toMatchObject({ phase: 'done', outcome: 'succeeded' });
+    expect(activity('session.execution.failed')).toMatchObject({ phase: 'done', outcome: 'failed' });
+    expect(activity('session.execution.interrupted')).toMatchObject({ phase: 'done', outcome: 'interrupted' });
+    // `session.idle` carries no outcome; the chat treats it as succeeded.
+    expect(activity('session.idle')).toMatchObject({ kind: 'activity', phase: 'done' });
+    expect(activity('session.idle')).not.toHaveProperty('outcome');
   });
 
   it('ignores deltas and per-tool ends', () => {

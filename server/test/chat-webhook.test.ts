@@ -1,13 +1,13 @@
-// POST /webhook — legacy capture path pins (bridge.mjs:342-363 semantics,
+ï»¿// POST /webhook ï¿½ legacy capture path pins (bridge.mjs:342-363 semantics,
 // retired on main in 809440a): field-by-field save semantics, the bridge's
-// exact error texts inside the shared envelope, and the wake path invoked
-// with the byte-identical wake prompt (same wake as the reply capture —
+// exact error texts inside the shared envelope; the webhook wakes nobody.
+// with the byte-identical wake prompt (same wake as the reply capture ï¿½
 // reused from ChatService, not duplicated). No live OpenCode calls.
 //
 // The wake is fire-and-forget (bridge.mjs:357 does not await it), so tests do
-// NOT sleep-and-hope: they poll for the wake's LAST observable action — the
+// NOT sleep-and-hope: they poll for the wake's LAST observable action ï¿½ the
 // bookmark advance (bridge.mjs:124) or, on the skip path, the skip log
-// (bridge.mjs:104) — before closing the app or asserting on it.
+// (bridge.mjs:104) ï¿½ before closing the app or asserting on it.
 import Database from 'better-sqlite3';
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -49,20 +49,6 @@ function setup(opts: { authToken?: boolean } = {}): Ctx {
   };
 }
 
-/** Deterministic wait for the fire-and-forget wake: poll `probe` until it
- *  returns true (the wake's final observable state), with a deadline. */
-async function until(probe: () => boolean, what: string, timeoutMs = 2000): Promise<void> {
-  const start = Date.now();
-  while (!probe()) {
-    if (Date.now() - start > timeoutMs) throw new Error(`timed out waiting for ${what}`);
-    await new Promise((r) => setTimeout(r, 2));
-  }
-}
-
-function bookmarkId(db: Database.Database): number | null {
-  const row = db.prepare('SELECT last_seen_id AS id FROM bookmarks WHERE consumer = ?').get('boss') as { id: number } | undefined;
-  return row === undefined ? null : row.id;
-}
 
 describe('POST /webhook (bridge.mjs:342-363)', () => {
   it('valid payload ? 200 {status:"ok"}; the row persists with the bridge field semantics (transcribed from bridge.mjs:350-355)', async () => {
@@ -74,16 +60,13 @@ describe('POST /webhook (bridge.mjs:342-363)', () => {
       expect(res.json()).toEqual({ status: 'ok' });
 
       // Bridge save semantics (bridge.mjs:42-43,350-355): from || "unknown",
-      // to: null, body trimmed, sessionId: null — the wire row must match.
+      // to: null, body trimmed, sessionId: null ï¿½ the wire row must match.
       const expected = { from: 'greg', to: null, text: 'hi there' };
 
       const db = ctx.openDb();
       try {
-        // Wait out the wake on its LAST state change (bookmark through the row)
-        // so close() never races it and later assertions are stable.
         const messages = await ctx.app.inject({ method: 'GET', url: '/api/messages' });
         const row = messages.json().messages.at(-1);
-        await until(() => bookmarkId(db) === row.id, 'the wake bookmark advance');
 
         // Field-by-field: receiver NULL, session_id NULL, body TRIMMED, sender
         // as given; ts is ISO-now (format + freshness), not a fixture value.
@@ -102,10 +85,6 @@ describe('POST /webhook (bridge.mjs:342-363)', () => {
 
   it('from omitted (or empty) ? sender "unknown"; from present ? as given (bridge.mjs:351)', async () => {
     const ctx = setup();
-    // Three concurrent fire-and-forget wakes can complete OUT OF ORDER, so the
-    // completion signal is the per-wake final log line (bridge.mjs:126), not
-    // any single bookmark value.
-    const logSpy = vi.spyOn(console, 'log').mockImplementation(() => {});
     try {
       await ctx.app.ready();
       const omitted = await ctx.app.inject({ method: 'POST', url: '/webhook', payload: { message: 'no sender' } });
@@ -114,10 +93,7 @@ describe('POST /webhook (bridge.mjs:342-363)', () => {
       expect(empty.statusCode).toBe(200);
       const named = await ctx.app.inject({ method: 'POST', url: '/webhook', payload: { from: 'greg', message: 'named' } });
       expect(named.statusCode).toBe(200);
-      await until(
-        () => logSpy.mock.calls.filter((c) => c[0] === '[chat] Boss wake prompt enqueued.').length >= 1,
-        'all three wake prompts to enqueue',
-      );
+      expect(ctx.opencode.promptCalls).toEqual([]); // a webhook row wakes nobody
 
       const db = ctx.openDb();
       try {
@@ -127,7 +103,6 @@ describe('POST /webhook (bridge.mjs:342-363)', () => {
         db.close();
       }
     } finally {
-      logSpy.mockRestore();
       await ctx.app.close();
     }
   });
@@ -136,7 +111,7 @@ describe('POST /webhook (bridge.mjs:342-363)', () => {
     const ctx = setup();
     try {
       await ctx.app.ready();
-      // bridge.mjs:347-348 — (message || "").trim(); !text ? 400 "message is
+      // bridge.mjs:347-348 ï¿½ (message || "").trim(); !text ? 400 "message is
       // required". A MISSING message key, '', null, 0 and false are ALL the
       // same falsy path; whitespace-only trims to ''.
       for (const payload of [
@@ -149,13 +124,12 @@ describe('POST /webhook (bridge.mjs:342-363)', () => {
         const res = await ctx.app.inject({ method: 'POST', url: '/webhook', payload: payload as Record<string, unknown> });
         expect(res.statusCode, JSON.stringify(payload)).toBe(400);
         // Byte-equal message text per the standing envelope ruling (envelope
-        // shape stays, text stays bridge-identical — task-5 ruling).
+        // shape stays, text stays bridge-identical ï¿½ task-5 ruling).
         expect(res.json()).toEqual({ error: { code: 'invalid_input', message: 'message is required' } });
       }
       const db = ctx.openDb();
       try {
         expect(db.prepare('SELECT COUNT(*) AS n FROM messages').get()).toEqual({ n: 0 });
-        expect(bookmarkId(db)).toBeNull(); // no wake ran
       } finally {
         db.close();
       }
@@ -213,7 +187,7 @@ describe('POST /webhook (bridge.mjs:342-363)', () => {
 
       // Truthy non-string senders: SQLite TEXT affinity (legacy store.mjs
       // schema, deleted on main in 809440a) coerces the number 123 ? '123.0'
-      // — the value is passed through AS-IS by the repository, and the
+      // ï¿½ the value is passed through AS-IS by the repository, and the
       // column's TEXT affinity does the coercion (same for both drivers).
 
       // Values BOTH drivers reject binding (objects) ? save failure ? the
@@ -221,7 +195,7 @@ describe('POST /webhook (bridge.mjs:342-363)', () => {
       const unbindable = await ctx.app.inject({ method: 'POST', url: '/webhook', payload: { from: { bad: true }, message: 'x' } });
       expect(unbindable.statusCode).toBe(400);
       expect(unbindable.json()).toEqual({ error: { code: 'invalid_json', message: 'Invalid JSON' } });
-      expect(ctx.opencode.promptCalls).toEqual([]); // wake only after a successful save (bridge.mjs:350-357)
+      expect(ctx.opencode.promptCalls).toEqual([]); // a webhook row wakes nobody
 
       const db = ctx.openDb();
       try {
@@ -233,12 +207,6 @@ describe('POST /webhook (bridge.mjs:342-363)', () => {
       } finally {
         db.close();
       }
-      // Wait out BOTH fire-and-forget wakes on their per-wake final log
-      // (bridge.mjs:126) so close() never races them.
-      await until(
-        () => logSpy.mock.calls.filter((c) => c[0] === '[chat] Boss wake prompt enqueued.').length >= 1,
-        'both wake prompts to enqueue',
-      );
     } finally {
       logSpy.mockRestore();
       errSpy.mockRestore();
@@ -252,7 +220,7 @@ describe('POST /webhook (bridge.mjs:342-363)', () => {
     try {
       await ctx.app.ready();
       // Inject the failure AT THE REPOSITORY (the real bridge-parity case:
-      // store.insert throws INSIDE the transaction — bridge.mjs:350 ? :359-361),
+      // store.insert throws INSIDE the transaction ï¿½ bridge.mjs:350 ? :359-361),
       // not merely at the transaction wrapper.
       const insertSpy = vi
         .spyOn(ChatMessageRepository.prototype, 'insert')
@@ -264,7 +232,7 @@ describe('POST /webhook (bridge.mjs:342-363)', () => {
         expect(res.statusCode).toBe(400);
         expect(res.json()).toEqual({ error: { code: 'invalid_json', message: 'Invalid JSON' } });
       } finally {
-        // Restore even when an assertion above fails — a leaked prototype spy
+        // Restore even when an assertion above fails ï¿½ a leaked prototype spy
         // would break every later test in this file that hits the repository.
         insertSpy.mockRestore();
       }
@@ -274,7 +242,7 @@ describe('POST /webhook (bridge.mjs:342-363)', () => {
       } finally {
         db.close();
       }
-      expect(ctx.opencode.promptCalls).toEqual([]); // bridge.mjs:357 — wake only after save
+      expect(ctx.opencode.promptCalls).toEqual([]); // bridge.mjs:357 ï¿½ wake only after save
     } finally {
       errSpy.mockRestore();
       await ctx.app.close();
@@ -288,7 +256,7 @@ describe('POST /webhook (bridge.mjs:342-363)', () => {
       for (const headers of [{ 'content-type': 'application/json' }, {}]) {
         const res = await ctx.app.inject({ method: 'POST', url: '/webhook', payload: 'nope{', headers });
         expect(res.statusCode).toBe(400);
-        // bridge.mjs:360 — { error: "Invalid JSON" }; envelope keeps the text.
+        // bridge.mjs:360 ï¿½ { error: "Invalid JSON" }; envelope keeps the text.
         expect(res.json()).toEqual({ error: { code: 'invalid_json', message: 'Invalid JSON' } });
       }
       expect(ctx.opencode.promptCalls).toEqual([]);
@@ -318,7 +286,7 @@ describe('POST /webhook (bridge.mjs:342-363)', () => {
     const ctx = setup();
     try {
       await ctx.app.ready();
-      // The bridge never inspects Content-Type — it accumulates the raw bytes
+      // The bridge never inspects Content-Type ï¿½ it accumulates the raw bytes
       // (:343-344) and JSON.parses them (:346). Valid JSON under text/plain ?
       // 200 + saved row; invalid JSON under text/plain ? 400 "Invalid JSON".
       const ok = await ctx.app.inject({
@@ -336,10 +304,6 @@ describe('POST /webhook (bridge.mjs:342-363)', () => {
       try {
         const raw = db.prepare('SELECT sender, receiver, body, session_id FROM messages ORDER BY id DESC LIMIT 1').get();
         expect(raw).toEqual({ sender: 'greg', receiver: null, body: 'plain text type', session_id: null });
-        // Wait out the fire-and-forget wake on its final state change
-        // (bookmark through the row, bridge.mjs:124) before close.
-        const row = db.prepare('SELECT id FROM messages ORDER BY id DESC LIMIT 1').get() as { id: number };
-        await until(() => bookmarkId(db) === row.id, 'the wake bookmark advance');
       } finally {
         db.close();
       }
@@ -348,56 +312,21 @@ describe('POST /webhook (bridge.mjs:342-363)', () => {
     }
   });
 
-  it('valid POST wakes the boss with the byte-identical slice carrying the webhook row; bookmark moves through it', async () => {
+  it('valid POST archives the row and prompts nobody: the webhook no longer wakes the boss', async () => {
     const ctx = setup();
     try {
       await ctx.app.ready();
       const res = await ctx.app.inject({ method: 'POST', url: '/webhook', payload: { from: 'greg', message: 'hi there' } });
       expect(res.statusCode).toBe(200);
-      const messages = await ctx.app.inject({ method: 'GET', url: '/api/messages' });
-      const row = messages.json().messages.at(-1);
-      const db = ctx.openDb();
-      try {
-        await until(() => bookmarkId(db) === row.id, 'the wake bookmark advance');
-        // Same wake flow as the reply capture (chat-service wakeBoss); the
-        // slice line is the bridge's exact template (bridge.mjs:114-118) and a
-        // NULL receiver renders as the literal "null" (formatWakeLine).
-        expect(ctx.opencode.promptCalls).toEqual([
-          { sessionId: 'ses_boss', text: `${WAKE_PROMPT}\n\n[${row.time}] [from: greg] [to: null] hi there` },
-        ]);
-        expect(bookmarkId(db)).toBe(row.id);
-      } finally {
-        db.close();
-      }
-    } finally {
-      await ctx.app.close();
-    }
-  });
-
-  it('wake coalescing: a pending user input skips the prompt entirely (bridge.mjs:102-106)', async () => {
-    const ctx = setup();
-    const logSpy = vi.spyOn(console, 'log').mockImplementation(() => {});
-    try {
-      await ctx.app.ready();
-      ctx.opencode.pendingInput.set('ses_boss', true);
-      const res = await ctx.app.inject({ method: 'POST', url: '/webhook', payload: { from: 'greg', message: 'hi' } });
-      expect(res.statusCode).toBe(200);
-      // The skip path's last observable action is the bridge's skip log
-      // (bridge.mjs:104) — wait for it instead of sleeping.
-      await until(
-        () => logSpy.mock.calls.some((c) => c[0] === '[chat] Boss wake already pending, skipping.'),
-        'the coalescing skip log',
-      );
       expect(ctx.opencode.promptCalls).toEqual([]);
       const db = ctx.openDb();
       try {
-        // …and the bookmark did not move: the row stays unread for the next wake.
-        expect(bookmarkId(db)).toBeNull();
+        const row = db.prepare('SELECT sender, body FROM messages ORDER BY id DESC LIMIT 1').get();
+        expect(row).toEqual({ sender: 'greg', body: 'hi there' });
       } finally {
         db.close();
       }
     } finally {
-      logSpy.mockRestore();
       await ctx.app.close();
     }
   });
@@ -409,12 +338,6 @@ describe('POST /webhook (bridge.mjs:342-363)', () => {
       const res = await ctx.app.inject({ method: 'POST', url: '/webhook', payload: { message: 'open access' } });
       expect(res.statusCode).toBe(200);
       expect(res.json()).toEqual({ status: 'ok' });
-      const db = ctx.openDb();
-      try {
-        await until(() => bookmarkId(db) !== null, 'the fire-and-forget wake completing');
-      } finally {
-        db.close();
-      }
     } finally {
       await ctx.app.close();
     }

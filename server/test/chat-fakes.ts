@@ -16,8 +16,6 @@ export interface FakeOpenCode {
   readonly integration: OpenCodeIntegration;
   /** Recorded prompt calls, in order. */
   readonly promptCalls: Array<{ sessionId: string; text: string }>;
-  /** Configurable pending-user-input answer per session id (default false). */
-  readonly pendingInput: Map<string, boolean>;
   /** Configure prompt outcomes per session id: undefined = resolve; a code = reject. */
   readonly promptOutcome: Map<string, PortErrorCode>;
   /** Neutral availability (default true). Set false to simulate "no effective
@@ -27,11 +25,9 @@ export interface FakeOpenCode {
   deliver(event: NormalizedEvent): Promise<void>;
   /** The resolver the composition root registered (for direct checks). */
   resolveSession(sessionId: string): ReturnType<SessionResolver>;
-  /** Gate to hold prompt promises open mid-flight (lastPromptFrom race tests). */
+  /** Gate to hold prompt promises open mid-flight (race tests). */
   readonly holdPrompts: Set<string>;
-  /** Sessions whose prompts stay PENDING until releasePrompts(sessionId) —
-   *  deterministic interleaving for the wake-race tests (a mid-flight prompt
-   *  has not been enqueued yet, so the pending-input map is untouched). */
+  /** Sessions whose prompts stay PENDING until releasePrompts(sessionId). */
   readonly deferPrompts: Set<string>;
   /** Resolve every pending deferred prompt for a session (the enqueue ack). */
   releasePrompts(sessionId: string): void;
@@ -39,7 +35,6 @@ export interface FakeOpenCode {
 
 export function fakeOpenCode(): FakeOpenCode {
   const promptCalls: FakeOpenCode['promptCalls'] = [];
-  const pendingInput = new Map<string, boolean>();
   const promptOutcome = new Map<string, PortErrorCode>();
   const holdPrompts = new Set<string>();
   const deferPrompts = new Set<string>();
@@ -55,19 +50,11 @@ export function fakeOpenCode(): FakeOpenCode {
         return () => {};
       },
     },
-    sessions: {
-      async hasPendingUserInput(sessionId) {
-        return pendingInput.get(sessionId) ?? false;
-      },
-    },
     prompts: {
       isAvailable: () => available,
       prompt(sessionId, text) {
         promptCalls.push({ sessionId, text });
         if (deferPrompts.has(sessionId)) {
-          // The parked prompt settles at release time: the outcome map is
-          // read THEN (a late ack can report failure — used by the
-          // wake-race no-row-loss test).
           return new Promise<void>((resolve, reject) => {
             const list = deferredResolvers.get(sessionId) ?? [];
             list.push(() => {
@@ -90,7 +77,6 @@ export function fakeOpenCode(): FakeOpenCode {
   return {
     integration,
     promptCalls,
-    pendingInput,
     promptOutcome,
     get available() {
       return available;
@@ -145,7 +131,7 @@ export function makeChatFixture(
   const service = new ChatService({
     store,
     registry,
-    ports: { prompts: opencode.integration.prompts, sessions: opencode.integration.sessions, bus },
+    ports: { prompts: opencode.integration.prompts, bus },
     ...(allowlist === undefined ? {} : { readAllowlist: async () => allowlist }),
   });
   return { dir, dbPath, bus, store, service, opencode };

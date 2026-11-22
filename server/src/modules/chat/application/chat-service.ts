@@ -1,29 +1,19 @@
-// Chat application — the bridge's message routing, fan-out, prompt-to-boss and
-// wake orchestration (bridge.mjs ports). Behavior equivalence with bridge.mjs
-// is the acceptance bar; each method cites its bridge source.
-//
-// Classification policy lives here in domain terms only: the boss-only filter
-// compares a normalized item's `to` against the boss identity, and echo
-// detection compares the body against the wake text THIS application itself
-// enqueues (WAKE_PROMPT — the ruling's own example). No OpenCode wire shapes,
+﻿// Chat application — message routing, fan-out and prompt-to-boss
+// (bridge.mjs ports, post-cutover: send-only reporting). Classification policy
+// lives here in domain terms only: the boss-only filter compares a normalized
+// item's `to` against the boss identity, and echo detection compares the body
+// against prompts THIS application itself delivered. No OpenCode wire shapes,
 // no Fastify, no drizzle.
 import { AppError } from '../../../shared/errors/index.js';
-// Through the adapter's ENTRY SURFACE (the documented split points, exported
-// consciously from index.ts): the wake text format is adapter-owned
-// (byte-identical contract) and NormalizedEvent is the neutral event type.
-// Slice CONSTRUCTION below (wakeSliceRows) is this module's own domain logic.
-import {
-  composeWakePrompt,
-  WAKE_PROMPT,
-  type NormalizedEvent,
-} from '../../../integrations/opencode/index.js';
+// Through the adapter's ENTRY SURFACE (the documented split point, exported
+// consciously from index.ts): NormalizedEvent is the neutral event type.
+import type { NormalizedEvent } from '../../../integrations/opencode/index.js';
 import type {
   MessagePage,
   MessageQuery,
   NewMessage,
   WireMessageRow,
 } from '../domain/message.js';
-import { wakeSliceRows } from '../domain/message.js';
 import { isPairAllowed } from '../domain/allowlist.js';
 import { agentsWithRole, roleOfPrincipal } from '../domain/roles.js';
 import { composePrompt, isComposablePeerName, parsePromptSender, type PromptSender } from '../domain/prefix.js';
@@ -110,24 +100,16 @@ function senderOf(name: string): PromptSender {
 }
 
 export class ChatService {
-  /** Pending reply attribution, keyed by the RECIPIENT session: set when the
-   *  lobby's own prompt is observed arriving on that session's inbox (the
-   *  prefix names the sender), consumed by the first captured reply. A reply
-   *  with no pending entry falls back to boss - never to a stale peer. */
-  readonly #pendingReplyTo = new Map<string, string>();
-  /** Sessions whose arm could not be cleared (SQLITE_BUSY). The arm must fail
-   *  OPEN, so the next capture archives instead of being suppressed. */
-  readonly #unclearedArms = new Set<string>();
+  /** Per-session reply buffer: an assistant turn can emit several text parts
+   *  (narration, tool call, final answer). The chat archives ONE row per turn -
+   *  the last part on success, all parts joined when the turn was interrupted -
+   *  so the human reads answers, not narration. Only the boss's own session is
+   *  buffered; agent replies are not chat messages (send-only reporting). */
+  readonly #replyBuffer = new Map<string, Array<{ readonly ts: string; readonly body: string }>>();
   /** Recently delivered prompt texts per target session, so the inbox echo of
    *  a /send is not archived a second time. Bounded: a session keeps at most
    *  the last 20 deliveries. */
   readonly #pendingEcho = new Map<string, string[]>();
-  /** Single-flight wake serialization (work order Task 1.3): every wakeBoss()
-   *  attempt queues behind the previous one, so the read → prompt → bookmark
-   *  sequence never overlaps itself (two overlapping wakes sliced the same
-   *  unread rows twice — the Nov-16 greg/porty duplicate; bridge.mjs:119-124
-   *  advanced the bookmark only after prompting). */
-  #wakeChain: Promise<void> = Promise.resolve();
   /** Ingest serialization (final-review fix round 2). The ingest retry loop
    *  reads, temporarily caps and restores the SHARED connection's
    *  busy_timeout; with the synchronous nap gone, two overlapping saves could
@@ -173,49 +155,24 @@ export class ChatService {
     return this.#store.lastActivity(registry.agents.map((a) => a.name));
   }
 
-  // --- Capture (the bridge's listener flow, bridge.mjs:166-204) --------------
+  // --- Capture (send-only reporting) -----------------------------------------
 
-  /** Consumes one Phase 3 NormalizedEvent: boss-only capture for human input,
-   *  observed-inbound reply attribution, the peer delivery-turn suppressor, and
-   *  the boss wake trigger (peer-to-peer traffic does not wake boss). */
+  /** Consumes one normalized OpenCode event.
+   *  - inbox: only the BOSS session's input is chat history (echo-suppressed
+   *    against prompts this service delivered); agent session input is not.
+   *  - reply: only the BOSS's own text is buffered for the turn; an agent's
+   *    answer is not a chat message - a peer reports with an explicit /send.
+   *  - activity: presentation-only (typing line) - the composition root routes
+   *    it to the typing tracker and to flushTurn. */
   async handleEvent(event: NormalizedEvent): Promise<void> {
-    // Activity is presentation-only (the typing line) - the composition root
-    // routes it to the typing tracker; it never becomes chat history.
     if (event.kind === 'activity') return;
     if (event.kind === 'inbox') {
-      // A delivered prompt is the session's next-turn boundary: whatever a
-      // peer send armed is over (the body is already archived). The event is
-      // an ENQUEUE, so it can also arrive while the send's own turn is still
-      // running - that only costs a duplicate transcript row, never a lost
-      // reply, which is the trade-off this design accepts.
-      if (event.to !== BOSS) {
-        this.#clearArmed(event.sessionId);
-        // Agent session input: attribute the NEXT captured reply to the sender
-        // the lobby composed into the prefix. Typing straight into a desktop
-        // session emits no event at all, so it cannot set this.
-        const sender = parsePromptSender(event.body);
-        if (sender !== null) {
-          this.#pendingReplyTo.set(event.to, sender.kind === 'peer' ? sender.name : sender.kind);
-        } else {
-          // An unprefixed inbound (e.g. a direct OpenCode prompt, which
-          // bypasses the lobby) is not the peer prompt we were waiting on:
-          // drop the pending entry so the reply fails toward boss, never
-          // toward a stale peer.
-          this.#pendingReplyTo.delete(event.to);
-        }
-        return;
-      }
-      // Skip the synthetic echoes (already logged by /send) and the bridge's
-      // own wake prompt (plain, or carrying the unread slice) — only genuine
-      // human input logs. A real message that merely BEGINS with the wake text
-      // still captures (bridge.mjs:172-178).
-      if (event.body === WAKE_PROMPT || event.body.startsWith(WAKE_PROMPT + '\n\n')) return;
-      // A composed prefix means the lobby delivered this prompt itself, but NOT
-      // every such prompt was archived: /send archives the raw body, /prompt
-      // (webchat) archives nothing and relies on this capture. So:
-      //  - an echo of a /send we recorded is dropped (already archived), and
-      //  - any other prefixed body is captured under its REAL sender, never
-      //    blanket-attributed to the human.
+      // A new inbound prompt is a turn boundary: flush anything buffered for
+      // this session first, so a lost turn-end event cannot strand an answer.
+      await this.flushTurn(event.sessionId);
+      if (event.to !== BOSS) return; // agent session input is not chat history
+      // Skip the synthetic echo of a prompt this service delivered (/send
+      // archives the row itself); everything else is genuine input.
       if (this.#consumeEcho(event.sessionId, event.body)) return;
       const parsed = parsePromptSender(event.body);
       const from =
@@ -230,60 +187,25 @@ export class ChatService {
       return;
     }
 
-    // Reply capture (session.text.ended, bridge.mjs:186-204). Boss replies
-    // are captured UNCONDITIONALLY (Boss ruling 2026-11-19, option (d): the
-    // reply to our wake IS the relay the human reads — no wake-echo reply
-    // suppression; work order item 1.1 struck).
-    if (event.from === BOSS) {
-      await this.#save({
-        ts: event.ts,
-        from: BOSS,
-        to: 'human',
-        body: event.body,
-        sessionId: event.sessionId,
-      }, true);
-      return;
-    }
-    // A peer send's own delivery turn is transcript, not a message: its body
-    // was archived byte-for-byte when /send was accepted. A read failure here
-    // must not lose a capture - archive instead, and the next inbound clears.
-    let suppressed = false;
-    try {
-      suppressed = this.#store.isCaptureSuppressed(event.sessionId);
-    } catch (err) {
-      console.warn('[chat] capture-suppression read failed (archiving):', err);
-    }
-    if (suppressed && this.#unclearedArms.delete(event.sessionId)) {
-      // A previous clear failed: fail OPEN. Archive this reply and try the
-      // clear again, rather than suppressing a message that was never sent.
-      this.#clearArmed(event.sessionId);
-      suppressed = false;
-    }
-    if (suppressed) {
-      // Consume the arm: this one transcript is skipped, and the next turn is
-      // archived normally (a multi-segment turn's later segments therefore
-      // archive - duplicate noise, never a lost reply).
-      this.#clearArmed(event.sessionId);
-      return;
-    }
-    // Single-use attribution: the prompt actually being answered wins, and a
-    // reply with no observed inbound falls back to boss (never to a stale peer).
-    const pending = this.#pendingReplyTo.get(event.from);
-    this.#pendingReplyTo.delete(event.from);
-    const replyTo = pending ?? BOSS;
-    await this.#save({
-      ts: event.ts,
-      from: event.from,
-      to: replyTo,
-      body: event.body,
-      sessionId: event.sessionId,
-    }, true);
-    // Wake boss only when the row will actually be IN the slice - i.e. the
-    // reply addresses boss. A reply to the human (or a peer) is archived but
-    // must not wake anyone: the wake would carry nothing.
-    if (replyTo === BOSS) {
-      void this.wakeBoss();
-    }
+    if (event.from !== BOSS) return;
+    const parts = this.#replyBuffer.get(event.sessionId) ?? [];
+    parts.push({ ts: event.ts, body: event.body });
+    this.#replyBuffer.set(event.sessionId, parts);
+  }
+
+  /** Archives the buffered turn for a session: ONE row - the last text part on
+   *  success, every part joined when the turn failed or was interrupted (so a
+   *  partial answer is never lost). Idempotent: a second call finds no buffer. */
+  async flushTurn(
+    sessionId: string,
+    outcome: 'succeeded' | 'interrupted' = 'succeeded',
+  ): Promise<void> {
+    const parts = this.#replyBuffer.get(sessionId);
+    if (parts === undefined || parts.length === 0) return;
+    this.#replyBuffer.delete(sessionId);
+    const last = parts[parts.length - 1]!;
+    const body = outcome === 'interrupted' ? parts.map((p) => p.body).join('\n') : last.body;
+    await this.#save({ ts: last.ts, from: BOSS, to: 'human', body, sessionId }, true);
   }
 
   /** One atomic ingest: message row + message.created event commit together
@@ -374,77 +296,6 @@ export class ChatService {
       // Never leave a lowered busy_timeout on the shared connection (the
       // registry mirror writes through it without a retry loop).
       this.#store.setBusyTimeout(originalTimeout);
-    }
-  }
-
-  // --- Boss wake (bridge.mjs:98-130) -----------------------------------------
-
-  /** Wake the boss with an inline unread slice. Token-free coalescing first
-   *  (a pending user input item means a wake is already queued — zero tokens);
-   *  the slice excludes what the boss session already has natively AND
-   *  peer-to-peer traffic; the bookmark advances through the whole unread
-   *  SNAPSHOT taken before the enqueue await (so filtered rows are not
-   *  re-read, and rows landing during the await stay unread); an empty slice
-   *  sends the bare wake prompt. */
-  async wakeBoss(): Promise<void> {
-    // Single-flight wake (work order Task 1.3): a second wake call queues
-    // behind the in-flight one and RE-CHECKS (coalescing + unread) after it
-    // completes, instead of racing it. Chosen over claim-at-read because a
-    // crash between claim and prompt would silently LOSE boss-wake rows;
-    // the worst case here is the status-quo duplicate (a crash between
-    // prompt and markSeen), never loss.
-    const run = this.#wakeChain.then(() => this.#wakeAttempt());
-    this.#wakeChain = run.catch(() => {}); // the chain only serializes; failures are logged inside
-    return run;
-  }
-
-  /** One serialized wake attempt (bridge.mjs:98-130). Token-free coalescing
-   *  first (a pending user input item means a wake is already queued — zero
-   *  tokens); the slice excludes what the boss session already has natively
-   *  AND peer-to-peer traffic. The bookmark advances through the whole unread
-   *  SNAPSHOT taken before the enqueue await (not only the slice: filtered
-   *  rows would otherwise be re-read on every wake), so rows arriving after
-   *  the snapshot stay unread. An empty slice sends the bare wake prompt. */
-  async #wakeAttempt(): Promise<void> {
-    // bridge.mjs:99-100 — no effective server URL → cannot wake, loud log.
-    if (!this.#ports.prompts.isAvailable()) {
-      console.error('[chat] No OpenCode server URL; cannot wake boss.');
-      return;
-    }
-    let bossSession: string;
-    try {
-      const registry = await this.#registry.read();
-      if (registry.boss === null) return; // fresh clone: no boss configured
-      bossSession = registry.boss.session;
-    } catch (err) {
-      console.error('[chat] wake skipped: registry unreadable:', err);
-      return;
-    }
-    try {
-      if (await this.#ports.sessions.hasPendingUserInput(bossSession)) {
-        console.log('[chat] Boss wake already pending, skipping.');
-        return;
-      }
-      const unread = this.#store.unread(BOSS);
-      if (unread.length === 0) {
-        // Nothing new since the last wake: a second wake fired by a burst of
-        // replies would otherwise prompt the boss with an empty slice.
-        return;
-      }
-      const rows = wakeSliceRows(unread);
-      const text = composeWakePrompt(
-        rows.map((r) => ({ time: r.time, from: r.from, to: r.to, text: r.text })),
-      );
-      await this.#ports.prompts.prompt(bossSession, text);
-      // Bookmark through the whole unread SNAPSHOT, not just the slice: rows
-      // deliberately kept out of the slice (boss's own, and peer-to-peer
-      // traffic) would otherwise be re-read and re-filtered on every wake.
-      // Snapshotting before the await keeps rows arriving meanwhile unread.
-      const last = unread.at(-1);
-      if (last !== undefined) this.#store.markSeen(BOSS, last.id);
-      console.log('[chat] Boss wake prompt enqueued.');
-    } catch (err) {
-      console.error('[chat] Wake failed:', err);
     }
   }
 
@@ -684,8 +535,6 @@ export class ChatService {
     const { entries, human } = await this.#resolveRecipients(to, senderRole, registry, true);
     const labels = [...(human ? ['human'] : []), ...entries.map((e) => e.name)];
     const delivered = entries.length > 0;
-    // The arm belongs to the SENDER's turn, not to the recipient: a peer send
-    // to `human` also ends a turn whose transcript must not be archived twice.
     let row: { id: number };
     try {
       row = await this.#save({
@@ -695,7 +544,6 @@ export class ChatService {
         body: text,
         sessionId: senderEntry.session,
         messageId,
-        captureSuppressed: true,
         deliveryState: delivered ? 0 : 1,
       });
     } catch (err) {
@@ -769,33 +617,12 @@ export class ChatService {
     return run;
   }
 
-  /** Ends the arming on a session (turn boundary reached). A failed clear is
-   *  logged, remembered for this process, and retried on the next capture -
-   *  the arm must fail OPEN: a stale arm would suppress a real reply. */
-  #clearArmed(sessionId: string): void {
-    try {
-      this.#store.clearCaptureSuppressed(sessionId);
-      this.#unclearedArms.delete(sessionId);
-    } catch (err) {
-      this.#unclearedArms.add(sessionId);
-      console.warn('[chat] capture-suppression clear failed (failing open; retried on next capture):', err);
-    }
-  }
-
   /** One startup pass over peer rows archived but never confirmed delivered.
    *  Converts a silent loss (crash between archive and prompt) into
    *  at-least-once delivery: at most ONE duplicate prompt per row, ever. Rows
    *  whose recipient no longer resolves are marked retried, not retried
    *  forever. Never throws: startup must not die for a retry. */
   async reconcileDeliveries(): Promise<void> {
-    // No turn can be in flight across a restart, so every surviving arm is
-    // stale: clear them all before anything else. This removes the only path
-    // where a crash could let an arm suppress a real reply.
-    try {
-      this.#store.clearAllCaptureSuppressed();
-    } catch (err) {
-      console.warn('[chat] clearing stale capture arms failed:', err);
-    }
     const pending = this.#store.unconfirmedPeerDeliveries();
     if (pending.length === 0) return;
     if (!this.#ports.prompts.isAvailable()) {
@@ -850,8 +677,8 @@ export class ChatService {
    *  coerces truthy scalars IDENTICALLY on node:sqlite (legacy) and
    *  better-sqlite3 (verified: `123` → `'123.0'` on both), and values the
    *  driver cannot bind (booleans/objects/arrays) reject at the store →
-   *  blanket-catch 400 on both sides. The wake fires only after a successful
-   *  save, NOT awaited (`:350-357`). */
+   *  blanket-catch 400 on both sides. No wake: the row is archived for the
+   *  dashboard, and it prompts nobody. */
   async webhookMessage(body: unknown): Promise<{ status: 'ok' }> {
     let from: unknown;
     let message: unknown;
@@ -888,7 +715,6 @@ export class ChatService {
       // shortcut: replicates bridge.mjs blanket-catch misclassification (save errors reported as Invalid JSON) for cutover parity — revisit post-cutover once webhook callers are confirmed
       throw new AppError(400, 'invalid_json', 'Invalid JSON');
     }
-    void this.wakeBoss();
     return { status: 'ok' };
   }
 

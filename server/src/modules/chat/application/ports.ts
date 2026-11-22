@@ -7,10 +7,7 @@
 // Both port types come through the adapter's ENTRY SURFACE (index.ts).
 import type { EventBus } from '../../../infrastructure/events/bus.js';
 import type { PeerAllowlist } from '../domain/allowlist.js';
-import type {
-  OpenCodePromptPort,
-  OpenCodeSessionPort,
-} from '../../../integrations/opencode/index.js';
+import type { OpenCodePromptPort } from '../../../integrations/opencode/index.js';
 import type {
   MessagePage,
   MessageQuery,
@@ -18,9 +15,9 @@ import type {
   WireMessageRow,
 } from '../domain/message.js';
 
-/** Persistence port — the EXACT store.mjs semantics (views, direction-dependent
- *  ordering, limit+1 hasMore, unread/markSeen bookkeeping, per-view
- *  lastActivity). Implemented by the chat infrastructure layer. */
+/** Persistence port - the EXACT store.mjs semantics (views, direction-dependent
+ *  ordering, limit+1 hasMore, per-view lastActivity). Implemented by the chat
+ *  infrastructure layer. */
 export interface ChatMessageStore {
   /** Inserts and reports the row in the wire shape (store.mjs:41-46) plus
    *  whether a row was actually inserted. SYNCHRONOUS on purpose: inside a bus
@@ -47,8 +44,6 @@ export interface ChatMessageStore {
    *  cap an attempt's driver wait and to restore the saved value. */
   setBusyTimeout(ms: number): void;
   query(params: MessageQuery & { readonly agents: readonly string[] }): MessagePage;
-  unread(consumer: string): WireMessageRow[];
-  markSeen(consumer: string, throughId: number): void;
   lastActivity(agentNames: readonly string[]): Record<string, string | null>;
   /** The single row archived under a client idempotency key, SCOPED TO ITS
    *  SENDER: keys are client-chosen, so one agent must not be able to claim
@@ -57,13 +52,6 @@ export interface ChatMessageStore {
   /** True when an insert lost the unique-index race to a concurrent instance
    *  (the idempotent-hit case, not an error). */
   isMessageIdConflict(err: unknown): boolean;
-  /** True while a peer `/send` from this session still owns its delivery turn
-   *  (its `text.ended` transcript must not be archived as a second message). */
-  isCaptureSuppressed(sessionId: string): boolean;
-  /** Turn boundary reached: this session received its next inbound prompt. */
-  clearCaptureSuppressed(sessionId: string): void;
-  /** Startup: no turn survives a restart, so every arm is stale. */
-  clearAllCaptureSuppressed(): void;
   /** The prompt for this row was accepted by OpenCode. */
   markDeliverySent(id: number): void;
   /** Startup reconciliation retried this row and will not try again. */
@@ -105,7 +93,6 @@ export interface ChatRegistry {
 /** The Phase 3 ports the chat application consumes (protocol-neutral). */
 export interface ChatPorts {
   readonly prompts: OpenCodePromptPort;
-  readonly sessions: OpenCodeSessionPort;
   /** The Phase 2 bus: message.created is persisted + fanned out inside the
    *  ingest transaction (atomic ingest contract). Structural on purpose
    *  (review round 4): tests wrap/count the real bus through a proxy. */

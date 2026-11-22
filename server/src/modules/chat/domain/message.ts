@@ -39,23 +39,5 @@ export interface NewMessage {
   readonly body: string;
   readonly sessionId: string | null;
   readonly messageId?: string | null;
-  readonly captureSuppressed?: boolean;
   readonly deliveryState?: number;
-}
-
-/** The store's unread-slice filter. The boss wakes only for traffic addressed
- *  TO it:
- *  - its own replies never ride (`from === 'boss'`);
- *  - no human row rides (native when addressed to the boss, private when
- *    addressed to an agent), except a legacy null-receiver capture;
- *  - an agent row rides only when it names `boss` (or is a legacy null-receiver
- *    capture) - an agent's reply to the human is that agent's business.
- *  Pure, unit-tested. */
-export function wakeSliceRows(rows: readonly WireMessageRow[]): WireMessageRow[] {
-  return rows.filter((r) => {
-    if (r.from === 'boss') return false;
-    if (r.from === 'human') return r.to === null;
-    if (r.to === null) return true; // legacy capture with no receiver
-    return r.to.split(',').map((t) => t.trim()).includes('boss');
-  });
 }

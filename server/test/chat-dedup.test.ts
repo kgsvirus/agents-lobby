@@ -643,8 +643,6 @@ setTimeout(() => {
       },
       setBusyTimeout: (ms) => real.setBusyTimeout(ms),
       query: (params) => real.query(params),
-      unread: (consumer) => real.unread(consumer),
-      markSeen: (consumer, throughId) => real.markSeen(consumer, throughId),
       lastActivity: (names) => real.lastActivity(names),
     };
     // A bus that is ALWAYS busy: both saves exhaust their (short) budget, so

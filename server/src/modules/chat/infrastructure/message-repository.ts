@@ -1,12 +1,11 @@
 // Chat infrastructure — message repository (modules/chat/infrastructure).
 //
-// Verbatim port of store.mjs's SQL semantics over the SAME tables
-// (messages/bookmarks) using the raw better-sqlite3 handle (the same pattern
-// the event bus uses): wire alias (store.mjs:17), D11 membership clause
-// (store.mjs:20), direction-dependent pagination with limit+1 hasMore
-// (store.mjs:53-92), unread/markSeen bookkeeping (store.mjs:94-108), and the
-// per-view lastActivity top-1 index scans (store.mjs:116-134). Result shapes
-// are byte-equivalent to the legacy store for equivalent inputs.
+// Verbatim port of store.mjs's SQL semantics over the SAME table
+// (messages) using the raw better-sqlite3 handle (the same pattern the event
+// bus uses): wire alias (store.mjs:17), D11 membership clause (store.mjs:20),
+// direction-dependent pagination with limit+1 hasMore (store.mjs:53-92), and
+// the per-view lastActivity top-1 index scans (store.mjs:116-134). Result
+// shapes are byte-equivalent to the legacy store for equivalent inputs.
 //
 // insert() is deliberately SYNCHRONOUS: it runs inside EventBus.transaction()
 // next to the message.created persist (atomic ingest; the bus connection is
@@ -55,8 +54,6 @@ export class ChatMessageRepository implements ChatMessageStore {
   readonly #insertStmt: Database.Statement;
   readonly #dupStmt: Database.Statement;
   readonly #rowByIdStmt: Database.Statement;
-  readonly #bookmarkStmt: Database.Statement;
-  readonly #upsertBookmarkStmt: Database.Statement;
 
   constructor(db: Database.Database) {
     this.#db = db;
@@ -80,11 +77,6 @@ export class ChatMessageRepository implements ChatMessageStore {
        ORDER BY id DESC LIMIT 1`,
     );
     this.#rowByIdStmt = db.prepare(`SELECT ${ROW_COLS} FROM messages WHERE id = ?`);
-    this.#bookmarkStmt = db.prepare('SELECT last_seen_id FROM bookmarks WHERE consumer = ?');
-    this.#upsertBookmarkStmt = db.prepare(
-      `INSERT INTO bookmarks (consumer, last_seen_id) VALUES (?, ?)
-       ON CONFLICT(consumer) DO UPDATE SET last_seen_id = excluded.last_seen_id`,
-    );
   }
 
   insert(
@@ -124,7 +116,7 @@ export class ChatMessageRepository implements ChatMessageStore {
       row.body,
       row.sessionId,
       row.messageId ?? null,
-      row.captureSuppressed === true ? 1 : 0,
+      0,
       row.deliveryState ?? 1,
     );
     return { row: toWire(this.#rowByIdStmt.get(Number(r.lastInsertRowid))), inserted: true };
@@ -145,24 +137,6 @@ export class ChatMessageRepository implements ChatMessageStore {
   isMessageIdConflict(err: unknown): boolean {
     const code = (err as { code?: string } | null)?.code;
     return code === 'SQLITE_CONSTRAINT_UNIQUE' || code === 'SQLITE_CONSTRAINT_PRIMARYKEY';
-  }
-
-  isCaptureSuppressed(sessionId: string): boolean {
-    return (
-      this.#db
-        .prepare('SELECT 1 FROM messages WHERE session_id = ? AND capture_suppressed = 1 LIMIT 1')
-        .get(sessionId) !== undefined
-    );
-  }
-
-  clearCaptureSuppressed(sessionId: string): void {
-    this.#db
-      .prepare('UPDATE messages SET capture_suppressed = 0 WHERE session_id = ? AND capture_suppressed = 1')
-      .run(sessionId);
-  }
-
-  clearAllCaptureSuppressed(): void {
-    this.#db.prepare('UPDATE messages SET capture_suppressed = 0 WHERE capture_suppressed = 1').run();
   }
 
   markDeliverySent(id: number): void {
@@ -229,18 +203,6 @@ export class ChatMessageRepository implements ChatMessageStore {
     if (hasMore) rows = rows.slice(0, params.limit);
     if (descending || params.after === 0) rows = rows.reverse();
     return { rows: rows.map(toWire), hasMore };
-  }
-
-  unread(consumer: string): WireMessage[] {
-    const b = this.#bookmarkStmt.get(consumer) as { last_seen_id: number } | undefined;
-    const rows = this.#db
-      .prepare(`SELECT ${ROW_COLS} FROM messages WHERE id > ? ORDER BY id ASC`)
-      .all(b ? b.last_seen_id : 0) as RawWireRow[];
-    return rows.map(toWire);
-  }
-
-  markSeen(consumer: string, throughId: number): void {
-    this.#upsertBookmarkStmt.run(consumer, throughId);
   }
 
   /** The connection's current SQLite busy_timeout (ms). SQLite names the

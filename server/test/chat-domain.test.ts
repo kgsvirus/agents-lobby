@@ -1,16 +1,6 @@
-// Chat domain - composed prompt prefixes and the peer wake rule (new stack).
+﻿// Chat domain - composed prompt prefixes (new stack).
 import { describe, expect, it } from 'vitest';
 import { composePrompt, parsePromptSender } from '../src/modules/chat/domain/prefix.js';
-import { wakeSliceRows } from '../src/modules/chat/domain/message.js';
-import type { WireMessageRow } from '../src/shared/schemas/wire.js';
-
-const row = (id: number, from: string, to: string | null, text = 'x'): WireMessageRow => ({
-  id,
-  time: '2026-11-19T00:00:00.000Z',
-  from,
-  to,
-  text,
-});
 
 describe('prompt prefixes', () => {
   it('round-trips the three composed prefixes', () => {
@@ -34,23 +24,3 @@ describe('prompt prefixes', () => {
   });
 });
 
-describe('wakeSliceRows - peer traffic stays out of the boss slice', () => {
-  it('keeps only rows addressed to the boss (plus legacy null receivers)', () => {
-    const rows = [
-      row(1, 'boss', 'human'),
-      row(2, 'human', 'boss'),
-      row(3, 'ruben', 'boss'),
-      row(4, 'ruben', 'human'),
-      row(5, 'ruben', 'greg'),
-      row(6, 'ruben', null),
-      row(7, 'immigapp', 'all, boss'),
-      row(8, 'ruben', 'greg, human'),
-      row(9, 'human', 'ruben'),
-      row(10, 'human', 'ruben, greg'),
-      row(11, 'human', 'ruben, boss'),
-      row(12, 'human', null),
-      row(13, 'taskflow', 'all'),
-    ];
-    expect(wakeSliceRows(rows).map((r) => r.id)).toEqual([3, 6, 7, 12]);
-  });
-});

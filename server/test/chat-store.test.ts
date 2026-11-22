@@ -1,8 +1,8 @@
-// Chat message repository — behavior pins on the NEW implementation only.
+﻿// Chat message repository — behavior pins on the NEW implementation only.
 // The legacy-vs-new equivalence cases (which imported the retired store.mjs)
 // were removed with the legacy retirement (809440a on main); the portable
 // cases below keep asserting the repository semantics directly: wire shape,
-// view forms, pagination + boundary cursors, unread/markSeen bookkeeping,
+// view forms, pagination + boundary cursors,
 // project views with an explicit agents list, and lastActivity.
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
@@ -29,7 +29,7 @@ function openRepo(name: string): { repo: ChatMessageRepository; close(): void } 
 }
 
 describe('chat message repository (new implementation only)', () => {
-  it('an EMPTY database: views, boundary cursors, unread and lastActivity are all empty', () => {
+  it('an EMPTY database: views, boundary cursors and lastActivity are all empty', () => {
     const { repo, close } = openRepo('empty.db');
     try {
       for (const params of [
@@ -46,7 +46,7 @@ describe('chat message repository (new implementation only)', () => {
         expect(page.rows, JSON.stringify(params)).toEqual([]);
         expect(page.hasMore, JSON.stringify(params)).toBe(false);
       }
-      expect(repo.unread('boss')).toEqual([]); // no bookmark, no rows
+      expect(repo.query(query({ view: 'boss' })).rows).toEqual([]);
       expect(repo.lastActivity(['ruben', 'greg'])).toEqual({
         all: null,
         boss: null,
@@ -58,7 +58,7 @@ describe('chat message repository (new implementation only)', () => {
     }
   });
 
-  it('wire shape, unread/markSeen bookkeeping and boundary cursors over a seeded fixture', () => {
+  it('wire shape and boundary cursors over a seeded fixture', () => {
     const { repo, close } = openRepo('fixture.db');
     try {
       repo.insert({ ts: '2026-11-14T10:00:00.000Z', from: 'boss', to: 'immigapp', body: 'wake up', sessionId: null });
@@ -66,20 +66,12 @@ describe('chat message repository (new implementation only)', () => {
       repo.insert({ ts: '2026-11-14T10:02:00.000Z', from: 'human', to: 'taskflow, ruben', body: 'line one\nline two', sessionId: null });
       repo.insert({ ts: '2026-11-14T10:03:00.000Z', from: 'marvin', to: 'all', body: 'broadcast', sessionId: null });
       repo.insert({ ts: '2026-11-14T10:04:00.000Z', from: 'human', to: null, body: 'webhook row', sessionId: null });
-      repo.markSeen('boss', 2);
 
       // Wire shape round-trip: {id, time, from, to, text}, null receiver,
       // two-line body.
       const all = repo.query(query({}));
       expect(all.rows[4]).toEqual({ id: 5, time: '2026-11-14T10:04:00.000Z', from: 'human', to: null, text: 'webhook row' });
       expect(all.rows[2]?.text).toBe('line one\nline two');
-
-      // unread honors the SAME bookmarks table: through id 2 → rows 3-5.
-      expect(repo.unread('boss').map((r) => r.id)).toEqual([3, 4, 5]);
-
-      // markSeen: through id 4 → only row 5 stays unread.
-      repo.markSeen('boss', 4);
-      expect(repo.unread('boss').map((r) => r.id)).toEqual([5]);
 
       // lastActivity: per-view latest stamps over the seeded rows. Note the
       // 'all' broadcast (row 4) counts as activity for EVERY agent.
@@ -142,7 +134,7 @@ describe('chat message repository (new implementation only)', () => {
     }
   });
 
-  it('peer messaging columns: idempotency key, capture suppression, delivery state', () => {
+  it('peer messaging columns: idempotency key and delivery state', () => {
     const { repo, close } = openRepo('peer-columns.db');
     try {
       const first = repo.insert({
@@ -152,7 +144,6 @@ describe('chat message repository (new implementation only)', () => {
         body: 'hello',
         sessionId: 'ses_ruben',
         messageId: 'msg_a',
-        captureSuppressed: true,
         deliveryState: 0,
       });
       expect(first.inserted).toBe(true);
@@ -172,12 +163,6 @@ describe('chat message repository (new implementation only)', () => {
           messageId: 'msg_a',
         }),
       ).toThrow();
-
-      // Capture suppression is keyed by the SENDER session.
-      expect(repo.isCaptureSuppressed('ses_ruben')).toBe(true);
-      expect(repo.isCaptureSuppressed('ses_greg')).toBe(false);
-      repo.clearCaptureSuppressed('ses_ruben');
-      expect(repo.isCaptureSuppressed('ses_ruben')).toBe(false);
 
       // Delivery state: peer rows start pending, legacy rows count as sent.
       const legacy = repo.insert({ ts: '2026-11-19T10:02:00.000Z', from: 'boss', to: 'ruben', body: 'x', sessionId: null });

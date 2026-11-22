@@ -1,11 +1,10 @@
 // OpenCode integration — the stable internal agent interface (integrations/opencode/index.ts).
 //
 // Phase 4's composition root imports ONLY this module. Its public surface is
-// EXACTLY (15 names): the factory, the three protocol-neutral port interfaces,
-// the neutral event/session types, the neutral config/integration types, the
-// three documented split points (createSessionResolver, composeWakePrompt,
-// WAKE_PROMPT — assessment A6), and the neutral error type (PortError). There
-// are NO star exports: the client (effective
+// the factory, the protocol-neutral port interfaces, the neutral event/session
+// types, the neutral config/integration types, the documented split point
+// (createSessionResolver — assessment A6), and the neutral error type
+// (PortError). There are NO star exports: the client (effective
 // serverUrl, raw request/stream), discovery and its override, client-backed
 // factories, and the rich OpenCodeRequestError stay INTERNAL — reachable only
 // by module path (the test seam in client.ts), never from this entry point.
@@ -15,24 +14,19 @@
 import { createOpenCodeClient } from './client.js';
 import { createEventStream, type OpenCodeEventStream } from './events.js';
 import { createPromptPort, type OpenCodePromptPort } from './prompts.js';
-import { createSessionPort, type OpenCodeSessionPort } from './sessions.js';
 
 // Neutral event/session contract types (Phase 4 implements resolvers with these).
 export type { NormalizedEvent, SessionResolution, SessionResolver, SessionRole } from './events.js';
-// The three port interfaces.
+// The port interfaces.
 export type { OpenCodeEventStream } from './events.js';
-export type { OpenCodeSessionPort } from './sessions.js';
 export type { OpenCodePromptPort } from './prompts.js';
-// The adapter's DOCUMENTED SPLIT POINTS (assessment A6), exported consciously so
+// The adapter's DOCUMENTED SPLIT POINT (assessment A6), exported consciously so
 // the composition root and the chat application consume ONLY this entry surface
 // (no module-path reach-ins): createSessionResolver wires the per-event-line
-// session→domain-actor mapping; WAKE_PROMPT/composeWakePrompt are the wake TEXT
-// format the adapter owns byte-identically to bridge.mjs — slice CONSTRUCTION
-// (unread selection, bookmark advance) stays chat application state. The AST
-// surface guard's whitelist (test/opencode-client.test.ts) was extended for
-// exactly these three names; nothing protocol-specific crosses with them.
+// session→domain-actor mapping. The AST surface guard's whitelist
+// (test/opencode-client.test.ts) was reduced to this name; nothing
+// protocol-specific crosses with it.
 export { createSessionResolver } from './sessions.js';
-export { composeWakePrompt, WAKE_PROMPT } from './prompts.js';
 // Neutral error contract (see errors.ts): code + safe message only.
 export { PortError } from './errors.js';
 export type { PortErrorCode } from './errors.js';
@@ -50,7 +44,6 @@ export interface OpenCodeIntegrationConfig {
 
 export interface OpenCodeIntegration {
   readonly events: OpenCodeEventStream;
-  readonly sessions: OpenCodeSessionPort;
   readonly prompts: OpenCodePromptPort;
 }
 
@@ -64,7 +57,6 @@ export function createOpenCodeIntegration(config: OpenCodeIntegrationConfig): Op
   const client = createOpenCodeClient(config);
   return {
     events: createEventStream(client),
-    sessions: createSessionPort(client),
     prompts: createPromptPort(client),
   };
 }

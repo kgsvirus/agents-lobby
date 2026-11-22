@@ -45,7 +45,7 @@ const peer = (name: string, extra: Record<string, unknown> = {}) => ({
 });
 
 describe('sendMessage - peer path', () => {
-  it('delivers with the Peer prefix, archives the exact body once, arms suppression', async () => {
+  it('delivers with the Peer prefix and archives the exact body once', async () => {
     const f = makeChatFixture(peerRegistry, fakeOpenCode(), ALLOWLIST);
     const result = await f.service.sendMessage(peer('ruben', { to: 'taskflow' }));
     expect(result).toEqual({ sent: ['taskflow'], skipped: [], messageId: 'msg_1' });
@@ -53,9 +53,6 @@ describe('sendMessage - peer path', () => {
     expect(rows(f)).toHaveLength(1);
     expect(rows(f)[0]).toMatchObject({ from: 'ruben', to: 'taskflow', text: 'hello' });
     expect(f.store.findOwnMessage('msg_1', 'ruben')?.message.id).toBe(rows(f)[0]?.id);
-    // The sender's own turn is suppressed until its next inbound prompt.
-    expect(f.store.isCaptureSuppressed('ses_ruben')).toBe(true);
-    expect(f.store.isCaptureSuppressed('ses_taskflow')).toBe(false);
   });
 
   it('rejects a pair the allowlist does not list', async () => {
@@ -99,15 +96,12 @@ describe('sendMessage - peer path', () => {
     expect(rows(f)).toEqual([]);
   });
 
-  it('peer -> human archives without prompting, and still arms the sender turn', async () => {
+  it('peer -> human archives without prompting', async () => {
     const f = makeChatFixture(peerRegistry, fakeOpenCode(), ALLOWLIST);
     const result = await f.service.sendMessage(peer('ruben', { to: 'human' }));
     expect(result).toEqual({ sent: ['human'], skipped: [], messageId: 'msg_1' });
     expect(f.opencode.promptCalls).toEqual([]);
     expect(rows(f)[0]).toMatchObject({ from: 'ruben', to: 'human' });
-    // The arm belongs to the SENDER's turn whatever the recipient: the turn
-    // transcript must not be archived as a second message.
-    expect(f.store.isCaptureSuppressed('ses_ruben')).toBe(true);
   });
 
   it('an unknown recipient is 404 no_targets and archives nothing', async () => {

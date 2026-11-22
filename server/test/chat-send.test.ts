@@ -101,13 +101,16 @@ describe('ChatService.sendMessage — fan-out (bridge.mjs:390-443)', () => {
     expect(savedRows(f)).toEqual([]);
   });
 
-  it('a failed prompt is never observed, so its reply falls back to boss', async () => {
+  it('an agent reply is never archived', async () => {
     const f = makeChatFixture(registry);
     f.opencode.promptOutcome.set('ses_taskflow', 'timeout');
     await f.service.sendMessage({ to: 'all', message: 'x', from: 'human' });
+    const sentOnly = savedRows(f);
+    expect(sentOnly.map((r) => r.to)).toEqual(['immigapp']); // the one target that accepted
     await f.service.handleEvent({
       kind: 'reply', from: 'taskflow', to: null, body: 'late', sessionId: 'ses_taskflow', ts: '2026-11-17T10:00:00.000Z',
     });
-    expect(savedRows(f).at(-1)?.to).toBe('boss');
+    await f.service.flushTurn('ses_taskflow');
+    expect(savedRows(f)).toEqual(sentOnly);
   });
 });

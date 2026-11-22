@@ -1,4 +1,4 @@
-// Peer messaging - regression pins for the review findings.
+﻿// Peer messaging - regression pins for the review findings.
 //
 // Each test names the defect it prevents from coming back:
 //   R1 identity is decided by the credential kind, not by the name alone
@@ -83,53 +83,7 @@ describe('R1 - credential kind decides authority, not the name', () => {
   });
 });
 
-describe('R2 - the arm belongs to the sender turn, whatever the recipient', () => {
-  it('peer -> human arms suppression, so the turn is not archived twice', async () => {
-    const f = makeChatFixture(registry, fakeOpenCode(), ALLOWLIST);
-    await f.service.sendMessage(peerSend({ to: 'human' }));
-    expect(f.store.isCaptureSuppressed('ses_ruben')).toBe(true);
-    // The turn transcript is skipped: one row (the archived body), no wake.
-    await f.service.handleEvent({
-      kind: 'reply',
-      from: 'ruben',
-      to: null,
-      body: 'Sent it.',
-      sessionId: 'ses_ruben',
-      ts: '2026-11-19T10:00:05.000Z',
-    });
-    const rows = f.store.query({ view: 'all', after: 0, before: 0, limit: 100, agents: [] }).rows;
-    expect(rows.map((r) => r.text)).toEqual(['hello']);
-    expect(f.store.isCaptureSuppressed('ses_ruben')).toBe(false); // consumed
-    expect(f.opencode.promptCalls.filter((c) => c.sessionId === 'ses_boss')).toEqual([]);
-  });
-});
 
-describe('R3 - an inbound enqueued mid-turn never loses the next reply', () => {
-  it('a reply after the arm was cleared is archived (duplicate tolerated, loss is not)', async () => {
-    const f = makeChatFixture(registry, fakeOpenCode(), ALLOWLIST);
-    await f.service.sendMessage(peerSend({ to: 'taskflow' }));
-    // A prompt is enqueued into ruben's session while its turn still runs.
-    await f.service.handleEvent({
-      kind: 'inbox',
-      from: 'human',
-      to: 'ruben',
-      body: 'Peer taskflow: ack',
-      sessionId: 'ses_ruben',
-      ts: '2026-11-19T10:00:01.000Z',
-    });
-    expect(f.store.isCaptureSuppressed('ses_ruben')).toBe(false);
-    await f.service.handleEvent({
-      kind: 'reply',
-      from: 'ruben',
-      to: null,
-      body: 'real answer to taskflow',
-      sessionId: 'ses_ruben',
-      ts: '2026-11-19T10:00:02.000Z',
-    });
-    const rows = f.store.query({ view: 'all', after: 0, before: 0, limit: 100, agents: [] }).rows;
-    expect(rows.at(-1)).toMatchObject({ from: 'ruben', to: 'taskflow', text: 'real answer to taskflow' });
-  });
-});
 
 describe('R4 - retry reports delivery state, not a blind success', () => {
   it('an archived-but-undelivered row retries as skipped', async () => {
@@ -179,84 +133,6 @@ describe('R6 - a peer name cannot forge an authority prefix', () => {
   });
 });
 
-describe('R8 - a failed arm-clear fails open', () => {
-  function serviceWithFlakyClear(failClears: { count: number }) {
-    const dir = tempDir();
-    const { sqlite, db } = openDatabase(join(dir, 'r8.db'));
-    runMigrations(db, migrationsFolder());
-    const bus = new EventBus(sqlite);
-    const real = new ChatMessageRepository(sqlite);
-    const store = {
-      insert: real.insert.bind(real),
-      busyTimeout: real.busyTimeout.bind(real),
-      setBusyTimeout: real.setBusyTimeout.bind(real),
-      query: real.query.bind(real),
-      unread: real.unread.bind(real),
-      markSeen: real.markSeen.bind(real),
-      lastActivity: real.lastActivity.bind(real),
-      findOwnMessage: real.findOwnMessage.bind(real),
-      isMessageIdConflict: real.isMessageIdConflict.bind(real),
-      isCaptureSuppressed: real.isCaptureSuppressed.bind(real),
-      clearAllCaptureSuppressed: real.clearAllCaptureSuppressed.bind(real),
-      markDeliverySent: real.markDeliverySent.bind(real),
-      markDeliveryRetried: real.markDeliveryRetried.bind(real),
-      unconfirmedPeerDeliveries: real.unconfirmedPeerDeliveries.bind(real),
-      clearCaptureSuppressed: (sessionId: string) => {
-        if (failClears.count > 0) {
-          failClears.count -= 1;
-          throw new Error('SQLITE_BUSY (injected)');
-        }
-        real.clearCaptureSuppressed(sessionId);
-      },
-    };
-    const opencode = fakeOpenCode();
-    const service = new ChatService({
-      store,
-      registry,
-      ports: { prompts: opencode.integration.prompts, sessions: opencode.integration.sessions, bus },
-      readAllowlist: async () => ALLOWLIST,
-    });
-    return { service, real, opencode };
-  }
-
-  it('archives the next reply instead of suppressing it', async () => {
-    const { service, real, opencode } = serviceWithFlakyClear({ count: 1 });
-    await service.sendMessage(peerSend({ to: 'taskflow' }));
-    // The inbound clear fails (busy): the arm survives IN THE DB...
-    await service.handleEvent({
-      kind: 'inbox',
-      from: 'human',
-      to: 'ruben',
-      body: 'Peer taskflow: ack',
-      sessionId: 'ses_ruben',
-      ts: '2026-11-19T10:00:00.000Z',
-    });
-    expect(real.isCaptureSuppressed('ses_ruben')).toBe(true);
-    // ...but the next capture fails OPEN: the real reply is archived.
-    await service.handleEvent({
-      kind: 'reply',
-      from: 'ruben',
-      to: null,
-      body: 'the real reply',
-      sessionId: 'ses_ruben',
-      ts: '2026-11-19T10:00:01.000Z',
-    });
-    const rows = real.query({ view: 'all', after: 0, before: 0, limit: 100, agents: [] }).rows;
-    expect(rows.map((r) => r.text)).toEqual(['hello', 'the real reply']);
-    expect(real.isCaptureSuppressed('ses_ruben')).toBe(false); // retried and cleared
-    // Attributed to the observed peer prompt: no boss wake.
-    expect(rows.at(-1)).toMatchObject({ to: 'taskflow' });
-    expect(opencode.promptCalls.some((c) => c.sessionId === 'ses_boss')).toBe(false);
-  });
-
-  it('startup clears every stale arm (no turn survives a restart)', async () => {
-    const { service, real } = serviceWithFlakyClear({ count: 0 });
-    await service.sendMessage(peerSend({ to: 'taskflow' }));
-    expect(real.isCaptureSuppressed('ses_ruben')).toBe(true);
-    await service.reconcileDeliveries();
-    expect(real.isCaptureSuppressed('ses_ruben')).toBe(false);
-  });
-});
 
 describe('R9 - authority-looking prefix text is rejected case-insensitively', () => {
   it.each(['Human: x', 'human: x', 'Boss: x', 'boss: x', 'Human : x', 'BOSS :x'])(
@@ -271,27 +147,3 @@ describe('R9 - authority-looking prefix text is rejected case-insensitively', ()
   );
 });
 
-describe('R7 - the boss bookmark advances past filtered rows', () => {
-  it('peer-only traffic moves the bookmark, so the scan does not grow', async () => {
-    const f = makeChatFixture(registry, fakeOpenCode(), ALLOWLIST);
-    // A peer-to-peer row: excluded from the slice but not from the bookmark.
-    await f.service.handleEvent({
-      kind: 'inbox',
-      from: 'human',
-      to: 'taskflow',
-      body: 'Peer ruben: status?',
-      sessionId: 'ses_taskflow',
-      ts: '2026-11-19T10:00:00.000Z',
-    });
-    await f.service.handleEvent({
-      kind: 'reply',
-      from: 'taskflow',
-      to: null,
-      body: 'green',
-      sessionId: 'ses_taskflow',
-      ts: '2026-11-19T10:00:01.000Z',
-    });
-    await f.service.wakeBoss();
-    expect(f.store.unread('boss')).toEqual([]);
-  });
-});

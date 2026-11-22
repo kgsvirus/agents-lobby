@@ -28,23 +28,33 @@ export interface SessionResolution {
 export type SessionResolver = (sessionId: string) => SessionResolution | null;
 
 /** Protocol-neutral event (the ACCEPTED contract, assessment §6):
- *  - kind "inbox": human input captured from a `user` inbox item; from = "human",
+ *  - kind "inbox": input captured from a `user` inbox item; from = "human",
  *    to = resolved session-owner name. Capture policy (boss-only filter, echo
  *    suppression against prompts the application itself enqueued) is Phase 4
- *    chat's — the adapter deliberately emits resolvable inbox items, including
- *    wake-prompt echoes, and makes NO what-to-store decision.
+ *    chat's — the adapter deliberately emits resolvable inbox items and makes
+ *    NO what-to-store decision.
  *  - kind "reply": session-reply capture (session.text.ended with text); from =
- *    resolved session name, to = null — chat routes it via its last-prompt
- *    record with the "boss" fallback (bridge.mjs:195).
- *  - kind "activity": ephemeral turn activity for the typing line. Only phase
- *    starts and turn boundaries cross this boundary — deltas would be one
- *    event per token. */
+ *    resolved session name, to = null. The CHAT layer decides what to do with
+ *    it (only the boss's own turn is archived).
+ *  - kind "activity": ephemeral turn activity for the typing line and the
+ *    per-turn capture boundary. Only phase starts and turn boundaries cross
+ *    this boundary — deltas would be one event per token. `outcome` is present
+ *    on the turn-end phases so the chat layer can archive a completed answer
+ *    differently from an interrupted one. */
 export type ActivityPhase = 'thinking' | 'typing' | 'working' | 'done';
+export type ActivityOutcome = 'succeeded' | 'failed' | 'interrupted';
 
 export type NormalizedEvent =
   | { readonly kind: 'inbox'; readonly from: string; readonly to: string; readonly body: string; readonly sessionId: string; readonly ts: string }
   | { readonly kind: 'reply'; readonly from: string; readonly to: string | null; readonly body: string; readonly sessionId: string; readonly ts: string }
-  | { readonly kind: 'activity'; readonly name: string; readonly sessionId: string; readonly phase: ActivityPhase; readonly ts: string };
+  | {
+      readonly kind: 'activity';
+      readonly name: string;
+      readonly sessionId: string;
+      readonly phase: ActivityPhase;
+      readonly outcome?: ActivityOutcome;
+      readonly ts: string;
+    };
 
 // --- Trust boundary: raw SSE envelope + the two consumed event types --------
 // Shapes verified against bridge.mjs's actual parsing paths (bridge.mjs:146-205):
@@ -82,6 +92,15 @@ const ACTIVITY_PHASES: Readonly<Record<string, ActivityPhase>> = {
   'session.idle': 'done',
 };
 
+/** How the turn ended, for the chat layer's flush decision (Task 3): a
+ *  completed turn archives its last text part, an interrupted one keeps all of
+ *  them. `session.idle` carries no outcome — it is treated as succeeded. */
+const ACTIVITY_OUTCOMES: Readonly<Record<string, ActivityOutcome>> = {
+  'session.execution.succeeded': 'succeeded',
+  'session.execution.failed': 'failed',
+  'session.execution.interrupted': 'interrupted',
+};
+
 const activityDataSchema = z.looseObject({
   sessionID: z.string().min(1),
 });
@@ -105,7 +124,15 @@ export function normalizeServerEvent(
     if (!parsed.success) return null;
     const session = resolveSession(parsed.data.sessionID);
     if (!session) return null; // unknown session → no typing line
-    return { kind: 'activity', name: session.name, sessionId: parsed.data.sessionID, phase, ts };
+    const outcome = ACTIVITY_OUTCOMES[type];
+    return {
+      kind: 'activity',
+      name: session.name,
+      sessionId: parsed.data.sessionID,
+      phase,
+      ...(outcome === undefined ? {} : { outcome }),
+      ts,
+    };
   }
 
   if (type === 'session.inbox.enqueued') {

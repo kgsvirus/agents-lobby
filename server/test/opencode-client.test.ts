@@ -154,8 +154,6 @@ describe('createOpenCodeIntegration (public surface regression)', () => {
   // Sorted (the assertion compares against Object.keys().sort()).
   const EXPECTED_RUNTIME_EXPORTS = [
     'PortError',
-    'WAKE_PROMPT',
-    'composeWakePrompt',
     'createOpenCodeIntegration',
     'createSessionResolver',
   ];
@@ -171,16 +169,16 @@ describe('createOpenCodeIntegration (public surface regression)', () => {
   const ALLOWED_EXPORTS = [
     // neutral event/session contract types
     'NormalizedEvent', 'SessionResolution', 'SessionResolver', 'SessionRole',
-    // the three port interfaces
-    'OpenCodeEventStream', 'OpenCodeSessionPort', 'OpenCodePromptPort',
+    // the port interfaces
+    'OpenCodeEventStream', 'OpenCodePromptPort',
     // neutral error contract
     'PortError', 'PortErrorCode',
     // integration surface
     'OpenCodeIntegration', 'OpenCodeIntegrationConfig', 'createOpenCodeIntegration',
-    // the adapter's documented split points, exported CONSCIOUSLY (Phase 9
+    // the adapter's documented split point, exported CONSCIOUSLY (Phase 9
     // review ruling): the composition root and chat application consume only
     // this entry surface — no module-path reach-ins to sessions.ts/prompts.ts.
-    'createSessionResolver', 'composeWakePrompt', 'WAKE_PROMPT',
+    'createSessionResolver',
   ];
 
   /** Parse `source` with the real TypeScript parser (the project's own
@@ -296,9 +294,8 @@ describe('createOpenCodeIntegration (public surface regression)', () => {
 
   it('exposes ONLY the protocol-neutral ports — no client, no serverUrl, no raw transport', () => {
     const integration = createOpenCodeIntegration({ fallbackServerUrl: 'http://x' });
-    expect(Object.keys(integration).sort()).toEqual(['events', 'prompts', 'sessions']);
+    expect(Object.keys(integration).sort()).toEqual(['events', 'prompts']);
     expect(Object.keys(integration.events).sort()).toEqual(['subscribe']);
-    expect(Object.keys(integration.sessions).sort()).toEqual(['hasPendingUserInput']);
     // `isAvailable` is the NEUTRAL availability check (Phase 4 review ruling:
     // the bridge's `!SERVER_URL` fail-fast, as a boolean — no URL/transport
     // exposure; the whitelist export NAMES are unchanged, only this port's

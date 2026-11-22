@@ -17,7 +17,6 @@ vi.mock('../src/integrations/opencode/index.js', () => ({
     captured.push(config);
     return {
       events: { subscribe: () => () => {} },
-      sessions: { hasPendingUserInput: async () => false },
       prompts: { isAvailable: () => true, prompt: async () => {} },
     };
   },
