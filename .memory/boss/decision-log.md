@@ -347,7 +347,11 @@
   report contract (what was asked / what you did / outcome / what you need)
   lives in `PROTOCOL.md` ONLY - the orchestrator instruction files carry no
   copy (D31) - and it applies to TASK reports, not ordinary replies: a plain
-  message stays plain. - approved - shipped v1.5.0
+  message stays plain. Questions follow the same channel: a peer asks with
+  `/send`, and no agent (the boss included) uses a structured "question" tool
+  for lobby traffic - its UI lives in the OpenCode app, the dashboard shows
+  nothing, the turn looks stuck, and neither the question nor the answer
+  becomes a lobby row. - approved - shipped v1.5.0, question clause 2026-11-23
 
 ## Open items (system-level)
 

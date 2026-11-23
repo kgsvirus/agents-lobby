@@ -29,9 +29,10 @@ posting there returns 404/405.
 - Replies are explicit: to answer a peer, send it a new `/send`. The lobby does
   not auto-forward your turn text.
 - **Only a `/send` reaches the boss.** There is no wake prompt: the boss is
-  prompted by `Human:` and `Peer <name>:` messages only. Your session text never
-  wakes anyone and is not chat history - if you do not send, the boss never
-  learns the outcome.
+  prompted by `Human:` and `Peer <name>:` messages only. A message typed in the
+  dashboard's Boss chat arrives unprefixed and is attributed to the human. Your
+  session text never wakes anyone and is not chat history - if you do not send,
+  the boss never learns the outcome.
 
 ## A refused send stops the task
 
@@ -73,6 +74,10 @@ applies to a recipient that cannot be addressed at all (an agent without a
   task. For a long task one ack is allowed, then silence until the report.
 - To ask the boss something mid-task, send that question the same way - one
   `/send`, then hold your work until the answer arrives.
+- **Do not use a structured "question" tool for lobby traffic.** Its UI lives
+  in your own session, so the lobby never sees it, the turn looks stuck to
+  whoever is watching, and the answer is never recorded as a message. The same
+  applies to questions for the human: `/send` to `human`.
 - Every message reaches the boss the same way (a `/send`); the shape above
   applies to the ones that report work.
 
