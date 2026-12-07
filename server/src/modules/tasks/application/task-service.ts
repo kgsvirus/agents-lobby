@@ -7,11 +7,11 @@
 import type { EventBus } from '../../../infrastructure/events/bus.js';
 import { AppError } from '../../../shared/errors/index.js';
 import type { Capability } from '../domain/capabilities.js';
-import { gateSatisfied, isForwardMove, unsatisfiedGates } from '../domain/gates.js';
+import { createsCycle, gateSatisfied, isForwardMove, unsatisfiedGates } from '../domain/gates.js';
 import { isPhase } from '../domain/phases.js';
 import type { Status } from '../domain/statuses.js';
-import type { TaskFilter, TaskRecord, Tag } from '../domain/task.js';
-import type { TaskStore } from './ports.js';
+import type { TaskEventRecord, TaskFilter, TaskRecord, Tag } from '../domain/task.js';
+import type { TaskPatch, TaskStore } from './ports.js';
 import { requireCapability, type Caller } from './caller.js';
 
 export interface BlockedBy {
@@ -62,6 +62,13 @@ export interface NewDependency {
   gateStatus?: Status;
 }
 
+interface FieldChange {
+  kind: 'updated' | 'assigned';
+  field: string;
+  oldValue: string | null;
+  newValue: string | null;
+}
+
 export interface CreateTaskInput {
   project: string;
   phase: number;
@@ -109,17 +116,7 @@ export class TaskService {
         gate_status: dep.gateStatus,
         status: dep.parentStatus,
       })),
-      events: this.#store.eventsOf(id).map((event) => ({
-        id: event.id,
-        ts: event.ts,
-        actor: event.actor,
-        actor_kind: event.actorKind,
-        kind: event.kind,
-        field: event.field ?? null,
-        old_value: event.oldValue ?? null,
-        new_value: event.newValue ?? null,
-        body: event.body ?? null,
-      })),
+      events: this.#store.eventsOf(id).map((event) => this.#toEvent(event)),
     };
   }
 
@@ -174,6 +171,195 @@ export class TaskService {
     return this.#toListItem(this.#store.findById(id)!, this.#tagsById());
   }
 
+  /** Accepts title, description, assignee and tag_id only (status and phase
+   *  are not updatable). One event and one bus event per field that changed. */
+  async updateTask(caller: Caller, id: number, patch: TaskPatch): Promise<TaskListItem> {
+    const touchesOther =
+      patch.title !== undefined || patch.description !== undefined || patch.tagId !== undefined;
+    if (patch.assignee !== undefined) this.#require(caller, 'assign');
+    if (touchesOther || patch.assignee === undefined) this.#require(caller, 'update');
+    if (patch.title !== undefined && (patch.title.length < 1 || patch.title.length > 200)) {
+      throw new AppError(400, 'validation_error', 'title must be 1 to 200 characters');
+    }
+    this.#assertTagExists(patch.tagId);
+    const task = this.#taskOr404(id);
+
+    const changes: FieldChange[] = [];
+    const applied: TaskPatch = {};
+    if (patch.title !== undefined && patch.title !== task.title) {
+      applied.title = patch.title;
+      changes.push({ kind: 'updated', field: 'title', oldValue: task.title, newValue: patch.title });
+    }
+    if (patch.description !== undefined && patch.description !== task.description) {
+      applied.description = patch.description;
+      changes.push({
+        kind: 'updated',
+        field: 'description',
+        oldValue: task.description,
+        newValue: patch.description,
+      });
+    }
+    if (patch.assignee !== undefined && patch.assignee !== task.assignee) {
+      applied.assignee = patch.assignee;
+      changes.push({
+        kind: 'assigned',
+        field: 'assignee',
+        oldValue: task.assignee,
+        newValue: patch.assignee,
+      });
+    }
+    if (patch.tagId !== undefined && patch.tagId !== task.tagId) {
+      applied.tagId = patch.tagId;
+      changes.push({
+        kind: 'updated',
+        field: 'tag_id',
+        oldValue: task.tagId === null ? null : String(task.tagId),
+        newValue: patch.tagId === null ? null : String(patch.tagId),
+      });
+    }
+
+    if (changes.length === 0) return this.#toListItem(task, this.#tagsById());
+
+    this.#bus.transaction((persist) => {
+      this.#store.update(id, applied);
+      for (const change of changes) {
+        this.#store.insertEvent({
+          taskId: id,
+          actor: caller.name,
+          actorKind: caller.kind,
+          kind: change.kind,
+          field: change.field,
+          oldValue: change.oldValue,
+          newValue: change.newValue,
+        });
+        persist('task.updated', { taskId: id, field: change.field, actor: caller.name });
+      }
+    });
+
+    return this.#toListItem(this.#store.findById(id)!, this.#tagsById());
+  }
+
+  async addComment(caller: Caller, id: number, body: string): Promise<TaskEvent> {
+    this.#require(caller, 'comment');
+    this.#taskOr404(id);
+    if (body.length < 1 || body.length > 2000) {
+      throw new AppError(400, 'validation_error', 'comment body must be 1 to 2000 characters');
+    }
+
+    this.#bus.transaction((persist) => {
+      this.#store.insertEvent({
+        taskId: id,
+        actor: caller.name,
+        actorKind: caller.kind,
+        kind: 'commented',
+        body,
+      });
+      persist('task.commented', { taskId: id, actor: caller.name });
+    });
+
+    return this.#toEvent(this.#store.eventsOf(id).at(-1)!);
+  }
+
+  async addDependency(
+    caller: Caller,
+    taskId: number,
+    dependsOnTaskId: number,
+    gateStatus: Status = 'Done',
+  ): Promise<TaskDependency> {
+    this.#require(caller, 'update');
+    const task = this.#taskOr404(taskId);
+    const parent = this.#store.findById(dependsOnTaskId);
+    if (parent === null) {
+      throw new AppError(404, 'task_not_found', `task ${dependsOnTaskId} not found`);
+    }
+    if (parent.project !== task.project) {
+      throw new AppError(
+        409,
+        'dependency_project_mismatch',
+        'a dependency must be in the same project as the task',
+      );
+    }
+    if (this.#parentsOf(taskId).includes(parent.id)) {
+      throw new AppError(400, 'validation_error', 'the dependency already exists', {
+        dependsOnTaskId: parent.id,
+      });
+    }
+    if (createsCycle(taskId, parent.id, (current) => this.#parentsOf(current))) {
+      throw new AppError(409, 'dependency_cycle', 'a dependency must not create a cycle');
+    }
+
+    this.#bus.transaction((persist) => {
+      this.#store.addDependency(taskId, parent.id, gateStatus);
+      this.#store.insertEvent({
+        taskId,
+        actor: caller.name,
+        actorKind: caller.kind,
+        kind: 'dependency_added',
+        field: 'depends_on_task_id',
+        newValue: String(parent.id),
+      });
+      persist('task.dependency_added', {
+        taskId,
+        dependsOnTaskId: parent.id,
+        gateStatus,
+        actor: caller.name,
+      });
+    });
+
+    return this.#dependencyOf(taskId, parent.id);
+  }
+
+  /** A gate change writes its task_events row only: the spec's event list has
+   *  no gate-change bus event. */
+  async setGate(
+    caller: Caller,
+    taskId: number,
+    dependsOnTaskId: number,
+    gateStatus: Status,
+  ): Promise<TaskDependency> {
+    this.#require(caller, 'update');
+    this.#taskOr404(taskId);
+    const dependency = this.#dependencyOf(taskId, dependsOnTaskId);
+    if (dependency.gate_status !== gateStatus) {
+      this.#bus.transaction(() => {
+        this.#store.setGate(taskId, dependsOnTaskId, gateStatus);
+        this.#store.insertEvent({
+          taskId,
+          actor: caller.name,
+          actorKind: caller.kind,
+          kind: 'dependency_changed',
+          field: 'gate_status',
+          oldValue: dependency.gate_status,
+          newValue: gateStatus,
+        });
+      });
+    }
+    return this.#dependencyOf(taskId, dependsOnTaskId);
+  }
+
+  async removeDependency(caller: Caller, taskId: number, dependsOnTaskId: number): Promise<void> {
+    this.#require(caller, 'update');
+    this.#taskOr404(taskId);
+    this.#dependencyOf(taskId, dependsOnTaskId);
+
+    this.#bus.transaction((persist) => {
+      this.#store.removeDependency(taskId, dependsOnTaskId);
+      this.#store.insertEvent({
+        taskId,
+        actor: caller.name,
+        actorKind: caller.kind,
+        kind: 'dependency_removed',
+        field: 'depends_on_task_id',
+        oldValue: String(dependsOnTaskId),
+      });
+      persist('task.dependency_removed', {
+        taskId,
+        dependsOnTaskId,
+        actor: caller.name,
+      });
+    });
+  }
+
   async createTask(caller: Caller, input: CreateTaskInput): Promise<TaskListItem> {
     this.#require(caller, 'create');
     if (input.assignee !== undefined && input.assignee !== null) {
@@ -189,6 +375,7 @@ export class TaskService {
     if (input.title.length < 1 || input.title.length > 200) {
       throw new AppError(400, 'validation_error', 'title must be 1 to 200 characters');
     }
+    this.#assertTagExists(input.tagId);
     const dependencies = this.#validatedDependencies(input.project, input.dependencies ?? []);
 
     let task: TaskRecord;
@@ -217,7 +404,7 @@ export class TaskService {
           actor: caller.name,
         });
         // A brand-new task has no dependents yet, so its dependencies cannot
-        // close a cycle; Task 6 checks cycles when a dependency is added.
+        // close a cycle; addDependency checks cycles for later additions.
         for (const dependency of dependencies) {
           this.#store.addDependency(created.id, dependency.taskId, dependency.gateStatus);
           this.#store.insertEvent({
@@ -254,11 +441,56 @@ export class TaskService {
     requireCapability(caller, this.#store.roles(), capability);
   }
 
+  #taskOr404(id: number): TaskRecord {
+    const task = this.#store.findById(id);
+    if (task === null) throw new AppError(404, 'task_not_found', `task ${id} not found`);
+    return task;
+  }
+
+  #parentsOf(taskId: number): number[] {
+    return this.#store.dependenciesOf(taskId).map((dependency) => dependency.dependsOnTaskId);
+  }
+
+  #dependencyOf(taskId: number, dependsOnTaskId: number): TaskDependency {
+    const dependency = this.#store
+      .dependenciesOf(taskId)
+      .find((row) => row.dependsOnTaskId === dependsOnTaskId);
+    if (dependency === undefined) {
+      throw new AppError(
+        404,
+        'task_not_found',
+        `task ${taskId} has no dependency on ${dependsOnTaskId}`,
+      );
+    }
+    return {
+      id: dependency.dependsOnTaskId,
+      gate_status: dependency.gateStatus,
+      status: dependency.parentStatus,
+    };
+  }
+
+  #assertTagExists(tagId: number | null | undefined): void {
+    if (tagId === null || tagId === undefined) return;
+    if (!this.#store.tags().some((tag) => tag.id === tagId)) {
+      throw new AppError(404, 'tag_not_found', `tag ${tagId} not found`);
+    }
+  }
+
   #validatedDependencies(
     project: string,
     dependencies: readonly NewDependency[],
   ): Array<{ taskId: number; gateStatus: Status }> {
+    const seen = new Set<number>();
     return dependencies.map((dependency) => {
+      if (seen.has(dependency.dependsOnTaskId)) {
+        throw new AppError(
+          400,
+          'validation_error',
+          'depends_on_task_id must not repeat in one request',
+          { dependsOnTaskId: dependency.dependsOnTaskId },
+        );
+      }
+      seen.add(dependency.dependsOnTaskId);
       const parent = this.#store.findById(dependency.dependsOnTaskId);
       if (parent === null) {
         throw new AppError(404, 'task_not_found', `task ${dependency.dependsOnTaskId} not found`);
@@ -289,6 +521,20 @@ export class TaskService {
 
   #tagsById(): Map<number, Tag> {
     return new Map(this.#store.tags().map((tag) => [tag.id, tag]));
+  }
+
+  #toEvent(event: TaskEventRecord): TaskEvent {
+    return {
+      id: event.id,
+      ts: event.ts,
+      actor: event.actor,
+      actor_kind: event.actorKind,
+      kind: event.kind,
+      field: event.field ?? null,
+      old_value: event.oldValue ?? null,
+      new_value: event.newValue ?? null,
+      body: event.body ?? null,
+    };
   }
 
   #toListItem(task: TaskRecord, tags: ReadonlyMap<number, Tag>): TaskListItem {

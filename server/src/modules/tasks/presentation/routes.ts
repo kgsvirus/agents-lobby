@@ -9,6 +9,7 @@ import { z } from 'zod';
 import { STATUSES } from '../domain/statuses.js';
 import type { TaskFilter } from '../domain/task.js';
 import type { TaskService } from '../application/task-service.js';
+import type { TaskPatch } from '../application/ports.js';
 import { callerHook, type CallerHookOptions } from './caller.js';
 
 const idParamsSchema = z.object({
@@ -42,6 +43,26 @@ const createBodySchema = z.object({
 const moveBodySchema = z.object({
   to_status: z.enum(STATUSES),
   expected_status: z.enum(STATUSES),
+});
+
+const patchBodySchema = z.object({
+  title: z.string().optional(),
+  description: z.string().nullable().optional(),
+  assignee: z.string().nullable().optional(),
+  tag_id: z.number().int().positive().nullable().optional(),
+});
+
+const commentBodySchema = z.object({
+  body: z.string().min(1).max(2000),
+});
+
+const dependencyParamsSchema = z.object({
+  id: z.coerce.number().int().positive(),
+  dependsOnId: z.coerce.number().int().positive(),
+});
+
+const gateBodySchema = z.object({
+  gate_status: z.enum(STATUSES),
 });
 
 export interface TasksRoutesOptions extends CallerHookOptions {
@@ -92,5 +113,45 @@ export function tasksRoutes(app: FastifyInstance, opts: TasksRoutesOptions): voi
       body.to_status,
       body.expected_status,
     );
+  });
+
+  app.patch('/api/tasks/:id', { preHandler }, async (request) => {
+    const { id } = idParamsSchema.parse(request.params);
+    const body = patchBodySchema.parse(request.body);
+    const patch: TaskPatch = {};
+    if (body.title !== undefined) patch.title = body.title;
+    if (body.description !== undefined) patch.description = body.description;
+    if (body.assignee !== undefined) patch.assignee = body.assignee;
+    if (body.tag_id !== undefined) patch.tagId = body.tag_id;
+    return opts.service.updateTask(request.caller!, id, patch);
+  });
+
+  app.post('/api/tasks/:id/comments', { preHandler }, async (request) => {
+    const { id } = idParamsSchema.parse(request.params);
+    const body = commentBodySchema.parse(request.body);
+    return opts.service.addComment(request.caller!, id, body.body);
+  });
+
+  app.post('/api/tasks/:id/dependencies', { preHandler }, async (request) => {
+    const { id } = idParamsSchema.parse(request.params);
+    const body = dependencySchema.parse(request.body);
+    return opts.service.addDependency(
+      request.caller!,
+      id,
+      body.depends_on_task_id,
+      body.gate_status,
+    );
+  });
+
+  app.patch('/api/tasks/:id/dependencies/:dependsOnId', { preHandler }, async (request) => {
+    const { id, dependsOnId } = dependencyParamsSchema.parse(request.params);
+    const body = gateBodySchema.parse(request.body);
+    return opts.service.setGate(request.caller!, id, dependsOnId, body.gate_status);
+  });
+
+  app.delete('/api/tasks/:id/dependencies/:dependsOnId', { preHandler }, async (request, reply) => {
+    const { id, dependsOnId } = dependencyParamsSchema.parse(request.params);
+    await opts.service.removeDependency(request.caller!, id, dependsOnId);
+    return reply.status(204).send();
   });
 }
