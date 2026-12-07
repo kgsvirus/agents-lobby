@@ -6,13 +6,13 @@
 // The store only moves rows; the routes only parse and delegate.
 import type { EventBus } from '../../../infrastructure/events/bus.js';
 import { AppError } from '../../../shared/errors/index.js';
-import type { Capability } from '../domain/capabilities.js';
+import { CAPABILITIES, type Capability } from '../domain/capabilities.js';
 import { createsCycle, gateSatisfied, isForwardMove, unsatisfiedGates } from '../domain/gates.js';
-import { isPhase } from '../domain/phases.js';
-import type { Status } from '../domain/statuses.js';
+import { PHASES, isPhase } from '../domain/phases.js';
+import { STATUSES, type Status } from '../domain/statuses.js';
 import type { TaskEventRecord, TaskFilter, TaskRecord, Tag } from '../domain/task.js';
-import type { TaskPatch, TaskStore } from './ports.js';
-import { requireCapability, type Caller } from './caller.js';
+import type { TaskCounts, TaskPatch, TaskStore } from './ports.js';
+import { capabilitiesOf, requireCapability, type Caller } from './caller.js';
 
 export interface BlockedBy {
   id: number;
@@ -62,6 +62,14 @@ export interface NewDependency {
   gateStatus?: Status;
 }
 
+/** The constants and the caller's resolved capabilities the board needs. */
+export interface TaskMeta {
+  phases: string[];
+  statuses: string[];
+  tags: Tag[];
+  capabilities: Capability[];
+}
+
 interface FieldChange {
   kind: 'updated' | 'assigned';
   field: string;
@@ -101,6 +109,22 @@ export class TaskService {
     this.#require(caller, 'read');
     const tags = this.#tagsById();
     return this.#store.list(filter).map((task) => this.#toListItem(task, tags));
+  }
+
+  async counts(caller: Caller): Promise<TaskCounts> {
+    this.#require(caller, 'read');
+    return this.#store.counts();
+  }
+
+  async meta(caller: Caller): Promise<TaskMeta> {
+    this.#require(caller, 'read');
+    const capabilities = capabilitiesOf(caller, this.#store.roles());
+    return {
+      phases: [...PHASES],
+      statuses: [...STATUSES],
+      tags: this.#store.tags(),
+      capabilities: CAPABILITIES.filter((capability) => capabilities.has(capability)),
+    };
   }
 
   async getTask(caller: Caller, id: number): Promise<TaskDetail> {

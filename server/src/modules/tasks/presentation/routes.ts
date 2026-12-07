@@ -82,6 +82,14 @@ export function tasksRoutes(app: FastifyInstance, opts: TasksRoutesOptions): voi
     return opts.service.listTasks(request.caller!, filter);
   });
 
+  app.get('/api/tasks/counts', { preHandler }, async (request) => {
+    return opts.service.counts(request.caller!);
+  });
+
+  app.get('/api/tasks/meta', { preHandler }, async (request) => {
+    return opts.service.meta(request.caller!);
+  });
+
   app.get('/api/tasks/:id', { preHandler }, async (request) => {
     const { id } = idParamsSchema.parse(request.params);
     return opts.service.getTask(request.caller!, id);
