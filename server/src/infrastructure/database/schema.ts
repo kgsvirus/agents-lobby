@@ -87,3 +87,58 @@ export const agents = sqliteTable('agents', {
   session: text('session').notNull(),
   ordinal: integer('ordinal').notNull(),
 });
+
+export const tasks = sqliteTable(
+  'tasks',
+  {
+    id: integer('id').primaryKey({ autoIncrement: true }),
+    project: text('project').notNull(),
+    phase: integer('phase').notNull(),
+    title: text('title').notNull(),
+    description: text('description'),
+    assignee: text('assignee'),
+    status: text('status').notNull(),
+    tagId: integer('tag_id'),
+    externalRef: text('external_ref'),
+    createdAt: text('created_at').notNull(),
+    updatedAt: text('updated_at').notNull(),
+  },
+  (table) => [uniqueIndex('idx_tasks_project_external_ref').on(table.project, table.externalRef)],
+);
+
+export const taskDependencies = sqliteTable(
+  'task_dependencies',
+  {
+    taskId: integer('task_id').notNull(),
+    dependsOnTaskId: integer('depends_on_task_id').notNull(),
+    gateStatus: text('gate_status').notNull().default('Done'),
+  },
+  (table) => [primaryKey({ columns: [table.taskId, table.dependsOnTaskId] })],
+);
+
+export const taskEvents = sqliteTable('task_events', {
+  id: integer('id').primaryKey({ autoIncrement: true }),
+  taskId: integer('task_id').notNull(),
+  actor: text('actor').notNull(),
+  actorKind: text('actor_kind').notNull(),
+  kind: text('kind').notNull(),
+  field: text('field'),
+  oldValue: text('old_value'),
+  newValue: text('new_value'),
+  body: text('body'),
+  ts: text('ts').notNull(),
+});
+
+export const tags = sqliteTable('tags', {
+  id: integer('id').primaryKey({ autoIncrement: true }),
+  name: text('name').notNull().unique(),
+});
+
+export const rolePermissions = sqliteTable(
+  'role_permissions',
+  {
+    role: text('role').notNull(),
+    capability: text('capability').notNull(),
+  },
+  (table) => [primaryKey({ columns: [table.role, table.capability] })],
+);

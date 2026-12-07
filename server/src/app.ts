@@ -33,6 +33,7 @@ import { agentsRoutes } from './modules/agents/presentation/routes.js';
 import { ProjectsService } from './modules/projects/application/projects-service.js';
 import { projectsRoutes } from './modules/projects/presentation/routes.js';
 import { readLocalProjects } from './modules/projects/infrastructure/local-projects-reader.js';
+import { seedTaskDefaults } from './modules/tasks/infrastructure/seed.js';
 
 declare module 'fastify' {
   interface FastifyInstance {
@@ -69,6 +70,7 @@ export function buildApp(config: AppConfig, options: BuildAppOptions = {}): Fast
   mkdirSync(dirname(config.dbPath), { recursive: true });
   const { sqlite, db } = openDatabase(config.dbPath);
   runMigrations(db, migrationsFolder());
+  seedTaskDefaults(sqlite);
   const bus = new EventBus(sqlite);
   // Ephemeral per-agent activity for the chat's typing line: no table, no
   // replay, swept so a lost end event cannot leave a permanent indicator.
