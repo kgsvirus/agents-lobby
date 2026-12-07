@@ -35,6 +35,9 @@
 //                               the Projects module consumes it). Relative
 //                               paths resolve against the process cwd.
 //                               Default `./projects` (bridge.mjs:335).
+//   LOBBY_ROOT                  Absolute root of the lobby repository. Defaults
+//                               to the parent of the server package (derived
+//                               from this file, never from the cwd).
 //
 // Shared-secret auth is intentionally NOT an env var: the optional bearer
 // token is read from the GITIGNORED file `.data/server.auth.json`
@@ -42,7 +45,9 @@
 // today's bridge behavior (decision 4). A present-but-empty file, a
 // malformed file, or an empty-token file is a startup error (fail loud —
 // the operator created the file to protect something).
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
+import { dirname, join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { z } from 'zod';
 
 const envSchema = z.object({
@@ -56,6 +61,7 @@ const envSchema = z.object({
   LOBBY_PEER_ALLOWLIST_PATH: z.string().min(1).default('config/peer-to-peer-allowlist.json'),
   LOBBY_UI_DIR: z.string().min(1).optional(),
   LOBBY_PROJECTS_DIR: z.string().min(1).default('./projects'),
+  LOBBY_ROOT: z.string().optional(),
 });
 
 const authFileSchema = z.object({
@@ -97,6 +103,8 @@ export interface AppConfig {
   readonly uiDir?: string;
   /** Machine-local projects workspace root for /api/local-projects. */
   readonly projectsDir: string;
+  /** Absolute root of the lobby repository (parent of the server package). */
+  readonly lobbyRoot: string;
   /** Token -> principal map for the send endpoints. Undefined when
    *  `.data/peer-auth.json` is absent (legacy `from`-body mode). */
   readonly peerAuth?: ReadonlyMap<string, Principal>;
@@ -104,6 +112,19 @@ export interface AppConfig {
 
 export const DEFAULT_AUTH_FILE = '.data/server.auth.json';
 export const DEFAULT_PEER_AUTH_FILE = '.data/peer-auth.json';
+
+/** Walk up from this file to the server package.json, then take its parent.
+ *  shortcut: the server package sits directly under the lobby root; holds for
+ *  src (tsx) and dist (tsc) runs. An absolute LOBBY_PROJECTS_DIR does not move it. */
+export function defaultLobbyRoot(): string {
+  let dir = dirname(fileURLToPath(import.meta.url));
+  while (!existsSync(join(dir, 'package.json'))) {
+    const parent = dirname(dir);
+    if (parent === dir) throw new Error('Lobby root not found (no package.json above config)');
+    dir = parent;
+  }
+  return dirname(dir);
+}
 
 export function loadConfig(
   opts: { env?: Record<string, string | undefined>; authFile?: string; peerAuthFile?: string } = {},
@@ -160,6 +181,7 @@ export function loadConfig(
     registryPath: env.LOBBY_REGISTRY_PATH,
     peerAllowlistPath: env.LOBBY_PEER_ALLOWLIST_PATH,
     projectsDir: env.LOBBY_PROJECTS_DIR,
+    lobbyRoot: env.LOBBY_ROOT === undefined ? defaultLobbyRoot() : resolve(env.LOBBY_ROOT),
   };
   if (authToken !== undefined) config.authToken = authToken;
   const peerAuth = readPeerAuth(opts.peerAuthFile ?? DEFAULT_PEER_AUTH_FILE);

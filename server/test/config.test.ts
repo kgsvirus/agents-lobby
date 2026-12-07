@@ -1,9 +1,9 @@
 // Config: safe defaults for a fresh clone, env overrides, gitignored auth
 // file behavior (absent = open local access, malformed = loud error).
 import { describe, expect, it } from 'vitest';
-import { mkdirSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
-import { loadConfig } from '../src/infrastructure/config/index.js';
+import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
+import { join, resolve } from 'node:path';
+import { defaultLobbyRoot, loadConfig } from '../src/infrastructure/config/index.js';
 import { tempDir } from './helpers.js';
 
 describe('loadConfig', () => {
@@ -18,6 +18,7 @@ describe('loadConfig', () => {
       registryPath: 'config/agents.json',
       peerAllowlistPath: 'config/peer-to-peer-allowlist.json',
       projectsDir: './projects',
+      lobbyRoot: defaultLobbyRoot(),
     });
     expect(cfg.authToken).toBeUndefined();
     expect(cfg.opencodeServerUrl).toBeUndefined();
@@ -45,7 +46,21 @@ describe('loadConfig', () => {
       registryPath: 'config/agents.json',
       peerAllowlistPath: 'config/peer-to-peer-allowlist.json',
       projectsDir: './projects',
+      lobbyRoot: defaultLobbyRoot(),
     });
+  });
+
+  it('derives lobbyRoot as the parent of the server package root', () => {
+    const root = defaultLobbyRoot();
+    expect(existsSync(join(root, 'server', 'package.json'))).toBe(true);
+    // The lobby root carries the workspaces manifest (the plan assumed none).
+    expect(existsSync(join(root, 'package.json'))).toBe(true);
+  });
+
+  it('honours LOBBY_ROOT', () => {
+    const dir = tempDir();
+    const cfg = loadConfig({ env: { LOBBY_ROOT: dir }, authFile: join(dir, 'absent.json'), peerAuthFile: join(dir, 'absent-peer.json') });
+    expect(cfg.lobbyRoot).toBe(resolve(dir));
   });
 
   it('rejects an invalid OpenCode server URL', () => {
