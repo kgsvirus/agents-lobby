@@ -71,6 +71,17 @@ export const projects = sqliteTable('projects', {
   name: text('name').primaryKey(),
 });
 
+// The human-registered board list: projects a human explicitly added, unlike
+// the `projects` mirror above, which is a projection of agents.json. Kept
+// separate so an agents-mirror refresh never touches registered rows.
+export const registeredProjects = sqliteTable('registered_projects', {
+  id: integer('id').primaryKey({ autoIncrement: true }),
+  name: text('name').notNull().unique(),
+  path: text('path').notNull().unique(),
+  createdAt: text('created_at').notNull(),
+  createdBy: text('created_by').notNull(),
+});
+
 // `agents` mirrors the agents.json `agents` ENTRIES exactly ({name, project,
 // session} — agents.example.json). The boss is NOT mirrored (it is not part of
 // the `agents` array); it is read from agents.json itself on every registry
