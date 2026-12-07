@@ -74,6 +74,12 @@ export class ProjectsService {
     // One check covers a path outside the offered set and a folder that
     // vanished between the listing and this request.
     const offered = await this.available();
+    // A registered row drops out of the offered list, so an exact re-add (or a
+    // name/path clash) must answer "already there" before the 404 below.
+    const exists = this.#registry.byName(input.name) ?? this.#registry.byPath(input.path);
+    if (exists !== null) {
+      throw new AppError(409, 'duplicate_project', `project ${input.name} is already registered`);
+    }
     const isOffered = offered.some(
       (candidate) => candidate.name === input.name && candidate.path === input.path,
     );
@@ -83,9 +89,6 @@ export class ProjectsService {
         'project_not_found',
         `project ${input.name} is not an available folder`,
       );
-    }
-    if (this.#registry.byName(input.name) ?? this.#registry.byPath(input.path)) {
-      throw new AppError(409, 'duplicate_project', `project ${input.name} is already registered`);
     }
     const id = this.#registry.insert({
       name: input.name,

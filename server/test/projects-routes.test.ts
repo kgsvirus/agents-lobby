@@ -154,6 +154,46 @@ describe('projects registry routes', () => {
     }
   });
 
+  it('answers 409 when the same project is posted twice', async () => {
+    const { app } = await setupApp();
+    try {
+      await app.ready();
+      const candidate = (await available(app)).find((project) => project.name === 'TaskFlow');
+      expect(candidate).toBeDefined();
+      expect((await add(app, candidate)).statusCode).toBe(201);
+
+      const again = await add(app, candidate);
+
+      expect(again.statusCode).toBe(409);
+      expect(again.json().error).toMatchObject({ code: 'duplicate_project' });
+      const names = (await registered(app)).json().map((row: ProjectJson) => row.name);
+      expect(names.filter((name) => name === 'TaskFlow')).toHaveLength(1);
+    } finally {
+      await app.close();
+    }
+  });
+
+  it('answers 409 when the name is already registered at another path', async () => {
+    const { app } = await setupApp();
+    try {
+      await app.ready();
+      const offered = await available(app);
+      const taskFlow = offered.find((project) => project.name === 'TaskFlow')!;
+      const extra = offered.find((project) => project.name === 'Extra')!;
+      expect((await add(app, taskFlow)).statusCode).toBe(201);
+
+      const clash = await add(app, { name: 'TaskFlow', path: extra.path });
+
+      expect(clash.statusCode).toBe(409);
+      expect(clash.json().error).toMatchObject({ code: 'duplicate_project' });
+      const names = (await registered(app)).json().map((row: ProjectJson) => row.name);
+      expect(names.filter((name) => name === 'TaskFlow')).toHaveLength(1);
+      expect(names).not.toContain('Extra');
+    } finally {
+      await app.close();
+    }
+  });
+
   it('refuses a path that is not a candidate', async () => {
     const { app, projectsDir } = await setupApp();
     try {
