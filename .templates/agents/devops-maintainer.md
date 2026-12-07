@@ -1,7 +1,8 @@
 ---
 description: Release & Maintenance Engineer. Handles branch completion, deployments, systematic debugging, and custom skills.
-mode: subagent
-permission:
+mode: all
+model: opencode-go/deepseek-v4.1-flash
+permissions:
   - action: edit
     resource: "*"
     effect: allow
