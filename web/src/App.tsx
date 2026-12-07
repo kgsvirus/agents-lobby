@@ -277,7 +277,6 @@ export default function App() {
               lastActivity={lastActivity}
               globalOffline={offline}
               reloadKey={reloadKey}
-              onAddProject={() => setAddOpen(true)}
             />
             <AddProjectDialog
               open={addOpen}

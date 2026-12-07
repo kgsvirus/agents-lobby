@@ -21,7 +21,6 @@ export function ProjectDetail({
   lastActivity,
   globalOffline = false,
   reloadKey = 0,
-  onAddProject,
 }: {
   project: string | null;
   phaseIndex: number;
@@ -35,8 +34,6 @@ export function ProjectDetail({
   globalOffline?: boolean;
   /** The app-wide Retry's counter; a bump refetches the visible list too. */
   reloadKey?: number;
-  /** Opens the Add project dialog (the same one the sidebar header opens). */
-  onAddProject: () => void;
 }) {
   const [items, setItems] = useState<TaskListItem[]>([]);
   const [listFailed, setListFailed] = useState(false);
@@ -119,9 +116,6 @@ export function ProjectDetail({
         <div className="ml-auto flex gap-2">
           <Button variant="outline" size="sm" disabled title="Not wired yet">
             Open folder
-          </Button>
-          <Button size="sm" onClick={onAddProject}>
-            Add project
           </Button>
         </div>
       </div>

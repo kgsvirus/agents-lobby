@@ -91,7 +91,6 @@ const detail = (props: Partial<React.ComponentProps<typeof ProjectDetail>> = {})
     counts={COUNTS}
     agents={AGENTS}
     lastActivity={{}}
-    onAddProject={() => {}}
     {...props}
   />
 );
@@ -229,7 +228,7 @@ describe('App projects sidebar', () => {
     expect(fetchMock.mock.calls.map(([url]) => url)).not.toContain('/api/local-projects');
   });
 
-  it('offers Add project from the sidebar header with no project selected', async () => {
+  it('offers Manage projects from the sidebar header with no project selected', async () => {
     vi.stubGlobal(
       'fetch',
       vi.fn(async (url: string) => {
@@ -249,7 +248,12 @@ describe('App projects sidebar', () => {
     // Zero projects and nothing selected: the detail header is not rendered,
     // so this control comes from the sidebar header.
     expect(await screen.findByText('No projects found.')).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: 'Add project' }));
+
+    // The registry count belongs to the ALL row, not the sidebar header.
+    const allRow = screen.getByText('Every project on this machine').closest('button') as HTMLElement;
+    expect(within(allRow).getByText('0')).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Manage projects' }));
 
     const available = await screen.findByRole('region', { name: 'Available' });
     expect(within(available).getByText('ImmigApp')).toBeTruthy();
@@ -284,7 +288,7 @@ describe('App projects sidebar', () => {
 
     expect(await screen.findByText(/Can't reach the lobby API/)).toBeTruthy();
 
-    fireEvent.click(screen.getByRole('button', { name: 'Add project' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Manage projects' }));
     fireEvent.click(await screen.findByRole('button', { name: 'Add ImmigApp' }));
 
     // refreshProjects succeeded, so the projects flag is cleared.
@@ -316,9 +320,8 @@ describe('App projects sidebar', () => {
     fireEvent.click(await screen.findByText('TaskFlow'));
     expect(screen.queryByText('Select a project')).toBeNull();
 
-    // Two Add project controls exist once a project is selected (sidebar
-    // header and project header); either opens the same dialog.
-    fireEvent.click(screen.getAllByRole('button', { name: 'Add project' })[0]);
+    // Adding a project is global: the sidebar header control opens the dialog.
+    fireEvent.click(screen.getByRole('button', { name: 'Manage projects' }));
     fireEvent.click(await screen.findByRole('button', { name: 'Remove TaskFlow' }));
     fireEvent.click(screen.getByRole('button', { name: 'Confirm' }));
 
@@ -329,14 +332,14 @@ describe('App projects sidebar', () => {
 });
 
 describe('ProjectDetail', () => {
-  it('offers Add project in the project header instead of Add agent', () => {
+  it('keeps the detail header free of project registration', () => {
     stubTasks([]);
-    const onAddProject = vi.fn();
-    renderDetail({ onAddProject });
+    renderDetail();
 
+    // Adding a project is global, not scoped to the selected project, so the
+    // only entry point is the sidebar header.
+    expect(screen.queryByRole('button', { name: 'Manage projects' })).toBeNull();
     expect(screen.queryByText('Add agent')).toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: 'Add project' }));
-    expect(onAddProject).toHaveBeenCalledTimes(1);
     expect((screen.getByRole('button', { name: 'Open folder' }) as HTMLButtonElement).disabled).toBe(
       true,
     );

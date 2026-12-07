@@ -19,7 +19,7 @@ interface Props {
   expanded: Set<string>;
   onToggleExpand: (project: string) => void;
   onSelect: (project: string, phase: number) => void;
-  /** Opens the Add project dialog; lives in the header so it exists with zero projects. */
+  /** Opens the projects dialog (add and remove); lives in the header so it exists with zero projects. */
   onAddProject: () => void;
 }
 
@@ -65,9 +65,14 @@ export function ProjectsNav({
     <div className="flex h-full min-h-0 flex-col">
       <div className="flex h-12 shrink-0 items-center gap-2 border-b border-border px-3.5">
         <h2 className="text-sm font-semibold text-foreground">Projects</h2>
-        <span className="ml-auto text-[11px] text-muted-foreground">{projects.length}</span>
-        <Button variant="ghost" size="sm" onClick={onAddProject}>
-          Add project
+        <Button
+          variant="ghost"
+          size="sm"
+          className="ml-auto"
+          aria-label="Manage projects"
+          onClick={onAddProject}
+        >
+          Manage
         </Button>
       </div>
 
@@ -93,6 +98,9 @@ export function ProjectsNav({
               <span className="mt-0.5 block text-[11px] text-muted-foreground">
                 Every project on this machine
               </span>
+            </span>
+            <span className="mt-0.5 shrink-0 text-[11px] text-muted-foreground">
+              {projects.length}
             </span>
           </button>
         )}
