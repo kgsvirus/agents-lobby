@@ -34,6 +34,26 @@ posting there returns 404/405.
   session text never wakes anyone and is not chat history - if you do not send,
   the boss never learns the outcome.
 
+## The task board
+
+Work items live on the board, not in messages. The contract - every endpoint
+with its exact body, the refusal codes, and the events - is **`BOARD.md`**, and
+the lobby serves it at **`GET /board.md`** (open, like `/api/events`; the board
+endpoints themselves use the same base URL and token as `/send`).
+Read it before your first board call; it is short by design.
+
+Three rules from it that bite most often:
+
+- Your board capabilities come from your role. `GET /api/tasks/meta` lists them;
+  a role-less agent has none.
+- A task's `project` must already be registered by the human. A folder that
+  merely exists on disk answers `404 project_not_found`; report it, do not
+  create work elsewhere.
+- A move always sends `expected_status`, and a forward move needs every
+  dependency gate satisfied. A refusal (`403`, `404`, `409`) stops the task and
+  is reported, exactly like a refused send - except `409 duplicate_ref` on
+  create, which means the earlier attempt landed.
+
 ## A refused send stops the task
 
 If a send is refused - `403 forbidden_pair`, `403 no_role`, `409

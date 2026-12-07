@@ -373,6 +373,36 @@
   `/api/tasks/meta`. Known gaps and deferred items: spec section 15. - approved
   - shipped 3f65a0c
 
+- **D44** The Projects module lists **hand-registered projects**, not folders
+  under `projects/` (spec:
+  `docs/superpowers/specs/2026-12-08-projects-registry-design.md`; plan:
+  `docs/superpowers/plans/2026-12-08-projects-registry.md`). New
+  `registered_projects` table (migration 0008, additive) beside the agents
+  mirror; the lobby repository is seeded whenever that table is empty (so it is
+  there on a fresh install and returns only if every project was removed);
+  candidates are the non-hidden children of `projects/` plus the lobby root.
+  Routes: `GET /api/projects` (read), `GET /api/projects/available`,
+  `POST /api/projects`, `DELETE /api/projects/:id` (human only; removal refused
+  with `409 project_has_tasks`). The registry replaced the readdir as the task
+  domain's "known projects", so creating a task in an unregistered folder is
+  `404 project_not_found`. Web: the sidebar lists registered names, **Manage**
+  (the sidebar header; the only entry point - registration is global, not scoped
+  to the selected project, the human's call) opens one dialog that adds and
+  removes with an inline confirmation, and the registered count sits on the ALL
+  row. - approved - shipped 4cd84f3..e41fa34
+
+- **D45** The task board has one **agent-facing contract, `BOARD.md`** at the
+  repo root, served at `GET /board.md` (open read, like `/api/events`) so an
+  agent working in another worktree can fetch it. `PROTOCOL.md` stays the
+  messaging rules and points to it from a "The task board" section; the six
+  agent templates carry a byte-identical 16-line summary (endpoint list, a
+  pointer to the contract, and the rules that bite: registered project,
+  capability from role, `expected_status`, gate, `duplicate_ref`) guarded by
+  `server/test/templates.test.ts`. Rationale: the contract is paid on demand
+  instead of every turn, and the template stays inside its 20-line budget. -
+  approved - shipped with the board-contract change (uncommitted at the time of
+  writing)
+
 ## Open items (system-level)
 
 None open. O02 and O11 were archived to `amnesia.md` on the human's "forget"

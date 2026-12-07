@@ -56,11 +56,9 @@ Board: the lobby at http://127.0.0.1:3005. Use the same principal token as `/sen
 - `PATCH /api/tasks/:id` (`title`, `description`, `assignee`, `tag_id`), `POST /api/tasks/:id/comments` (`body`)
 - `POST /api/tasks/:id/move` (`to_status`, `expected_status`), `POST /api/tasks/:id/dependencies`, `PATCH|DELETE /api/tasks/:id/dependencies/:dependsOnId`
 - `DELETE /api/tasks/:id` deletes a task you created (the human or boss may delete any task); a task others depend on leaves each of them a comment.
+- Full contract - bodies, refusal codes, events: `GET /board.md` on the lobby.
 
-```bash
-curl -X POST http://127.0.0.1:3005/api/tasks/12/move -H "Authorization: Bearer $TOKEN" -H 'content-type: application/json' -d '{"to_status":"Done","expected_status":"For approval"}'
-```
-
+- A task's project must be registered by the human first; a folder that only exists on disk answers `404 project_not_found`.
 - Capabilities come from your role and are listed by `GET /api/tasks/meta`; a refusal (403, 404, 409) stops the task and is reported, exactly like a refused send, except `409 duplicate_ref` on create (below).
 - A forward move needs every dependency gate satisfied.
 - Always send `expected_status` on a move: the status you read before it.

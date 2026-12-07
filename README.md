@@ -254,9 +254,10 @@ is present and no identity file exists, these require that bearer token: the
 send endpoints (`/send`, `/prompt`), every task and project route
 (`/api/tasks*`, `/api/projects*`, including their reads) and the settings routes
 (`/api/settings/**`). The live event stream (`/api/events`), the chat/agent
-reads and `/api/local-projects` stay open (an EventSource cannot send the
-header). The dashboard's Settings takes that token (shared-token mode) and keeps
-it for the tab. With identities configured instead (`.data/peer-auth.json`;
+reads, `/api/local-projects` and `/board.md` stay open (an EventSource cannot
+send the header; the board contract must be readable before an agent has
+anything else working). The dashboard's Settings takes that token (shared-token
+mode) and keeps it for the tab. With identities configured instead (`.data/peer-auth.json`;
 it wins over the shared token) the dashboard auto-connects as `human` — no
 paste, a loopback `HttpOnly` session cookie, and the guarded routes accept only
 a peer token or that cookie. Absent both files = open local access, as before.
@@ -352,7 +353,8 @@ session first engages with the lobby (the lobby `AGENTS.md` points here).
 | `web/` | Dashboard source (Next.js App Router, static export) |
 | `web/out/` | Built dashboard served at `/ui` (created by `npm run build -w web`) |
 | `vitest.config.ts` | Test-runner scope (`server/test/` + `web/test/`) |
-| `PROTOCOL.md` | Agent-facing rules (identity, replies, token economy) |
+| `PROTOCOL.md` | Agent-facing messaging rules (identity, replies, token economy) |
+| `BOARD.md` | Agent-facing task board contract (endpoints, bodies, refusal codes, events); also served at `GET /board.md` |
 | `AGENTS.md` | Instruction hub for the lobby and its managed projects (D25) |
 | `.opencode/agents/boss.md` | Boss-agent instructions (this project's sessions) |
 | `config/agents.json` | Live registry (gitignored — contains session IDs) |
