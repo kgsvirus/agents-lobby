@@ -28,7 +28,7 @@ export function createsCycle(
   const visited = new Set<number>();
 
   for (let i = 0; i < queue.length; i++) {
-    const current = queue[i];
+    const current = queue[i]!;
     if (current === taskId) return true;
     if (visited.has(current)) continue;
     visited.add(current);
