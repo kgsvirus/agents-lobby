@@ -2,11 +2,13 @@
 // Projects list: project rows carry the chevron, phases hang under them; the
 // board renders the task API, never a seed.
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import App from '../src/App';
 import { ProjectsNav } from '../src/components/ProjectsSidebar';
 import { ProjectDetail } from '../src/components/ProjectDetail';
 import type { Agent } from '../src/lib/api';
 import type { TaskListItem } from '../src/lib/tasks';
+import { FakeEventSource } from './fake-event-source';
 
 afterEach(() => {
   cleanup();
@@ -282,5 +284,33 @@ describe('ProjectDetail', () => {
 
     expect(await screen.findByText(/Can't reach the lobby API/)).toBeTruthy();
     expect(screen.getByText('Survives the failure')).toBeTruthy();
+  });
+
+  it('shows one banner for a total outage, and its Retry refetches the list', async () => {
+    // The project list read succeeds so the board is reachable; every other
+    // read (agents, meta, counts, the task list) fails with it.
+    const fetchMock = vi.fn(async (url: string) => {
+      if (url === '/api/local-projects') return jsonResponse(200, ['TaskFlow']);
+      return jsonResponse(500, { error: { code: 'down', message: 'down' } });
+    });
+    vi.stubGlobal('fetch', fetchMock);
+    vi.stubGlobal('EventSource', vi.fn((url: string) => new FakeEventSource(url)));
+    const listUrl = '/api/tasks?project=TaskFlow&phase=0';
+    const listCalls = () => fetchMock.mock.calls.filter(([u]) => u === listUrl).length;
+
+    render(<App />);
+    fireEvent.click(screen.getByLabelText('Projects'));
+    fireEvent.click(await screen.findByText('TaskFlow'));
+
+    expect(await screen.findByText(/Can't reach the lobby API/)).toBeTruthy();
+    // The app-wide banner is the only one: the detail-level failure line is
+    // suppressed while it is showing.
+    expect(screen.getAllByRole('status')).toHaveLength(1);
+    expect(screen.getAllByRole('button', { name: 'Retry' })).toHaveLength(1);
+
+    await waitFor(() => expect(listCalls()).toBe(1));
+    fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+    // One click covers the meta/counts reads and the visible board list.
+    await waitFor(() => expect(listCalls()).toBe(2));
   });
 });

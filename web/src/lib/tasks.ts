@@ -130,6 +130,7 @@ const TASK_EVENT_TYPES = [
   'task.moved',
   'task.updated',
   'task.dependency_added',
+  'task.dependency_changed',
   'task.dependency_removed',
   'task.commented',
 ] as const;

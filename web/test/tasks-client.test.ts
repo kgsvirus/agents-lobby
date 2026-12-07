@@ -82,7 +82,7 @@ describe('fetchTaskMeta / fetchTaskCounts', () => {
 });
 
 describe('subscribeTaskEvents', () => {
-  it('subscribes to all six task event types and closes cleanly', () => {
+  it('subscribes to all seven task event types and closes cleanly', () => {
     const fake = new FakeEventSource();
     vi.stubGlobal('EventSource', vi.fn(() => fake));
     const onEvent = vi.fn();
@@ -96,12 +96,13 @@ describe('subscribeTaskEvents', () => {
       'task.moved',
       'task.updated',
       'task.dependency_added',
+      'task.dependency_changed',
       'task.dependency_removed',
       'task.commented',
     ]) {
       fake.emit(type, '{}');
     }
-    expect(onEvent).toHaveBeenCalledTimes(6);
+    expect(onEvent).toHaveBeenCalledTimes(7);
 
     es.close();
     expect(fake.closed).toBe(true);

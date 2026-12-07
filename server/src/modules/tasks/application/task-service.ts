@@ -422,8 +422,7 @@ export class TaskService {
     return this.#dependencyOf(taskId, parent.id);
   }
 
-  /** A gate change writes its task_events row only: the spec's event list has
-   *  no gate-change bus event. */
+  /** A gate change writes its task_events row and one bus event together. */
   async setGate(
     caller: Caller,
     taskId: number,
@@ -434,7 +433,7 @@ export class TaskService {
     this.#taskOr404(taskId);
     const dependency = this.#dependencyOf(taskId, dependsOnTaskId);
     if (dependency.gate_status !== gateStatus) {
-      this.#bus.transaction(() => {
+      this.#bus.transaction((persist) => {
         this.#store.setGate(taskId, dependsOnTaskId, gateStatus);
         this.#store.insertEvent({
           taskId,
@@ -444,6 +443,12 @@ export class TaskService {
           field: 'gate_status',
           oldValue: dependency.gate_status,
           newValue: gateStatus,
+        });
+        persist('task.dependency_changed', {
+          taskId,
+          dependsOnTaskId,
+          gateStatus,
+          actor: caller.name,
         });
       });
     }

@@ -350,8 +350,10 @@ describe('task edits', () => {
         title: 'Gate child',
         dependencies: [{ depends_on_task_id: parent.id }],
       });
-      const busTypes: string[] = [];
-      app.bus.subscribe((event) => busTypes.push(event.type));
+      const busEvents: Array<{ type: string; payload: unknown }> = [];
+      app.bus.subscribe((event) => {
+        if (event.type.startsWith('task.')) busEvents.push({ type: event.type, payload: event.payload });
+      });
 
       const res = await setGate(app, child.id, parent.id, 'Testing');
 
@@ -366,12 +368,23 @@ describe('task edits', () => {
         actor: 'boss',
       });
       expect(events.filter((e) => e.kind === 'dependency_added')).toHaveLength(1);
-      // The spec's event list has no gate-change event: only the task_events row.
-      expect(busTypes).toEqual([]);
+      expect(events.filter((e) => e.kind === 'dependency_changed')).toHaveLength(1);
+      expect(busEvents).toEqual([
+        {
+          type: 'task.dependency_changed',
+          payload: {
+            taskId: child.id,
+            dependsOnTaskId: parent.id,
+            gateStatus: 'Testing',
+            actor: 'boss',
+          },
+        },
+      ]);
 
       // Re-sending the same gate writes nothing.
       expect((await setGate(app, child.id, parent.id, 'Testing')).statusCode).toBe(200);
       expect((await detail(app, child.id)).events).toHaveLength(events.length);
+      expect(busEvents).toHaveLength(1);
 
       const missing = await setGate(app, child.id, 9999, 'Testing');
       expect(missing.statusCode).toBe(404);

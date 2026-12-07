@@ -38,6 +38,12 @@ export const eventPayloadSchemas = {
     gateStatus: z.string().min(1),
     actor: z.string().min(1),
   }),
+  'task.dependency_changed': z.object({
+    taskId: z.number().int(),
+    dependsOnTaskId: z.number().int(),
+    gateStatus: z.string().min(1),
+    actor: z.string().min(1),
+  }),
   'task.dependency_removed': z.object({
     taskId: z.number().int(),
     dependsOnTaskId: z.number().int(),

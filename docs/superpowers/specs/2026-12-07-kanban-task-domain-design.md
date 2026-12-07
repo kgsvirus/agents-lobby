@@ -245,6 +245,7 @@ New event types registered in `server/src/shared/schemas/events.ts` and derived 
 - `task.moved` `{ taskId, from, to, actor }`
 - `task.updated` `{ taskId, field, actor }`
 - `task.dependency_added` `{ taskId, dependsOnTaskId, gateStatus, actor }`
+- `task.dependency_changed` `{ taskId, dependsOnTaskId, gateStatus, actor }`
 - `task.dependency_removed` `{ taskId, dependsOnTaskId, actor }`
 - `task.commented` `{ taskId, actor }`
 

@@ -255,6 +255,8 @@ export default function App() {
             counts={project === null ? undefined : taskCounts[project]}
             agents={agents}
             lastActivity={lastActivity}
+            globalOffline={offline}
+            reloadKey={reloadKey}
           />
         )}
 

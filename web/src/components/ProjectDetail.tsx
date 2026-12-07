@@ -19,6 +19,8 @@ export function ProjectDetail({
   counts,
   agents,
   lastActivity,
+  globalOffline = false,
+  reloadKey = 0,
 }: {
   project: string | null;
   phaseIndex: number;
@@ -28,6 +30,10 @@ export function ProjectDetail({
   counts?: TaskCounts[string];
   agents: Agent[];
   lastActivity: Record<string, string | null>;
+  /** The app-wide banner is already offering one Retry for everything. */
+  globalOffline?: boolean;
+  /** The app-wide Retry's counter; a bump refetches the visible list too. */
+  reloadKey?: number;
 }) {
   const [items, setItems] = useState<TaskListItem[]>([]);
   const [listFailed, setListFailed] = useState(false);
@@ -59,7 +65,7 @@ export function ProjectDetail({
     return () => {
       live = false;
     };
-  }, [project, phaseIndex, version, listKey]);
+  }, [project, phaseIndex, version, listKey, reloadKey]);
 
   if (project === null) {
     return (
@@ -95,7 +101,9 @@ export function ProjectDetail({
 
   return (
     <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-3 overflow-y-auto p-4">
-      {listFailed && <OfflineBanner onRetry={() => setListKey((k) => k + 1)} />}
+      {listFailed && !globalOffline && (
+        <OfflineBanner onRetry={() => setListKey((k) => k + 1)} />
+      )}
 
       <div className="flex flex-wrap items-start gap-3">
         <div className="min-w-0">
