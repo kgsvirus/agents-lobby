@@ -14,6 +14,9 @@ for cross-project work.
 - **Projects module** — every project expands to the eight standard phases
   (Planning → Maintenance) and each phase opens one flow board: six statuses,
   header search, grouped filters (status / agent / tag) and a live item count.
+  The sidebar lists what you registered with **Add project** (from the sidebar
+  header or the project header): the folders under `projects/` plus this repo.
+  Folders dropped into `projects/` are not picked up automatically.
   Items are real work items in SQLite, driven by agents over the HTTP API with
   their principal token and refetched live as task events arrive. A task can be
   deleted by whoever created it (the human or boss can delete any). The Settings
