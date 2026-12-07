@@ -193,6 +193,28 @@ describe('ProjectsNav', () => {
   });
 });
 
+describe('App projects sidebar', () => {
+  it('renders registered projects from the API, not folder names', async () => {
+    const fetchMock = vi.fn(async (url: string) => {
+      if (url === '/api/projects') {
+        return jsonResponse(200, [{ id: 1, name: 'TaskFlow', path: 'C:/x/TaskFlow' }]);
+      }
+      if (url === '/api/local-projects') {
+        return jsonResponse(200, ['TaskFlow', 'TaskFlow-main-integration']);
+      }
+      return jsonResponse(404, { error: { code: 'not_found', message: 'unexpected url' } });
+    });
+    vi.stubGlobal('fetch', fetchMock);
+    vi.stubGlobal('EventSource', vi.fn((url: string) => new FakeEventSource(url)));
+
+    render(<App />);
+    fireEvent.click(screen.getByLabelText('Projects'));
+
+    expect(await screen.findByText('TaskFlow')).toBeTruthy();
+    expect(screen.queryByText('TaskFlow-main-integration')).toBeNull();
+  });
+});
+
 describe('ProjectDetail', () => {
   it('renders the board from the API, not the seed', async () => {
     stubTasks([
@@ -290,7 +312,8 @@ describe('ProjectDetail', () => {
     // The project list read succeeds so the board is reachable; every other
     // read (agents, meta, counts, the task list) fails with it.
     const fetchMock = vi.fn(async (url: string) => {
-      if (url === '/api/local-projects') return jsonResponse(200, ['TaskFlow']);
+      if (url === '/api/projects')
+        return jsonResponse(200, [{ id: 1, name: 'TaskFlow', path: 'C:/x/TaskFlow' }]);
       return jsonResponse(500, { error: { code: 'down', message: 'down' } });
     });
     vi.stubGlobal('fetch', fetchMock);

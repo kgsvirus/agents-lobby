@@ -1,6 +1,6 @@
 'use client';
 import { useEffect, useState } from 'react';
-import { Agent, View, fetchAgents, fetchLastActivity, fetchLocalProjects } from './lib/api';
+import { Agent, View, fetchAgents, fetchLastActivity } from './lib/api';
 import { useMessages, viewKey } from './hooks/useMessages';
 import { useTaskEvents } from './hooks/useTaskEvents';
 import { useTheme } from './hooks/useTheme';
@@ -15,6 +15,7 @@ import { Composer } from './components/Composer';
 import { TypingIndicator } from './components/TypingIndicator';
 import { Sidebar, SidebarContent, SidebarInset, SidebarProvider } from './components/ui/sidebar';
 import { fetchTaskCounts, fetchTaskMeta, type TaskCounts, type TaskMeta } from './lib/tasks';
+import { fetchProjects, type RegisteredProject } from './lib/projects';
 import { typingInView } from './lib/typing';
 
 // Client-side only (static export; no SSR data fetching, no Server Actions,
@@ -29,7 +30,8 @@ export default function App() {
   // user's collapse choices persist across load/reload.
   const [collapsed, setCollapsed] = useState<Set<string>>(() => new Set());
   const [lastActivity, setLastActivity] = useState<Record<string, string | null>>({});
-  const [localProjects, setLocalProjects] = useState<string[]>([]);
+  const [projects, setProjects] = useState<RegisteredProject[]>([]);
+  const [addOpen, setAddOpen] = useState(false);
   // Projects module selection: project name + phase index.
   const [project, setProject] = useState<string | null>(null);
   const [phaseIndex, setPhaseIndex] = useState(0);
@@ -91,15 +93,21 @@ export default function App() {
         setReadFailures((f) => ({ ...f, activity: false }));
       })
       .catch(() => setReadFailures((f) => ({ ...f, activity: true })));
-    // /api/local-projects is a guaranteed compat route (decision 2); the catch
-    // is graceful degradation for GENUINE failures (e.g. readdir error -> 500).
-    fetchLocalProjects()
+    // The registry is the only source of projects now; on failure keep the
+    // last good rows so the sidebar never blanks.
+    fetchProjects()
       .then((next) => {
-        setLocalProjects(next);
+        setProjects(next);
         setReadFailures((f) => ({ ...f, projects: false }));
       })
       .catch(() => setReadFailures((f) => ({ ...f, projects: true })));
   }, [reloadKey]);
+
+  const refreshProjects = () => {
+    fetchProjects()
+      .then(setProjects)
+      .catch(() => setReadFailures((f) => ({ ...f, projects: true })));
+  };
 
   useEffect(() => {
     // Meta and counts are one read: a failure keeps the last good pair so the
@@ -179,7 +187,7 @@ export default function App() {
           )}
           {module === 'projects' && (
             <ProjectsNav
-              projects={localProjects}
+              projects={projects.map((p) => p.name)}
               agents={agents}
               lastActivity={lastActivity}
               phases={phases}
