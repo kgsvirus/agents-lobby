@@ -4,8 +4,9 @@
 // Environment variables (all optional):
 //   LOBBY_HOST                  Bind address. Default `127.0.0.1` (local trusted
 //                               environment — decision 4).
-//   LOBBY_PORT                  Listen port. Default `3006` (dev); the
-//                               production server runs on 3005.
+//   LOBBY_PORT                  Listen port. Default `3005` - the one port the
+//                               whole project uses (agent templates, docs, the
+//                               dashboard proxy and every test assume it).
 //   LOBBY_BODY_LIMIT            Max request body size in bytes. Default `1048576` (1 MB).
 //   LOBBY_DB_PATH               SQLite database file. Relative paths resolve
 //                               against the process cwd. Default `.data/dev.db`
@@ -52,7 +53,7 @@ import { z } from 'zod';
 
 const envSchema = z.object({
   LOBBY_HOST: z.string().min(1).default('127.0.0.1'),
-  LOBBY_PORT: z.coerce.number().int().positive().default(3006),
+  LOBBY_PORT: z.coerce.number().int().positive().default(3005),
   LOBBY_BODY_LIMIT: z.coerce.number().int().positive().default(1_048_576),
   LOBBY_DB_PATH: z.string().min(1).default('.data/dev.db'),
   LOBBY_OPENCODE_TIMEOUT_MS: z.coerce.number().int().positive().default(30_000),

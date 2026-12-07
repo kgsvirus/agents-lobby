@@ -7,11 +7,11 @@ import { defaultLobbyRoot, loadConfig } from '../src/infrastructure/config/index
 import { tempDir } from './helpers.js';
 
 describe('loadConfig', () => {
-  it('defaults to host 127.0.0.1, port 3006, 1 MB body limit, open local access', () => {
+  it('defaults to host 127.0.0.1, port 3005, 1 MB body limit, open local access', () => {
     const cfg = loadConfig({ env: {}, authFile: join(tempDir(), 'absent.json'), peerAuthFile: join(tempDir(), 'absent-peer.json') });
     expect(cfg).toEqual({
       host: '127.0.0.1',
-      port: 3006,
+      port: 3005,
       bodyLimit: 1_048_576,
       dbPath: '.data/dev.db',
       opencodeTimeoutMs: 30_000,

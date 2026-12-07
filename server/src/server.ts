@@ -1,6 +1,6 @@
 // Server entry point: load config (zod-validated), build the app, listen.
-// Dev binds 127.0.0.1:3006 by default (decisions 4-5); 3005 is the single
-// production port.
+// Binds 127.0.0.1:3005 by default (decisions 4-5) - the single port the whole
+// project uses.
 import { buildApp, LOG_REDACTION } from './app.js';
 import { loadConfig } from './infrastructure/config/index.js';
 

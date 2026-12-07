@@ -200,11 +200,11 @@ npx tsx server/src/server.ts     # serves the API and the dashboard on :3005
 ```
 
 `npm start` runs the same command without the exports, so it uses the defaults:
-port 3006 and `.data/dev.db`.
+port **3005** (the only port this project uses) and `.data/dev.db`.
 
 **One server at a time:** run only a single lobby server against a database.
 A second instance pointed at the same `.data/messages.db` (e.g. a forgotten
-dev server on :3006 started with the same `LOBBY_DB_PATH`) double-captures
+dev server started with the same `LOBBY_DB_PATH`) double-captures
 OpenCode events and duplicates the boss's chat rows.
 
 Open the dashboard: `http://localhost:3005/ui`
@@ -235,7 +235,7 @@ fresh clone run):
 
 | Variable | Default | Meaning |
 |---|---|---|
-| `LOBBY_PORT` | `3006` | Listen port (3006 is the fresh-clone default; the reference deployment runs 3005) |
+| `LOBBY_PORT` | `3005` | Listen port. One port for the whole project - agent templates, docs, the dashboard proxy and the tests all assume it |
 | `LOBBY_HOST` | `127.0.0.1` | Bind address. Override (e.g. `0.0.0.0`) if non-local machines need to reach the lobby |
 | `LOBBY_DB_PATH` | `.data/dev.db` | SQLite file (auto-created, gitignored) |
 | `LOBBY_REGISTRY_PATH` | `config/agents.json` | Registry, hot-reloaded per request |
@@ -262,8 +262,8 @@ it wins over the shared token) the dashboard auto-connects as `human` — no
 paste, a loopback `HttpOnly` session cookie, and the guarded routes accept only
 a peer token or that cookie. Absent both files = open local access, as before.
 
-Development (two processes): `npm run dev -w server` on :3006 plus
-`npm run dev -w web` on :3000 (proxies API calls to :3006).
+Development (two processes): `npm run dev -w server` on :3005 plus
+`npm run dev -w web` on :3000 (proxies API calls to :3005).
 
 ## Peer messaging (agent to agent)
 

@@ -13,7 +13,7 @@ those citations explain parity decisions, not live code. Current stack:
 
 ```sh
 npm install            # from repo root (npm workspaces)
-npm run dev -w server  # http://127.0.0.1:3006
+npm run dev -w server  # http://127.0.0.1:3005
 npm run build -w server
 npm test -w server
 ```
@@ -27,7 +27,7 @@ Environment variables (all optional — see
 | Variable | Default | Meaning |
 | --- | --- | --- |
 | `LOBBY_HOST` | `127.0.0.1` | Bind address (local trusted environment). |
-| `LOBBY_PORT` | `3006` | Fresh-clone dev port; the reference deployment runs 3006. |
+| `LOBBY_PORT` | `3005` | Listen port; the one port the whole project uses. |
 | `LOBBY_BODY_LIMIT` | `1048576` | Max request body bytes (1 MB). |
 | `LOBBY_DB_PATH` | `.data/dev.db` | SQLite file (gitignored, auto-created). Relative to cwd. |
 | `LOBBY_OPENCODE_TIMEOUT_MS` | `30000` | Upstream OpenCode timeout (adapter, Phase 3). |

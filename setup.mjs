@@ -99,11 +99,12 @@ if (fsSync.existsSync(PEER_AUTH)) {
 // and --fix (identical lines, single source).
 async function runChecks() {
   const lines = [];
-  // Order of operations - the retired legacy bridge may still be running
-  // (the pull deleted bridge.mjs but a running process survives it, holding
-  // port 3005). Stop it BEFORE backing up or starting the new server.
+  // Order of operations - port 3005 is the single lobby port: a running lobby
+  // server (or the retired legacy bridge, which the pull deleted but a running
+  // process survives) holds it. Stop that process BEFORE backing up or
+  // starting a replacement.
   if (await probe3005()) {
-    lines.push('ACTION port 3005 is IN USE - likely the retired legacy bridge still running (node bridge.mjs). Stop it first: it survives the pull and would block the new server.');
+    lines.push('ACTION port 3005 is IN USE - a lobby server or the retired legacy bridge (node bridge.mjs) is already running. Stop it first: it would block the new server.');
   } else {
     lines.push('OK   port 3005 is free - the new server can bind it');
   }

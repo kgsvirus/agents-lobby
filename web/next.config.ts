@@ -12,12 +12,12 @@ import type { NextConfig } from 'next';
 // NOT under the base path.
 //
 // Dev ergonomics: `next dev` proxies the legacy-compatible API paths to the
-// new Fastify server (default 127.0.0.1:3006, decision 5) so the dashboard
+// new Fastify server (default 127.0.0.1:3005, decision 5) so the dashboard
 // and the backend run as two processes with same-origin relative URLs —
 // exactly the URL shape the statically-served /ui uses at cutover. Rewrites
 // are dev-only (meaningless in a static export) and marked basePath:false —
 // they match the origin-rooted fetch URLs, not the /ui-prefixed page routes.
-const apiTarget = process.env.LOBBY_API_TARGET ?? 'http://127.0.0.1:3006';
+const apiTarget = process.env.LOBBY_API_TARGET ?? 'http://127.0.0.1:3005';
 
 const nextConfig: NextConfig = {
   output: 'export',

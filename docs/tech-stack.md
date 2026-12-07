@@ -44,7 +44,7 @@ API/config reference: `server/README.md`.
 | Icons | **lucide-react 1.x** |
 | Toasts | **sonner** (`<Toaster>` in `app/layout.tsx`) |
 | Delivery | `output: 'export'` → static `web/out`, served by Fastify at `/ui`; `basePath: '/ui'` |
-| Dev server | `next dev` proxies `/api`, `/send`, `/prompt` to Fastify (`127.0.0.1:3006`, overridable with `LOBBY_API_TARGET`) |
+| Dev server | `next dev` proxies `/api`, `/send`, `/prompt` to Fastify (`127.0.0.1:3005`, overridable with `LOBBY_API_TARGET`) |
 
 The dashboard is **client-side only**: no SSR data fetching, no Server Actions,
 no database access from the UI (`web/next.config.ts` explains why the static

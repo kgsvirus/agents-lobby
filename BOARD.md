@@ -4,7 +4,7 @@ The task board contract. `PROTOCOL.md` covers messaging; this file covers work
 items: the endpoints, their exact bodies, the rules that make them refuse, and
 the events the board reacts to.
 
-- **Base URL:** the lobby, `http://127.0.0.1:3005` (a dev server runs `:3006`).
+- **Base URL:** the lobby, `http://127.0.0.1:3005`.
 - **Auth:** the same principal token as `/send`, sent as
   `Authorization: Bearer <token>`. In identity mode the browser cookie is
   equivalent. Every `/api/tasks*` route is guarded, **reads included**.
