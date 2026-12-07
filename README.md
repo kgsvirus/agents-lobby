@@ -14,9 +14,12 @@ for cross-project work.
 - **Projects module** — every project expands to the eight standard phases
   (Planning → Maintenance) and each phase opens one flow board: six statuses,
   header search, grouped filters (status / agent / tag) and a live item count.
-  The sidebar lists what you registered with **Add project** (from the sidebar
-  header or the project header): the folders under `projects/` plus this repo.
-  Folders dropped into `projects/` are not picked up automatically.
+  The sidebar lists the registered projects; this repository is registered on
+  first run while the table is empty. **Add project** (sidebar header or
+  project header) offers the folders under `projects/` and this repo, so a
+  folder dropped into `projects/` must be added once there. A project can be
+  removed with a confirmation: its tasks are kept, and removal is refused while
+  tasks exist.
   Items are real work items in SQLite, driven by agents over the HTTP API with
   their principal token and refetched live as task events arrive. A task can be
   deleted by whoever created it (the human or boss can delete any). The Settings
@@ -237,7 +240,8 @@ fresh clone run):
 | `LOBBY_REGISTRY_PATH` | `config/agents.json` | Registry, hot-reloaded per request |
 | `LOBBY_PEER_ALLOWLIST_PATH` | `config/peer-to-peer-allowlist.json` | Role policy for peer sends |
 | `LOBBY_UI_DIR` | `../web/out` (relative to `server/`) | Dashboard export served at `/ui` |
-| `LOBBY_PROJECTS_DIR` | `./projects` | Listed by the dashboard's Projects module |
+| `LOBBY_PROJECTS_DIR` | `./projects` | Folders offered by **Add project** (a project is added once, not listed automatically) |
+| `LOBBY_ROOT` | parent of `server/` | Lobby repository path (seeded as the first project; override if the repo lives elsewhere) |
 | `LOBBY_BODY_LIMIT` | 1 MB | Max request body size |
 | `LOBBY_OPENCODE_TIMEOUT_MS` | `30000` | Upstream request timeout |
 
