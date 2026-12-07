@@ -1,68 +1,57 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { ChevronDown } from 'lucide-react';
 import { Button } from './ui/button';
-import {
-  STATUSES,
-  WORK_ITEM_TAGS,
-  type Status,
-  type WorkItem,
-} from '../lib/workitems';
+import type { TaskListItem } from '../lib/tasks';
 
-// Flow board for one phase. Items are seeded sample data (lib/workitems.ts)
-// until the work-item store lands; the header controls already filter them.
+const assigneeOf = (item: TaskListItem): string => item.assignee ?? 'Unassigned';
+const tagOf = (item: TaskListItem): string => item.tag?.name ?? 'No tag';
+
+// Flow board for one phase: columns come from the meta statuses, cards from
+// the real task list. Presentational - no drag, no forms, no click-through.
 export function FlowBoard({
   phaseIndex,
   phaseLabel,
-  agentNames,
+  statuses,
   items,
 }: {
   phaseIndex: number;
   phaseLabel: string;
-  agentNames: string[];
-  items: WorkItem[];
+  statuses: string[];
+  items: TaskListItem[];
 }) {
   const [query, setQuery] = useState('');
   const [panel, setPanel] = useState(false);
-  const [status, setStatus] = useState<Set<string>>(() => new Set(STATUSES));
-  const [agents, setAgents] = useState<Set<string>>(() => new Set(agentNames));
-  const [tags, setTags] = useState<Set<string>>(() => new Set(WORK_ITEM_TAGS));
+  // Hidden facets rather than selected ones: a facet that appears later (a new
+  // tag or assignee) is visible by default and stale entries filter nothing.
+  const [hidden, setHidden] = useState<Set<string>>(() => new Set());
 
-  // The roster can change without this component unmounting (project switch or
-  // an agent registering mid-session): re-check it so items never vanish.
-  const roster = useMemo(() => agentNames.join('|'), [agentNames]);
-  useEffect(() => {
-    setAgents(new Set(agentNames));
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [roster]);
+  const assignees = [...new Set(items.map(assigneeOf))].sort();
+  const tags = [...new Set(items.map(tagOf))].sort();
 
-  const activeCount = useMemo(
-    () =>
-      Math.max(
-        0,
-        STATUSES.length -
-          status.size +
-          (agentNames.length - agents.size) +
-          (WORK_ITEM_TAGS.length - tags.size),
-      ),
-    [status, agents, tags, agentNames.length],
-  );
+  const facetKeys = [
+    ...statuses.map((s) => `status:${s}`),
+    ...assignees.map((a) => `agent:${a}`),
+    ...tags.map((t) => `tag:${t}`),
+  ];
+  const activeCount = facetKeys.filter((key) => hidden.has(key)).length;
 
   const q = query.trim().toLowerCase();
   const visible = items.filter(
     (it) =>
-      status.has(it.status) &&
-      agents.has(it.agent) &&
-      tags.has(it.tag) &&
+      !hidden.has(`status:${it.status}`) &&
+      !hidden.has(`agent:${assigneeOf(it)}`) &&
+      !hidden.has(`tag:${tagOf(it)}`) &&
       (!q || it.title.toLowerCase().includes(q)),
   );
 
-  const toggle = (set: Set<string>, value: string, apply: (next: Set<string>) => void) => {
-    const next = new Set(set);
-    next.has(value) ? next.delete(value) : next.add(value);
-    apply(next);
-  };
+  const toggle = (key: string) =>
+    setHidden((prev) => {
+      const next = new Set(prev);
+      next.has(key) ? next.delete(key) : next.add(key);
+      return next;
+    });
 
   useEffect(() => {
     if (!panel) return;
@@ -75,12 +64,10 @@ export function FlowBoard({
 
   const clear = () => {
     setQuery('');
-    setStatus(new Set(STATUSES));
-    setAgents(new Set(agentNames));
-    setTags(new Set(WORK_ITEM_TAGS));
+    setHidden(new Set());
   };
 
-  const visibleStatuses = STATUSES.filter((s) => status.has(s));
+  const visibleStatuses = statuses.filter((s) => !hidden.has(`status:${s}`));
 
   return (
     <div className="flex min-h-0 w-full min-w-0 flex-1 flex-col rounded-xl border border-border bg-card">
@@ -89,13 +76,8 @@ export function FlowBoard({
           <span className="size-[7px] shrink-0 rounded-full bg-green-500 ring-3 ring-green-500/15" />
           <span className="shrink-0">Flow board</span>
           <span className="truncate font-normal text-muted-foreground">
-            · Phase {phaseIndex + 1} — {phaseLabel}
-          </span>
-          <span
-            className="shrink-0 rounded-full border border-border px-1.5 text-[10px] font-normal text-muted-foreground"
-            title="Seeded sample data until the work-item store lands"
-          >
-            sample
+            · Phase {phaseIndex + 1}
+            {phaseLabel ? ` — ${phaseLabel}` : ''}
           </span>
         </div>
 
@@ -137,38 +119,46 @@ export function FlowBoard({
                 <div className="fixed inset-0 z-40" onClick={() => setPanel(false)} aria-hidden="true" />
                 <div role="group" aria-label="Work item filters" className="absolute top-full right-0 z-50 mt-1.5 max-h-[430px] w-60 overflow-auto rounded-lg border border-border bg-card p-1.5 shadow-xl">
                   <Group label="Status">
-                    {STATUSES.map((s) => (
-                      <Check
-                        key={s}
-                        label={s}
-                        checked={status.has(s)}
-                        onChange={() => toggle(status, s, setStatus)}
-                      />
-                    ))}
+                    {statuses.length === 0 ? (
+                      <p className="px-1 text-[11px] text-muted-foreground">No statuses</p>
+                    ) : (
+                      statuses.map((s) => (
+                        <Check
+                          key={s}
+                          label={s}
+                          checked={!hidden.has(`status:${s}`)}
+                          onChange={() => toggle(`status:${s}`)}
+                        />
+                      ))
+                    )}
                   </Group>
                   <Group label="Agent">
-                    {agentNames.length === 0 ? (
-                      <p className="px-1 text-[11px] text-muted-foreground">No agents registered</p>
+                    {assignees.length === 0 ? (
+                      <p className="px-1 text-[11px] text-muted-foreground">No assignees</p>
                     ) : (
-                      agentNames.map((a) => (
+                      assignees.map((a) => (
                         <Check
                           key={a}
                           label={a}
-                          checked={agents.has(a)}
-                          onChange={() => toggle(agents, a, setAgents)}
+                          checked={!hidden.has(`agent:${a}`)}
+                          onChange={() => toggle(`agent:${a}`)}
                         />
                       ))
                     )}
                   </Group>
                   <Group label="Tag">
-                    {WORK_ITEM_TAGS.map((t) => (
-                      <Check
-                        key={t}
-                        label={t}
-                        checked={tags.has(t)}
-                        onChange={() => toggle(tags, t, setTags)}
-                      />
-                    ))}
+                    {tags.length === 0 ? (
+                      <p className="px-1 text-[11px] text-muted-foreground">No tags</p>
+                    ) : (
+                      tags.map((t) => (
+                        <Check
+                          key={t}
+                          label={t}
+                          checked={!hidden.has(`tag:${t}`)}
+                          onChange={() => toggle(`tag:${t}`)}
+                        />
+                      ))
+                    )}
                   </Group>
                 </div>
               </>
@@ -176,7 +166,7 @@ export function FlowBoard({
           </div>
 
           <span className="text-[11px] whitespace-nowrap text-muted-foreground">
-            {visible.length} items
+            {visible.length} item{visible.length === 1 ? '' : 's'}
           </span>
           <Button variant="ghost" size="sm" onClick={clear} className="h-7 px-2 text-[11.5px]">
             Clear
@@ -185,7 +175,7 @@ export function FlowBoard({
       </div>
 
       <div className="grid min-w-0 flex-1 auto-cols-[minmax(178px,1fr)] grid-flow-col gap-2 overflow-x-auto p-2.5">
-        {visibleStatuses.map((s: Status) => {
+        {visibleStatuses.map((s) => {
           const inColumn = visible.filter((it) => it.status === s);
           return (
             <section
@@ -211,17 +201,32 @@ export function FlowBoard({
                     <p className="text-[11.5px] leading-snug font-semibold text-foreground">
                       {it.title}
                     </p>
-                    <p className="mt-0.5 text-[10.5px] text-muted-foreground">{it.agent}</p>
-                    <span className="mt-1.5 inline-block rounded-full border border-border px-1.5 text-[9.5px] text-muted-foreground">
-                      {it.tag}
-                    </span>
+                    <p className="mt-0.5 text-[10.5px] text-muted-foreground">{assigneeOf(it)}</p>
+                    <div className="mt-1.5 flex flex-wrap items-center gap-1">
+                      {it.tag !== null && (
+                        <span className="inline-block rounded-full border border-border px-1.5 text-[9.5px] text-muted-foreground">
+                          {it.tag.name}
+                        </span>
+                      )}
+                      {it.blocked_by.length > 0 && (
+                        <span
+                          className="inline-block rounded-full border border-destructive/40 px-1.5 text-[9.5px] text-destructive"
+                          title="Waiting on unsatisfied dependencies"
+                        >
+                          Blocked by {it.blocked_by.length}
+                        </span>
+                      )}
+                    </div>
                   </div>
                 ))
               )}
             </section>
           );
         })}
-        {visibleStatuses.length === 0 && (
+        {statuses.length === 0 && (
+          <p className="p-6 text-xs text-muted-foreground">Task vocabulary unavailable.</p>
+        )}
+        {statuses.length > 0 && visibleStatuses.length === 0 && (
           <p className="p-6 text-xs text-muted-foreground">Every status is filtered out.</p>
         )}
       </div>

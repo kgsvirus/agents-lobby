@@ -1,19 +1,86 @@
 // @vitest-environment jsdom
-// Projects list: project rows carry the chevron, phases hang under them.
+// Projects list: project rows carry the chevron, phases hang under them; the
+// board renders the task API, never a seed.
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { ProjectsNav } from '../src/components/ProjectsSidebar';
 import { ProjectDetail } from '../src/components/ProjectDetail';
-import { PHASES } from '../src/lib/phases';
-import { PHASE_COUNTS } from '../src/lib/workitems';
 import type { Agent } from '../src/lib/api';
+import type { TaskListItem } from '../src/lib/tasks';
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
 
 const AGENTS: Agent[] = [
   { name: 'greg', project: 'TaskFlow' },
   { name: 'ruben', project: 'TaskFlow' },
 ];
+
+const PHASES = [
+  'Planning',
+  'Requirements',
+  'System Design',
+  'Implementation plan',
+  'Implementation',
+  'Testing',
+  'Deployment',
+  'Maintenance',
+];
+
+const STATUSES = ['To do', 'On-going', 'Ready for testing', 'Testing', 'For approval', 'Done'];
+
+const COUNTS = {
+  phases: [2, 0, 0, 0, 0, 0, 0, 1],
+  statuses: { 'To do': 2, Done: 1 },
+};
+
+const jsonResponse = (status: number, body: unknown): Response =>
+  ({
+    ok: status >= 200 && status < 300,
+    status,
+    text: async () => JSON.stringify(body),
+  }) as unknown as Response;
+
+const task = (over: Partial<TaskListItem> = {}): TaskListItem => ({
+  id: 1,
+  project: 'TaskFlow',
+  phase: 0,
+  title: 'Spec the board',
+  description: null,
+  assignee: 'greg',
+  status: 'To do',
+  tag: { id: 1, name: 'spec' },
+  created_at: '2026-12-07T10:00:00.000Z',
+  updated_at: '2026-12-07T10:00:00.000Z',
+  blocked_by: [],
+  ...over,
+});
+
+const stubTasks = (items: TaskListItem[], project = 'TaskFlow', phase = 0) =>
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (url: string) =>
+      url === `/api/tasks?project=${project}&phase=${phase}`
+        ? jsonResponse(200, items)
+        : jsonResponse(404, { error: { code: 'not_found', message: 'unexpected url' } }),
+    ),
+  );
+
+const renderDetail = (props: Partial<React.ComponentProps<typeof ProjectDetail>> = {}) =>
+  render(
+    <ProjectDetail
+      project="TaskFlow"
+      phaseIndex={0}
+      phases={PHASES}
+      statuses={STATUSES}
+      counts={COUNTS}
+      agents={AGENTS}
+      lastActivity={{}}
+      {...props}
+    />,
+  );
 
 const renderNav = (props: Partial<React.ComponentProps<typeof ProjectsNav>> = {}) =>
   render(
@@ -21,6 +88,7 @@ const renderNav = (props: Partial<React.ComponentProps<typeof ProjectsNav>> = {}
       projects={['TaskFlow', 'ImmigApp']}
       agents={AGENTS}
       lastActivity={{}}
+      phases={PHASES}
       selected={null}
       selectedPhase={0}
       expanded={new Set<string>()}
@@ -44,6 +112,20 @@ describe('ProjectsNav', () => {
     for (let i = 0; i < PHASES.length; i += 1) {
       expect(screen.getByText(`Phase ${i + 1} · ${PHASES[i]}`)).toBeTruthy();
     }
+  });
+
+  it('shows the real per-phase count in the sidebar', () => {
+    renderNav({ expanded: new Set(['TaskFlow']), phaseCounts: COUNTS.phases });
+    const first = screen.getByText('Phase 1 · Planning').closest('button') as HTMLElement;
+    const last = screen.getByText('Phase 8 · Maintenance').closest('button') as HTMLElement;
+    expect(within(first).getByText('2')).toBeTruthy();
+    expect(within(last).getByText('1')).toBeTruthy();
+  });
+
+  it('shows no count for a phase when the project has none', () => {
+    renderNav({ expanded: new Set(['TaskFlow']) });
+    const row = screen.getByText('Phase 1 · Planning').closest('button') as HTMLElement;
+    expect(row.textContent).toBe('Phase 1 · Planning');
   });
 
   it('selects a phase by index', () => {
@@ -78,30 +160,58 @@ describe('ProjectsNav', () => {
     expect(screen.getByText('No matches.')).toBeTruthy();
   });
 
-  it('still shows seeded items for a project with no registered agents', () => {
-    // Regression: the fallback agents existed in the data but the filter set
-    // was empty, so a project without agents showed an empty board.
-    render(
-      <ProjectDetail project="first-project" phaseIndex={0} agents={[]} lastActivity={{}} />,
-    );
-    expect(screen.getByText(`${PHASE_COUNTS[0]} items`)).toBeTruthy();
-  });
-
   it('says the projects could not be loaded when the read failed', () => {
-    render(
-      <ProjectsNav
-        projects={[]}
-        agents={[]}
-        lastActivity={{}}
-        error
-        selected={null}
-        selectedPhase={0}
-        expanded={new Set<string>()}
-        onToggleExpand={() => {}}
-        onSelect={() => {}}
-      />,
-    );
+    renderNav({ projects: [], agents: [], error: true });
     expect(screen.getByText(/load projects/i)).toBeTruthy();
     expect(screen.queryByText('No projects found.')).toBeNull();
+  });
+});
+
+describe('ProjectDetail', () => {
+  it('renders the board from the API, not the seed', async () => {
+    stubTasks([
+      task({ id: 1, title: 'Define the agent registry contract' }),
+      task({ id: 2, title: 'Session re-bind runbook', status: 'Done', assignee: null }),
+    ]);
+    renderDetail();
+
+    expect(await screen.findByText('Define the agent registry contract')).toBeTruthy();
+    expect(screen.getByText('Session re-bind runbook')).toBeTruthy();
+    expect(screen.getByText('2 items')).toBeTruthy();
+    // The seeded sample badge and titles are gone.
+    expect(screen.queryByText('sample')).toBeNull();
+    expect(screen.queryByText('Markdown rendering in bubbles')).toBeNull();
+    // Work items metric is the real per-project total (2 + 1).
+    const metric = screen.getByText('Work items').parentElement as HTMLElement;
+    expect(within(metric).getByText('3')).toBeTruthy();
+  });
+
+  it('shows Blocked by 2 on a card with two unsatisfied dependencies', async () => {
+    stubTasks([
+      task({
+        id: 9,
+        title: 'Wire the gate',
+        blocked_by: [
+          { id: 1, status: 'To do', gate_status: 'Done' },
+          { id: 2, status: 'Testing', gate_status: 'Done' },
+        ],
+      }),
+    ]);
+    renderDetail();
+
+    expect(await screen.findByText('Blocked by 2')).toBeTruthy();
+  });
+
+  it('shows the offline banner when the task list read fails, and recovers on Retry', async () => {
+    const fetchMock = vi
+      .fn()
+      .mockRejectedValueOnce(new Error('offline'))
+      .mockResolvedValue(jsonResponse(200, [task({ id: 5, title: 'Back after retry' })]));
+    vi.stubGlobal('fetch', fetchMock);
+    renderDetail();
+
+    expect(await screen.findByText(/Can't reach the lobby API/)).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+    expect(await screen.findByText('Back after retry')).toBeTruthy();
   });
 });

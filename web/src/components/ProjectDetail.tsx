@@ -1,25 +1,57 @@
 'use client';
 
+import { useEffect, useState } from 'react';
 import { Agent, hh } from '../lib/api';
-import { PHASES } from '../lib/phases';
-import { TOTAL_COUNT, seedWorkItems } from '../lib/workitems';
+import { fetchTasks, type TaskCounts, type TaskListItem } from '../lib/tasks';
 import { Button } from './ui/button';
 import { FlowBoard } from './FlowBoard';
+import { OfflineBanner } from './OfflineBanner';
 
 // Projects detail: page header, metrics strip, and one flow board for the
-// selected phase. Work items have no source yet, so the two data metrics show
-// what we can honestly compute.
+// selected phase. Agents and last activity stay chat-derived; phases and work
+// items come from /api/tasks/counts, the board from the task list.
 export function ProjectDetail({
   project,
   phaseIndex,
+  phases,
+  statuses,
+  counts,
   agents,
   lastActivity,
 }: {
   project: string | null;
   phaseIndex: number;
+  phases: string[];
+  statuses: string[];
+  counts?: TaskCounts[string];
   agents: Agent[];
   lastActivity: Record<string, string | null>;
 }) {
+  const [items, setItems] = useState<TaskListItem[]>([]);
+  const [listFailed, setListFailed] = useState(false);
+  const [listKey, setListKey] = useState(0);
+
+  useEffect(() => {
+    // Start empty so a project/phase switch never shows the previous cards
+    // while the new read is in flight.
+    setItems([]);
+    setListFailed(false);
+    if (project === null) return;
+    let live = true;
+    fetchTasks({ project, phase: phaseIndex })
+      .then((next) => {
+        if (!live) return;
+        setItems(next);
+        setListFailed(false);
+      })
+      .catch(() => {
+        if (live) setListFailed(true);
+      });
+    return () => {
+      live = false;
+    };
+  }, [project, phaseIndex, listKey]);
+
   if (project === null) {
     return (
       <div className="grid flex-1 place-items-center p-6">
@@ -34,31 +66,28 @@ export function ProjectDetail({
   }
 
   const projectAgents = agents.filter((a) => a.project === project);
-  // /api/last-activity has no project:* keys — aggregate the project's agents.
+  // /api/last-activity has no project:* keys - aggregate the project's agents.
   const stamp = projectAgents
     .map((a) => lastActivity[`agent:${a.name}`] ?? '')
     .filter(Boolean)
     .sort()
     .slice(-1)[0];
-  const phaseLabel = PHASES[phaseIndex] ?? PHASES[0];
-
-  const items = seedWorkItems(project, phaseIndex, projectAgents.map((a) => a.name));
-  // Items fall back to stand-in agents when a project has none registered; the
-  // filter must use those same names or every card gets filtered out.
-  const agentNames =
-    projectAgents.length > 0
-      ? projectAgents.map((a) => a.name)
-      : Array.from(new Set(items.map((i) => i.agent)));
+  const phaseLabel = phases[phaseIndex] ?? '';
 
   const metrics = [
     { label: 'Agents', value: String(projectAgents.length) },
-    { label: 'Phases', value: String(PHASES.length) },
-    { label: 'Work items', value: String(TOTAL_COUNT) },
+    { label: 'Phases', value: String(phases.length) },
+    {
+      label: 'Work items',
+      value: String(counts?.phases.reduce((total, n) => total + n, 0) ?? 0),
+    },
     { label: 'Last activity', value: stamp ? hh(stamp) : '—' },
   ];
 
   return (
     <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-3 overflow-y-auto p-4">
+      {listFailed && <OfflineBanner onRetry={() => setListKey((k) => k + 1)} />}
+
       <div className="flex flex-wrap items-start gap-3">
         <div className="min-w-0">
           <h1 className="text-lg font-semibold text-foreground">{project}</h1>
@@ -92,7 +121,7 @@ export function ProjectDetail({
         key={project}
         phaseIndex={phaseIndex}
         phaseLabel={phaseLabel}
-        agentNames={agentNames}
+        statuses={statuses}
         items={items}
       />
     </div>

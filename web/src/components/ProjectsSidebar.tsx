@@ -2,13 +2,15 @@ import { useState } from 'react';
 import { ChevronDown, ChevronRight, Folder, LayoutGrid } from 'lucide-react';
 import type { Agent } from '../lib/api';
 import { hh } from '../lib/api';
-import { PHASES } from '../lib/phases';
-import { PHASE_COUNTS } from '../lib/workitems';
 
 interface Props {
   projects: string[];
   agents: Agent[];
   lastActivity: Record<string, string | null>;
+  /** Phase names from /api/tasks/meta; empty until meta loads. */
+  phases: string[];
+  /** The selected project's per-phase counts; absent = no tasks (or no meta). */
+  phaseCounts?: number[];
   /** The projects read failed: say so instead of claiming there are none. */
   error?: boolean;
   selected: string | null;
@@ -25,6 +27,8 @@ export function ProjectsNav({
   projects,
   agents,
   lastActivity,
+  phases,
+  phaseCounts,
   error = false,
   selected,
   selectedPhase,
@@ -51,7 +55,7 @@ export function ProjectsNav({
       active ? 'bg-accent shadow-[inset_2px_0_0_var(--primary)]' : ''
     }`;
 
-  const visible = projects.filter((p) => !q || p.toLowerCase().includes(q) || PHASES.some((ph) => ph.toLowerCase().includes(q)));
+  const visible = projects.filter((p) => !q || p.toLowerCase().includes(q) || phases.some((ph) => ph.toLowerCase().includes(q)));
 
   return (
     <div className="flex h-full min-h-0 flex-col">
@@ -126,12 +130,13 @@ export function ProjectsNav({
 
               {open && (
                 <div className="mr-2 mb-1.5 ml-5 border-l border-border pl-1.5">
-                  {PHASES.filter((ph) => !q || ph.toLowerCase().includes(q) || project.toLowerCase().includes(q)).map(
+                  {phases.filter((ph) => !q || ph.toLowerCase().includes(q) || project.toLowerCase().includes(q)).map(
                     (label) => {
                       // Index must come from the full list: filtering hides rows,
                       // it must not renumber phases or point at the wrong one.
-                      const index = PHASES.indexOf(label);
+                      const index = phases.indexOf(label);
                       const phaseActive = active && selectedPhase === index;
+                      const count = phaseCounts?.[index];
                       return (
                         <button
                           key={label}
@@ -146,9 +151,9 @@ export function ProjectsNav({
                           <span className="truncate">
                             Phase {index + 1} · {label}
                           </span>
-                          <span className="ml-auto shrink-0 text-[10px]">
-                            {PHASE_COUNTS[index]}
-                          </span>
+                          {count !== undefined && (
+                            <span className="ml-auto shrink-0 text-[10px]">{count}</span>
+                          )}
                         </button>
                       );
                     },

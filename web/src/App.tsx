@@ -13,7 +13,7 @@ import { ChatFeed } from './components/ChatFeed';
 import { Composer } from './components/Composer';
 import { TypingIndicator } from './components/TypingIndicator';
 import { Sidebar, SidebarContent, SidebarInset, SidebarProvider } from './components/ui/sidebar';
-import { PHASES } from './lib/phases';
+import { fetchTaskCounts, fetchTaskMeta, type TaskCounts, type TaskMeta } from './lib/tasks';
 import { typingInView } from './lib/typing';
 
 // Client-side only (static export; no SSR data fetching, no Server Actions,
@@ -33,6 +33,10 @@ export default function App() {
   const [project, setProject] = useState<string | null>(null);
   const [phaseIndex, setPhaseIndex] = useState(0);
   const [projectsExpanded, setProjectsExpanded] = useState<Set<string>>(() => new Set());
+  // Task vocabulary and per-project counts: meta drives the phase/status names
+  // everywhere; counts drives the sidebar and the work-items metric.
+  const [meta, setMeta] = useState<TaskMeta | null>(null);
+  const [taskCounts, setTaskCounts] = useState<TaskCounts>({});
   // The sidebar writes a `sidebar_state` cookie on every toggle; nothing used
   // to read it back, so a collapsed list re-opened on reload.
   const [sidebarOpen, setSidebarOpen] = useState(true);
@@ -42,6 +46,7 @@ export default function App() {
     agents: false,
     projects: false,
     activity: false,
+    tasks: false,
   });
   const [reloadKey, setReloadKey] = useState(0);
   const { feed, failed: feedFailed, retry: retryFeed, loadOlder, recents, typing } = useMessages(view, agents);
@@ -91,13 +96,28 @@ export default function App() {
         setReadFailures((f) => ({ ...f, projects: false }));
       })
       .catch(() => setReadFailures((f) => ({ ...f, projects: true })));
+    // Meta and counts are one read: a failure keeps the last good pair so the
+    // module never guesses phase or status names.
+    Promise.all([fetchTaskMeta(), fetchTaskCounts()])
+      .then(([nextMeta, nextCounts]) => {
+        setMeta(nextMeta);
+        setTaskCounts(nextCounts);
+        setReadFailures((f) => ({ ...f, tasks: false }));
+      })
+      .catch(() => setReadFailures((f) => ({ ...f, tasks: true })));
   }, [reloadKey]);
 
-  const offline = readFailures.agents || readFailures.projects || readFailures.activity || feedFailed;
+  const offline =
+    readFailures.agents || readFailures.projects || readFailures.activity || readFailures.tasks || feedFailed;
   const retryAll = () => {
     setReloadKey((k) => k + 1);
     retryFeed();
   };
+
+  // Phase names come from meta; an out-of-range index (meta reloaded shorter)
+  // is clamped rather than pointing at a missing phase.
+  const phases = meta?.phases ?? [];
+  const activePhase = phases.length === 0 ? 0 : Math.min(phaseIndex, phases.length - 1);
 
   const title =
     view.kind === 'all'
@@ -114,7 +134,7 @@ export default function App() {
       : module === 'projects'
         ? project === null
           ? ['Projects', 'ALL']
-          : ['Projects', project, `Phase ${phaseIndex + 1}`]
+          : ['Projects', project, `Phase ${activePhase + 1}`]
         : ['Office'];
 
   return (
@@ -155,9 +175,11 @@ export default function App() {
               projects={localProjects}
               agents={agents}
               lastActivity={lastActivity}
+              phases={phases}
+              phaseCounts={project === null ? undefined : taskCounts[project]?.phases}
               error={readFailures.projects}
               selected={project}
-              selectedPhase={phaseIndex}
+              selectedPhase={activePhase}
               expanded={projectsExpanded}
               onToggleExpand={(p) =>
                 setProjectsExpanded((prev) => {
@@ -173,7 +195,7 @@ export default function App() {
                   return;
                 }
                 setProject(p);
-                setPhaseIndex(Math.max(0, Math.min(phase, PHASES.length - 1)));
+                setPhaseIndex(Math.max(0, Math.min(phase, Math.max(0, phases.length - 1))));
                 setProjectsExpanded((prev) => new Set(prev).add(p));
               }}
             />
@@ -219,7 +241,10 @@ export default function App() {
         {module === 'projects' && (
           <ProjectDetail
             project={project}
-            phaseIndex={phaseIndex}
+            phaseIndex={activePhase}
+            phases={phases}
+            statuses={meta?.statuses ?? []}
+            counts={project === null ? undefined : taskCounts[project]}
             agents={agents}
             lastActivity={lastActivity}
           />
