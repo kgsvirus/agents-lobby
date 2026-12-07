@@ -12,7 +12,7 @@ import { PHASES, isPhase } from '../domain/phases.js';
 import { STATUSES, type Status } from '../domain/statuses.js';
 import type { TaskEventRecord, TaskFilter, TaskRecord, Tag } from '../domain/task.js';
 import type { TaskCounts, TaskPatch, TaskStore } from './ports.js';
-import { capabilitiesOf, requireCapability, type Caller } from './caller.js';
+import { capabilitiesOf, requireCapability, requireHuman, type Caller } from './caller.js';
 
 export interface BlockedBy {
   id: number;
@@ -62,6 +62,11 @@ export interface NewDependency {
   gateStatus?: Status;
 }
 
+export interface RoleRow {
+  role: string;
+  capabilities: Capability[];
+}
+
 /** The constants and the caller's resolved capabilities the board needs. */
 export interface TaskMeta {
   phases: string[];
@@ -92,17 +97,21 @@ export interface TaskServiceDeps {
   readonly store: TaskStore;
   readonly bus: EventBus;
   readonly listProjects: () => Promise<string[]>;
+  /** Unique non-empty roles the registry carries, so a new one can be granted. */
+  readonly listAgentRoles: () => string[];
 }
 
 export class TaskService {
   readonly #store: TaskStore;
   readonly #bus: EventBus;
   readonly #listProjects: () => Promise<string[]>;
+  readonly #listAgentRoles: () => string[];
 
   constructor(deps: TaskServiceDeps) {
     this.#store = deps.store;
     this.#bus = deps.bus;
     this.#listProjects = deps.listProjects;
+    this.#listAgentRoles = deps.listAgentRoles;
   }
 
   async listTasks(caller: Caller, filter: TaskFilter): Promise<TaskListItem[]> {
@@ -125,6 +134,75 @@ export class TaskService {
       tags: this.#store.tags(),
       capabilities: CAPABILITIES.filter((capability) => capabilities.has(capability)),
     };
+  }
+
+  async listTags(caller: Caller): Promise<Tag[]> {
+    requireHuman(caller);
+    return this.#store.tags();
+  }
+
+  async createTag(caller: Caller, name: string): Promise<Tag> {
+    requireHuman(caller);
+    const trimmed = this.#tagName(name);
+    if (this.#store.tags().some((tag) => tag.name === trimmed)) {
+      throw new AppError(409, 'duplicate_tag', `tag ${trimmed} already exists`);
+    }
+    return this.#store.insertTag(trimmed);
+  }
+
+  async renameTag(caller: Caller, id: number, name: string): Promise<Tag> {
+    requireHuman(caller);
+    const trimmed = this.#tagName(name);
+    this.#tagOr404(id);
+    if (this.#store.tags().some((tag) => tag.id !== id && tag.name === trimmed)) {
+      throw new AppError(409, 'duplicate_tag', `tag ${trimmed} already exists`);
+    }
+    this.#store.renameTag(id, trimmed);
+    return { id, name: trimmed };
+  }
+
+  async deleteTag(caller: Caller, id: number): Promise<void> {
+    requireHuman(caller);
+    this.#tagOr404(id);
+    if (this.#store.tagInUse(id)) {
+      throw new AppError(409, 'tag_in_use', `tag ${id} is referenced by a task`);
+    }
+    this.#store.deleteTag(id);
+  }
+
+  /** Matrix rows, plus every registry role without one so it can be granted. */
+  async roles(caller: Caller): Promise<RoleRow[]> {
+    requireHuman(caller);
+    const matrix = this.#store.roles();
+    const rows: RoleRow[] = Object.entries(matrix).map(([role, capabilities]) => ({
+      role,
+      capabilities,
+    }));
+    for (const role of this.#listAgentRoles()) {
+      if (!Object.hasOwn(matrix, role)) rows.push({ role, capabilities: [] });
+    }
+    return rows;
+  }
+
+  async setRoleCapabilities(
+    caller: Caller,
+    role: string,
+    capabilities: readonly string[],
+  ): Promise<RoleRow> {
+    requireHuman(caller);
+    if (role === 'human') {
+      throw new AppError(409, 'immutable_role', 'the human role always carries every capability');
+    }
+    for (const capability of capabilities) {
+      if (!CAPABILITIES.includes(capability as Capability)) {
+        throw new AppError(400, 'validation_error', `unknown capability ${capability}`, {
+          capability,
+        });
+      }
+    }
+    const unique = [...new Set(capabilities)] as Capability[];
+    this.#store.setRoleCapabilities(role, unique);
+    return { role, capabilities: unique };
   }
 
   async getTask(caller: Caller, id: number): Promise<TaskDetail> {
@@ -463,6 +541,20 @@ export class TaskService {
 
   #require(caller: Caller, capability: Capability): void {
     requireCapability(caller, this.#store.roles(), capability);
+  }
+
+  #tagName(name: string): string {
+    const trimmed = name.trim();
+    if (trimmed.length < 1 || trimmed.length > 40) {
+      throw new AppError(400, 'validation_error', 'tag name must be 1 to 40 characters');
+    }
+    return trimmed;
+  }
+
+  #tagOr404(id: number): Tag {
+    const tag = this.#store.tags().find((row) => row.id === id);
+    if (tag === undefined) throw new AppError(404, 'tag_not_found', `tag ${id} not found`);
+    return tag;
   }
 
   #taskOr404(id: number): TaskRecord {

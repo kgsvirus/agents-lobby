@@ -4,12 +4,13 @@
 // the caller and delegates to TaskService. The caller pre-handler reuses the
 // chat module's credential modes, so identity / shared-token / open behave
 // exactly like the rest of the app.
-import type { FastifyInstance } from 'fastify';
+import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { z } from 'zod';
 import { STATUSES } from '../domain/statuses.js';
 import type { TaskFilter } from '../domain/task.js';
 import type { TaskService } from '../application/task-service.js';
 import type { TaskPatch } from '../application/ports.js';
+import { requireHuman } from '../application/caller.js';
 import { callerHook, type CallerHookOptions } from './caller.js';
 
 const idParamsSchema = z.object({
@@ -65,12 +66,29 @@ const gateBodySchema = z.object({
   gate_status: z.enum(STATUSES),
 });
 
+const tagBodySchema = z.object({
+  name: z.string(),
+});
+
+const roleParamsSchema = z.object({
+  role: z.string().min(1),
+});
+
+const roleBodySchema = z.object({
+  capabilities: z.array(z.string()),
+});
+
 export interface TasksRoutesOptions extends CallerHookOptions {
   readonly service: TaskService;
 }
 
 export function tasksRoutes(app: FastifyInstance, opts: TasksRoutesOptions): void {
   const preHandler = callerHook(opts);
+  // Runs before body parsing so every settings request, well-formed or not,
+  // answers a non-human caller with the human_only refusal.
+  const humanOnly = async (request: FastifyRequest): Promise<void> => {
+    requireHuman(request.caller!);
+  };
 
   app.get('/api/tasks', { preHandler }, async (request) => {
     const query = listQuerySchema.parse(request.query);
@@ -161,5 +179,36 @@ export function tasksRoutes(app: FastifyInstance, opts: TasksRoutesOptions): voi
     const { id, dependsOnId } = dependencyParamsSchema.parse(request.params);
     await opts.service.removeDependency(request.caller!, id, dependsOnId);
     return reply.status(204).send();
+  });
+
+  app.get('/api/settings/tags', { preHandler: [preHandler, humanOnly] }, async (request) => {
+    return opts.service.listTags(request.caller!);
+  });
+
+  app.post('/api/settings/tags', { preHandler: [preHandler, humanOnly] }, async (request) => {
+    const body = tagBodySchema.parse(request.body);
+    return opts.service.createTag(request.caller!, body.name);
+  });
+
+  app.patch('/api/settings/tags/:id', { preHandler: [preHandler, humanOnly] }, async (request) => {
+    const { id } = idParamsSchema.parse(request.params);
+    const body = tagBodySchema.parse(request.body);
+    return opts.service.renameTag(request.caller!, id, body.name);
+  });
+
+  app.delete('/api/settings/tags/:id', { preHandler: [preHandler, humanOnly] }, async (request, reply) => {
+    const { id } = idParamsSchema.parse(request.params);
+    await opts.service.deleteTag(request.caller!, id);
+    return reply.status(204).send();
+  });
+
+  app.get('/api/settings/roles', { preHandler: [preHandler, humanOnly] }, async (request) => {
+    return opts.service.roles(request.caller!);
+  });
+
+  app.put('/api/settings/roles/:role', { preHandler: [preHandler, humanOnly] }, async (request) => {
+    const { role } = roleParamsSchema.parse(request.params);
+    const body = roleBodySchema.parse(request.body);
+    return opts.service.setRoleCapabilities(request.caller!, role, body.capabilities);
   });
 }

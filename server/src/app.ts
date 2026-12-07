@@ -184,6 +184,14 @@ export function buildApp(config: AppConfig, options: BuildAppOptions = {}): Fast
     store: new TaskRepository(sqlite),
     bus,
     listProjects: () => readLocalProjects(config.projectsDir),
+    listAgentRoles: () => [
+      ...new Set(
+        registry
+          .readSync()
+          .agents.map((agent) => agent.role)
+          .filter((role): role is string => role !== undefined),
+      ),
+    ],
   });
   app.register(tasksRoutes, {
     service: tasks,

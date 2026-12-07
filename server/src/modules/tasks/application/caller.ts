@@ -40,3 +40,10 @@ export function requireCapability(
     });
   }
 }
+
+/** Settings are human-only: boss and agent callers never reach them. */
+export function requireHuman(caller: Caller): void {
+  if (caller.kind !== 'human') {
+    throw new AppError(403, 'human_only', 'only the human may change settings');
+  }
+}
