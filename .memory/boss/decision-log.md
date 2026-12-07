@@ -24,8 +24,9 @@
 > "apply without commit") are not statuses - they were retired because they
 > read as instructions and went stale the moment the work landed.
 >
-> Last updated: 2026-11-20 (v1.4.0 dashboard shipped; D39 corrected - the
-> Projects module is the rebuilt rail / list / flow-board UI, not an iframe;
+> Last updated: 2026-12-08 (D43 - the Projects module's task domain shipped in
+> v1.5.x on top of the 2026-11-20 baseline below; v1.4.0 dashboard shipped; D39
+> corrected - the Projects module is the rebuilt rail / list / flow-board UI, not an iframe;
 > system snapshot refreshed to the shipped shell; status vocabulary defined and
 > the retired "apply without commit" tag replaced by shipped shas; necessity
 > prune archived D02/D08/D09/D10/D14/D19/O10, then D35/D36/D38 on the human's
@@ -44,7 +45,8 @@
   (`.data/messages.db`, migrations applied at startup), internal event bus
   + SSE `/api/events`. Endpoints: `/send` (fan-out, `from: human|boss`),
   `/prompt` (webchat -> boss), `/webhook` (backward-compat), `/ui`
-  (dashboard), `/api/messages`, `/api/agents`. OpenCode server URL
+  (dashboard), `/api/messages`, `/api/agents`, `/api/tasks*` and `/api/settings/*`
+  (task board, D43), `/api/local-projects`. OpenCode server URL
   auto-discovered (`opencode service status`); auth = Basic
   `opencode:<password>` from `~/.config/opencode/service.json` (never in
   git).
@@ -352,6 +354,24 @@
   for lobby traffic - its UI lives in the OpenCode app, the dashboard shows
   nothing, the turn looks stuck, and neither the question nor the answer
   becomes a lobby row. - approved - shipped v1.5.0, question clause 2026-11-23
+
+- **D43** The Projects module gained a real task domain (spec:
+  `docs/superpowers/specs/2026-12-07-kanban-task-domain-design.md`; plan:
+  `docs/superpowers/plans/2026-12-07-kanban-task-domain.md`). Own module
+  `server/src/modules/tasks` (domain / application / infrastructure /
+  presentation) over SQLite tables `tasks`, `task_dependencies`, `task_events`,
+  `tags`, `role_permissions` (migration 0007, additive, seeded once while
+  empty); agents drive it over HTTP with their existing principal token
+  (`/api/tasks*`), actor always from the token; role capabilities replace
+  per-transition permissions and are human-writable only through
+  `/api/settings/*` (tags + capability matrix); dependencies gate forward moves
+  only, per-dependency `gate_status`, satisfied at-or-past by status index;
+  deletion is ownership-scoped (creator, or human/boss) and tells every
+  dependent in a comment; task events ride the existing bus and SSE, and the
+  board refetches on them (no optimistic patching). The web app lost
+  `lib/workitems.ts` and `lib/phases.ts`; vocabularies come from
+  `/api/tasks/meta`. Known gaps and deferred items: spec section 15. - approved
+  - shipped 3f65a0c
 
 ## Open items (system-level)
 

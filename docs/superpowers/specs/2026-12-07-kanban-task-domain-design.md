@@ -372,6 +372,27 @@ Sprints and backlog (the sprint axis); human write actions in the UI; per-transi
 permissions and ownership scoping beyond task delete; card reordering; cross-project
 dependencies; project-level current phase; the aggregated ALL board; the Office module.
 
+### 15.1 Known gaps left after the whole-branch review (do not rediscover)
+
+- **No UI affordance for edit or delete.** Humans act through the API; a per-card delete
+  button is the obvious next human-action step.
+- **`move` is read-check-write**, so two processes on one DB could last-write-wins. The
+  spec mandates one server per DB; a conditional `UPDATE ... WHERE status = ?` would
+  remove the class entirely.
+- **`#duplicateRef` matches a driver message substring** (a `shortcut:` comment records
+  it); switch to the driver's constraint metadata on an upgrade.
+- **Whitespace-only titles and comments are accepted**; `update({})` is a silent no-op.
+- **List reads run one dependency query per card** (N+1) - fine at current scale.
+- **Settings dialog polish**: Escape inside a rename input closes the dialog and drops
+  the draft; refusal text is not announced (`aria-live` missing); the two loads share a
+  `Promise.all` so a partial failure drops the successful half; delete has no confirm.
+- **The role slug pattern is narrower than the registry's** (`_` allowed there, not in
+  `PUT /api/settings/roles/:role`), so such a registry role can be listed but not edited.
+- **Chart of coverage gaps**: no rollback test (rollback leaves neither row nor event),
+  no App-level test for the module-refetch dependency.
+- **`web/test/use-messages.test.ts` flakes** under full parallel runs on the base branch
+  too; it passes in isolation. Investigate before it hides a real regression.
+
 ## 16. Known fragility
 
 - Gate comparison assumes the six statuses stay one ordered line. A `shortcut:` comment
