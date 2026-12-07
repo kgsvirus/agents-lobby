@@ -10,6 +10,7 @@ import { Rail, type Module } from './components/Rail';
 import { ChatNav } from './components/Sidebar';
 import { ProjectsNav } from './components/ProjectsSidebar';
 import { ProjectDetail } from './components/ProjectDetail';
+import { AddProjectDialog } from './components/AddProjectDialog';
 import { ChatFeed } from './components/ChatFeed';
 import { Composer } from './components/Composer';
 import { TypingIndicator } from './components/TypingIndicator';
@@ -216,6 +217,7 @@ export default function App() {
                 setPhaseIndex(Math.max(0, Math.min(phase, Math.max(0, phases.length - 1))));
                 setProjectsExpanded((prev) => new Set(prev).add(p));
               }}
+              onAddProject={() => setAddOpen(true)}
             />
           )}
         </SidebarContent>
@@ -257,18 +259,26 @@ export default function App() {
         </div>
 
         {module === 'projects' && (
-          <ProjectDetail
-            project={project}
-            phaseIndex={activePhase}
-            version={tasksVersion}
-            phases={phases}
-            statuses={meta?.statuses ?? []}
-            counts={project === null ? undefined : taskCounts[project]}
-            agents={agents}
-            lastActivity={lastActivity}
-            globalOffline={offline}
-            reloadKey={reloadKey}
-          />
+          <>
+            <ProjectDetail
+              project={project}
+              phaseIndex={activePhase}
+              version={tasksVersion}
+              phases={phases}
+              statuses={meta?.statuses ?? []}
+              counts={project === null ? undefined : taskCounts[project]}
+              agents={agents}
+              lastActivity={lastActivity}
+              globalOffline={offline}
+              reloadKey={reloadKey}
+              onAddProject={() => setAddOpen(true)}
+            />
+            <AddProjectDialog
+              open={addOpen}
+              onOpenChange={setAddOpen}
+              onChanged={refreshProjects}
+            />
+          </>
         )}
 
         {module === 'office' && (

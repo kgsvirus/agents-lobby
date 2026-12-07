@@ -45,6 +45,18 @@ const jsonResponse = (status: number, body: unknown): Response =>
     text: async () => JSON.stringify(body),
   }) as unknown as Response;
 
+// App-wide reads answered with empty successes so only the route under test
+// can fail.
+const appRoutes = (url: string): Response | null => {
+  if (url.startsWith('/api/messages')) return jsonResponse(200, { messages: [], hasMore: false });
+  if (url === '/api/agents') return jsonResponse(200, []);
+  if (url === '/api/last-activity') return jsonResponse(200, {});
+  if (url === '/api/tasks/meta')
+    return jsonResponse(200, { phases: [], statuses: [], tags: [], capabilities: [] });
+  if (url === '/api/tasks/counts') return jsonResponse(200, {});
+  return null;
+};
+
 const task = (over: Partial<TaskListItem> = {}): TaskListItem => ({
   id: 1,
   project: 'TaskFlow',
@@ -79,6 +91,7 @@ const detail = (props: Partial<React.ComponentProps<typeof ProjectDetail>> = {})
     counts={COUNTS}
     agents={AGENTS}
     lastActivity={{}}
+    onAddProject={() => {}}
     {...props}
   />
 );
@@ -98,6 +111,7 @@ const renderNav = (props: Partial<React.ComponentProps<typeof ProjectsNav>> = {}
       expanded={new Set<string>()}
       onToggleExpand={() => {}}
       onSelect={() => {}}
+      onAddProject={() => {}}
       {...props}
     />,
   );
@@ -214,9 +228,85 @@ describe('App projects sidebar', () => {
     expect(screen.queryByText('TaskFlow-main-integration')).toBeNull();
     expect(fetchMock.mock.calls.map(([url]) => url)).not.toContain('/api/local-projects');
   });
+
+  it('offers Add project from the sidebar header with no project selected', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string) => {
+        const handled = appRoutes(url);
+        if (handled !== null) return handled;
+        if (url === '/api/projects') return jsonResponse(200, []);
+        if (url === '/api/projects/available')
+          return jsonResponse(200, [{ name: 'ImmigApp', path: 'C:/x/ImmigApp' }]);
+        return jsonResponse(404, { error: { code: 'not_found', message: `unexpected ${url}` } });
+      }),
+    );
+    vi.stubGlobal('EventSource', vi.fn((url: string) => new FakeEventSource(url)));
+
+    render(<App />);
+    fireEvent.click(screen.getByLabelText('Projects'));
+
+    // Zero projects and nothing selected: the detail header is not rendered,
+    // so this control comes from the sidebar header.
+    expect(await screen.findByText('No projects found.')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Add project' }));
+
+    const available = await screen.findByRole('region', { name: 'Available' });
+    expect(within(available).getByText('ImmigApp')).toBeTruthy();
+  });
+
+  it('clears the projects failure banner after a successful add', async () => {
+    let reads = 0;
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string, init?: RequestInit) => {
+        const handled = appRoutes(url);
+        if (handled !== null) return handled;
+        if (url === '/api/projects') {
+          if (init?.method === 'POST')
+            return jsonResponse(201, { id: 2, name: 'ImmigApp', path: 'C:/x/ImmigApp' });
+          reads += 1;
+          // The first read fails; the dialog's own read and the refresh after
+          // the add succeed.
+          return reads === 1
+            ? jsonResponse(500, { error: { code: 'down', message: 'down' } })
+            : jsonResponse(200, reads === 2 ? [] : [{ id: 2, name: 'ImmigApp', path: 'C:/x/ImmigApp' }]);
+        }
+        if (url === '/api/projects/available')
+          return jsonResponse(200, [{ name: 'ImmigApp', path: 'C:/x/ImmigApp' }]);
+        return jsonResponse(404, { error: { code: 'not_found', message: `unexpected ${url}` } });
+      }),
+    );
+    vi.stubGlobal('EventSource', vi.fn((url: string) => new FakeEventSource(url)));
+
+    render(<App />);
+    fireEvent.click(screen.getByLabelText('Projects'));
+
+    expect(await screen.findByText(/Can't reach the lobby API/)).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Add project' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Add ImmigApp' }));
+
+    // refreshProjects succeeded, so the projects flag is cleared.
+    await waitFor(() => expect(screen.queryByText(/Can't reach the lobby API/)).toBeNull());
+    expect(reads).toBe(3);
+  });
 });
 
 describe('ProjectDetail', () => {
+  it('offers Add project in the project header instead of Add agent', () => {
+    stubTasks([]);
+    const onAddProject = vi.fn();
+    renderDetail({ onAddProject });
+
+    expect(screen.queryByText('Add agent')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Add project' }));
+    expect(onAddProject).toHaveBeenCalledTimes(1);
+    expect((screen.getByRole('button', { name: 'Open folder' }) as HTMLButtonElement).disabled).toBe(
+      true,
+    );
+  });
+
   it('renders the board from the API, not the seed', async () => {
     stubTasks([
       task({ id: 1, title: 'Define the agent registry contract' }),

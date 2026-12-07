@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { ChevronDown, ChevronRight, Folder, LayoutGrid } from 'lucide-react';
 import type { Agent } from '../lib/api';
 import { hh } from '../lib/api';
+import { Button } from './ui/button';
 
 interface Props {
   projects: string[];
@@ -18,6 +19,8 @@ interface Props {
   expanded: Set<string>;
   onToggleExpand: (project: string) => void;
   onSelect: (project: string, phase: number) => void;
+  /** Opens the Add project dialog; lives in the header so it exists with zero projects. */
+  onAddProject: () => void;
 }
 
 // Projects → phases. The chevron sits at the far right of the project row
@@ -35,6 +38,7 @@ export function ProjectsNav({
   expanded,
   onToggleExpand,
   onSelect,
+  onAddProject,
 }: Props) {
   const [query, setQuery] = useState('');
   const q = query.trim().toLowerCase();
@@ -62,6 +66,9 @@ export function ProjectsNav({
       <div className="flex h-12 shrink-0 items-center gap-2 border-b border-border px-3.5">
         <h2 className="text-sm font-semibold text-foreground">Projects</h2>
         <span className="ml-auto text-[11px] text-muted-foreground">{projects.length}</span>
+        <Button variant="ghost" size="sm" onClick={onAddProject}>
+          Add project
+        </Button>
       </div>
 
       <div className="px-3 pt-3 pb-2">
