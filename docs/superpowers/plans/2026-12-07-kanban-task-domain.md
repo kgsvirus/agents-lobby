@@ -139,7 +139,7 @@ Add one `shortcut:` comment in `gates.ts`: the comparison assumes the six status
 - [ ] **Step 4: Run the tests to verify they pass**
 
 Run: `npm test -- tasks-domain`
-Expected: PASS, 8 tests.
+Expected: PASS, 7 tests (3 vocabulary + 4 gate).
 
 - [ ] **Step 5: Commit**
 
@@ -207,7 +207,7 @@ Expected: FAIL - `seedTaskDefaults` not found (and the tables do not exist yet).
 
 - [ ] **Step 3: Add the tables and generate the migration**
 
-In `schema.ts`, following the existing `sqliteTable` style: `tasks` (id integer PK autoincrement, project text, phase integer, title text, description text, assignee text, status text, tag_id integer, external_ref text, created_at text, updated_at text), a partial unique index on `(project, external_ref)` where `external_ref IS NOT NULL`, `task_dependencies` (task_id, depends_on_task_id, gate_status default `Done`, composite PK), `task_events` (id PK, task_id, actor, actor_kind, kind, field, old_value, new_value, body, ts), `tags` (id PK, name unique), `role_permissions` (role, capability, composite PK).
+In `schema.ts`, following the existing `sqliteTable` style: `tasks` (id integer PK autoincrement, project text, phase integer, title text, description text, assignee text, status text, tag_id integer, external_ref text, created_at text, updated_at text), a plain unique index on `(project, external_ref)` (SQLite treats NULLs as distinct, so no partial clause is needed), `task_dependencies` (task_id, depends_on_task_id, gate_status default `Done`, composite PK), `task_events` (id PK, task_id, actor, actor_kind, kind, field, old_value, new_value, body, ts), `tags` (id PK, name unique), `role_permissions` (role, capability, composite PK).
 
 Generate: `npm run db:generate -w server` -> a new `0007_*.sql`. Read it: it must be additive (CREATE TABLE / CREATE INDEX only, no DROP of existing objects).
 

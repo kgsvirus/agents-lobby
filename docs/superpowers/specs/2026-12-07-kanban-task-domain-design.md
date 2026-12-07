@@ -91,7 +91,8 @@ Both lists live in the server domain and are exposed to clients through
 | `external_ref` | text null | optional caller-supplied idempotency key |
 | `created_at`, `updated_at` | text ISO | `updated_at` on every mutation |
 
-Unique index on `(project, external_ref)` where `external_ref` is not null.
+Unique index on `(project, external_ref)`, plain rather than partial: SQLite treats
+NULLs as distinct, so tasks without an `external_ref` do not collide.
 Column order in a board column is `created_at ASC`; there is no `position` column in v1.
 
 ### 6.3 `task_dependencies`
@@ -202,8 +203,8 @@ is the human by definition).
 | GET | `/api/tasks/counts` | - | read |
 | GET | `/api/tasks?project=&phase=&status=&assignee=&tag=` | - | read |
 | GET | `/api/tasks/:id` | - | read |
-| POST | `/api/tasks` | `{ project, phase, title, description?, assignee?, tag_id?, external_ref?, dependencies?: [{ depends_on_task_id, gate_status? }] }` | create |
-| PATCH | `/api/tasks/:id` | `{ title?, description?, assignee?, tag_id? }` | update |
+| POST | `/api/tasks` | `{ project, phase, title, description?, assignee?, tag_id?, external_ref?, dependencies?: [{ depends_on_task_id, gate_status? }] }` | create, plus assign when `assignee` is set |
+| PATCH | `/api/tasks/:id` | `{ title?, description?, assignee?, tag_id? }` | update, plus assign when `assignee` is in the body |
 | POST | `/api/tasks/:id/move` | `{ to_status, expected_status }` | move |
 | POST | `/api/tasks/:id/comments` | `{ body }` | comment |
 | POST | `/api/tasks/:id/dependencies` | `{ depends_on_task_id, gate_status? }` | update |
@@ -226,10 +227,12 @@ Response shapes:
   for every project that has tasks (one call feeds the sidebar and the metrics strip).
 - `GET /api/tasks/meta`: `{ phases: string[], statuses: string[], tags: Tag[], capabilities: string[] }`
   (capabilities = the caller's).
-- `GET /api/settings/roles` returns one row per role in the matrix **plus any role the
-  registry carries with no capabilities** (so a new role can be granted); `PUT` upserts a
-  row. `human` is immutable - always all six, `PUT` refused with `409 immutable_role` -
-  so the board cannot be locked out of itself. `boss` is editable.
+- `GET /api/settings/roles` returns one row per role in the union of the eight
+  known roles, the stored matrix rows and the registry's roles (capabilities `[]`
+  when a role has no stored rows), so a role emptied through `PUT` stays visible and
+  can be granted again; `PUT` upserts a row. `human` is immutable - always all six,
+  `PUT` refused with `409 immutable_role` - so the board cannot be locked out of
+  itself. `boss` is editable.
 
 `external_ref` duplicate returns `409 duplicate_ref` with the existing task id.
 

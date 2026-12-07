@@ -14,8 +14,9 @@ for cross-project work.
 - **Projects module** — every project expands to the eight standard phases
   (Planning → Maintenance) and each phase opens one flow board: six statuses,
   header search, grouped filters (status / agent / tag) and a live item count.
-  Seeded items stand in until a work-item store exists, and the board marks
-  them `sample`
+  Items are real work items in SQLite, driven by agents over the HTTP API with
+  their principal token and refetched live as task events arrive; the Settings
+  menu (`Tags & roles…`) manages the tag list and per-role capabilities
 - **Live activity** — the chat shows who is thinking, typing or working (per
   the selected view) above the composer, with a wave-dots animation
 - **Markdown messages** — agent and boss messages render as markdown (GFM:
