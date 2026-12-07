@@ -69,4 +69,16 @@ describe('useTaskEvents', () => {
 
     expect(es.closed).toBe(true);
   });
+
+  it('drops the pending bump when deactivated before the window ends', () => {
+    const { result, rerender } = renderHook(({ active }) => useTaskEvents(active), {
+      initialProps: { active: true },
+    });
+
+    act(() => last().emit('task.created', '{}'));
+    rerender({ active: false });
+    act(() => vi.advanceTimersByTime(100));
+
+    expect(result.current).toBe(0);
+  });
 });

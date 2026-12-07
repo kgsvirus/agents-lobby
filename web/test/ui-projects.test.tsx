@@ -2,7 +2,7 @@
 // Projects list: project rows carry the chevron, phases hang under them; the
 // board renders the task API, never a seed.
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { ProjectsNav } from '../src/components/ProjectsSidebar';
 import { ProjectDetail } from '../src/components/ProjectDetail';
 import type { Agent } from '../src/lib/api';
@@ -68,19 +68,21 @@ const stubTasks = (items: TaskListItem[], project = 'TaskFlow', phase = 0) =>
     ),
   );
 
+const detail = (props: Partial<React.ComponentProps<typeof ProjectDetail>> = {}) => (
+  <ProjectDetail
+    project="TaskFlow"
+    phaseIndex={0}
+    phases={PHASES}
+    statuses={STATUSES}
+    counts={COUNTS}
+    agents={AGENTS}
+    lastActivity={{}}
+    {...props}
+  />
+);
+
 const renderDetail = (props: Partial<React.ComponentProps<typeof ProjectDetail>> = {}) =>
-  render(
-    <ProjectDetail
-      project="TaskFlow"
-      phaseIndex={0}
-      phases={PHASES}
-      statuses={STATUSES}
-      counts={COUNTS}
-      agents={AGENTS}
-      lastActivity={{}}
-      {...props}
-    />,
-  );
+  render(detail(props));
 
 const renderNav = (props: Partial<React.ComponentProps<typeof ProjectsNav>> = {}) =>
   render(
@@ -235,5 +237,50 @@ describe('ProjectDetail', () => {
     expect(await screen.findByText(/Can't reach the lobby API/)).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
     expect(await screen.findByText('Back after retry')).toBeTruthy();
+  });
+
+  it('refetches on a version bump without blanking the board', async () => {
+    let resolveSecond: (value: Response) => void = () => {};
+    const second = new Promise<Response>((resolve) => {
+      resolveSecond = resolve;
+    });
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(jsonResponse(200, [task({ id: 1, title: 'Before the event' })]))
+      .mockReturnValueOnce(second);
+    vi.stubGlobal('fetch', fetchMock);
+    const { rerender } = renderDetail({ version: 0 });
+
+    expect(await screen.findByText('Before the event')).toBeTruthy();
+
+    rerender(detail({ version: 1 }));
+
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(fetchMock.mock.calls[1][0]).toBe('/api/tasks?project=TaskFlow&phase=0');
+    // The old cards stay on screen until the fresh list lands.
+    expect(screen.getByText('Before the event')).toBeTruthy();
+
+    await act(async () => {
+      resolveSecond(jsonResponse(200, [task({ id: 2, title: 'After the event' })]));
+    });
+
+    expect(await screen.findByText('After the event')).toBeTruthy();
+    expect(screen.queryByText('Before the event')).toBeNull();
+  });
+
+  it('keeps the last cards and shows the banner when a live refetch fails', async () => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(jsonResponse(200, [task({ id: 1, title: 'Survives the failure' })]))
+      .mockRejectedValueOnce(new Error('offline'));
+    vi.stubGlobal('fetch', fetchMock);
+    const { rerender } = renderDetail({ version: 0 });
+
+    expect(await screen.findByText('Survives the failure')).toBeTruthy();
+
+    rerender(detail({ version: 1 }));
+
+    expect(await screen.findByText(/Can't reach the lobby API/)).toBeTruthy();
+    expect(screen.getByText('Survives the failure')).toBeTruthy();
   });
 });
