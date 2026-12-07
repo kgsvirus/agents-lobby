@@ -14,6 +14,7 @@ import { wireMessageSchema, type WireMessage } from './shared/schemas/wire.js';
 import { registerErrorHandler } from './api/plugins/error-handler.js';
 import { healthRoutes } from './api/routes/health.js';
 import { eventsRoutes } from './api/routes/events.js';
+import { boardRoutes } from './api/routes/board.js';
 import { uiRoutes, defaultUiRoot } from './api/routes/ui.js';
 import { createOpenCodeIntegration, type OpenCodeIntegration } from './integrations/opencode/index.js';
 // The session resolver comes through the adapter's ENTRY SURFACE (the
@@ -247,6 +248,8 @@ export function buildApp(config: AppConfig, options: BuildAppOptions = {}): Fast
   // /ui static serving (decision 2): the web/ Next.js export, bridge cache
   // semantics. Missing export dir → per-file 404s (bridge's failed readFile).
   app.register(uiRoutes, { rootDir: config.uiDir ?? defaultUiRoot() });
+  // The task board contract, served so an agent in another worktree can fetch it.
+  app.register(boardRoutes, { rootDir: config.lobbyRoot });
 
   // The Phase 3 event-stream sink: normalized events flow into the chat
   // application (boss-only capture, echo suppression, per-turn reply archive).
