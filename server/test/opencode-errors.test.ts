@@ -42,7 +42,7 @@ describe('toPortError (neutral error contract at the port boundary)', () => {
     errSpy.mockRestore();
   });
 
-  it('PortError itself carries only code + message — no transport fields, no cause', () => {
+  it('PortError itself carries only code + message - no transport fields, no cause', () => {
     const err = new PortError('unavailable', 'op failed (unavailable)');
     // `message`/`stack` are non-enumerable own props on Error; `name`/`code`
     // are the assigned own fields. Enumerability itself proves nothing extra

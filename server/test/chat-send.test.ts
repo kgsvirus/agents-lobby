@@ -1,8 +1,8 @@
-// Chat application — /send fan-out equivalence (bridge.mjs:390-443 port):
+// Chat application - /send fan-out equivalence (bridge.mjs:390-443 port):
 // target resolution (all / name / array), per-target prompt with the
 // Human:/Boss: prefix, Promise.allSettled sent/skipped accounting, the saved
 // row's `to` = joined SUCCESSFUL targets, and error isolation. Fake prompt
-// port — no live server.
+// port - no live server.
 import { describe, expect, it } from 'vitest';
 import { AppError } from '../src/shared/errors/index.js';
 import { exampleRegistry, fakeOpenCode, fakeRegistry, makeChatFixture } from './chat-fakes.js';
@@ -14,7 +14,7 @@ function savedRows(fixture: ReturnType<typeof makeChatFixture>): WireMessage[] {
   return fixture.store.query({ view: 'all', after: 0, before: 0, limit: 1000, agents: [] }).rows as WireMessage[];
 }
 
-describe('ChatService.sendMessage — fan-out (bridge.mjs:390-443)', () => {
+describe('ChatService.sendMessage - fan-out (bridge.mjs:390-443)', () => {
   it('to=all prompts every registry agent with the Boss: prefix and saves the row', async () => {
     const f = makeChatFixture(registry);
     const result = await f.service.sendMessage({ to: 'all', message: 'status update' });
@@ -48,7 +48,7 @@ describe('ChatService.sendMessage — fan-out (bridge.mjs:390-443)', () => {
     expect(f.opencode.promptCalls.map((c) => c.sessionId)).toEqual(['ses_taskflow', 'ses_immigapp']);
   });
 
-  it('DUPLICATE agent names: target resolution matches ALL entries — both sessions prompted, name repeated in sent (bridge.mjs:404-408,420-424 map the whole array)', async () => {
+  it('DUPLICATE agent names: target resolution matches ALL entries - both sessions prompted, name repeated in sent (bridge.mjs:404-408,420-424 map the whole array)', async () => {
     const twins = fakeRegistry({
       serverUrl: null,
       boss: null,

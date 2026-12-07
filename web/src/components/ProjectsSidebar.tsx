@@ -45,7 +45,7 @@ export function ProjectsNav({
 
   const agentsOf = (project: string) => agents.filter((a) => a.project === project);
   const stampOf = (project: string) => {
-    // /api/last-activity has no project:* keys — aggregate the project's agents.
+    // /api/last-activity has no project:* keys - aggregate the project's agents.
     const ts = agentsOf(project)
       .map((a) => lastActivity[`agent:${a.name}`] ?? '')
       .filter(Boolean)
@@ -80,7 +80,7 @@ export function ProjectsNav({
         <input
           value={query}
           onChange={(e) => setQuery(e.target.value)}
-          placeholder="Search projects and phases…"
+          placeholder="Search projects and phases..."
           className="h-8 w-full rounded-lg border border-border bg-background px-2.5 text-xs text-foreground placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none"
         />
       </div>
@@ -124,7 +124,7 @@ export function ProjectsNav({
                     </span>
                     <span className="mt-0.5 block truncate text-[11px] text-muted-foreground">
                       {list.length > 0
-                        ? `${list.length} agent${list.length === 1 ? '' : 's'} · last activity ${stampOf(project) || '—'}`
+                        ? `${list.length} agent${list.length === 1 ? '' : 's'} · last activity ${stampOf(project) || '-'}`
                         : 'No agents registered'}
                     </span>
                   </span>

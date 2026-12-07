@@ -1,4 +1,4 @@
-// Chat presentation — HTTP shape tests via Fastify .inject(): /api/messages
+// Chat presentation - HTTP shape tests via Fastify .inject(): /api/messages
 // (three view forms + after/limit + 400 envelopes), /api/last-activity, /send
 // + /prompt shapes and the optional bearer gate. Registry semantics are the
 // bridge's: agents.json is RE-READ per request, so a file swap between
@@ -181,7 +181,7 @@ describe('GET /api/last-activity', () => {
   });
 
   // Registry names are z.string().min(1): an apostrophe (O'Reilly) is legal and
-  // used to be string-interpolated into a SQL literal — breaking the query and,
+  // used to be string-interpolated into a SQL literal - breaking the query and,
   // with crafted names, altering it. Labels must be bound as parameters.
   it('registry names with apostrophes/quotes do not break /api/last-activity', async () => {
     const ctx = setup({
@@ -226,7 +226,7 @@ describe('POST /send', () => {
     }
   });
 
-  it('error shapes: 400 empty message, 400 bad sender, 404 no targets — shared envelope', async () => {
+  it('error shapes: 400 empty message, 400 bad sender, 404 no targets - shared envelope', async () => {
     const ctx = setup({ registry: REAL_REGISTRY });
     try {
       await ctx.app.ready();
@@ -253,7 +253,7 @@ describe('POST /send', () => {
       const res = await ctx.app.inject({ method: 'POST', url: '/send', payload: { to: [], message: 'x' } });
       // RULED (Phase 6): the shared ENVELOPE stays; the legacy MESSAGE TEXT
       // must stay byte-identical to the bridge (`no matching agents for: ` +
-      // JSON.stringify(to)) — pinned here exactly, envelope shape included.
+      // JSON.stringify(to)) - pinned here exactly, envelope shape included.
       expect(res.statusCode).toBe(404);
       expect(res.json()).toEqual({ error: { code: 'no_targets', message: 'no matching agents for: []' } });
       expect(ctx.opencode.promptCalls).toEqual([]);
@@ -360,7 +360,7 @@ describe('POST /prompt', () => {
   });
 });
 
-describe('optional bearer auth (decision 4) — /send + /prompt only', () => {
+describe('optional bearer auth (decision 4) - /send + /prompt only', () => {
   it('gates /send and /prompt when a token is configured; reads stay open', async () => {
     const ctx = setup({ registry: REAL_REGISTRY, authToken: true });
     try {
@@ -450,7 +450,7 @@ describe('chat sink wiring through the composition root', () => {
     try {
       await ctx.app.ready();
       // Make ingest fail: the sink callback must propagate the rejection so
-      // the adapter's pumpSseStream catch logs it and the stream continues —
+      // the adapter's pumpSseStream catch logs it and the stream continues -
       // a `void` here would swallow it into an unhandled rejection instead.
       const chat = ctx.app.chat;
       const original = chat.handleEvent.bind(chat);

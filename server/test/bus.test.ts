@@ -142,9 +142,9 @@ describe('EventBus', () => {
       }),
     ).toThrow('rollback');
 
-    // No live emission…
+    // No live emission...
     expect(seen).toEqual([]);
-    // …and no persisted record a later replay could resurrect.
+    // ...and no persisted record a later replay could resurrect.
     expect(bus.replay(0)).toEqual([]);
     expect(sqlite.prepare('SELECT COUNT(*) AS n FROM events').get()).toEqual({ n: 0 });
     expect(sqlite.prepare('SELECT COUNT(*) AS n FROM messages').get()).toEqual({ n: 0 });
@@ -182,7 +182,7 @@ describe('EventBus', () => {
     let retained: ((type: 'message.created', payload: WireMessage) => BusEvent) | undefined;
     bus.transaction((persist) => {
       retained = persist;
-      return persist('message.created', wire(1)); // id 1 — committed + emitted
+      return persist('message.created', wire(1)); // id 1 - committed + emitted
     });
     expect(seen.map((event) => event.id)).toEqual([1]);
 
@@ -200,19 +200,19 @@ describe('EventBus', () => {
     let stale: ((type: 'message.created', payload: WireMessage) => BusEvent) | undefined;
     bus.transaction((persist) => {
       stale = persist;
-      persist('message.created', wire(1)); // id 1 — committed + emitted
+      persist('message.created', wire(1)); // id 1 - committed + emitted
       return null;
     });
     expect(seen.map((event) => event.id)).toEqual([1]);
 
     // Retained handle called while a DIFFERENT transaction is active: a shared
-    // "some callback active" flag would accept it — event id 2 would commit in
+    // "some callback active" flag would accept it - event id 2 would commit in
     // tx B but append to tx A's dead queue (no fan-out; a later higher id moves
     // an SSE cursor past it). Each handle must be bound to its own transaction.
     expect(() =>
       bus.transaction((persist) => {
         expect(() => stale?.('message.created', wire(2))).toThrow(/persist handle used outside/);
-        persist('agent.status_changed', { name: 'dev', status: 'busy' }); // id 2 — tx B's own handle works
+        persist('agent.status_changed', { name: 'dev', status: 'busy' }); // id 2 - tx B's own handle works
         return null;
       }),
     ).not.toThrow();
@@ -254,7 +254,7 @@ describe('EventBus', () => {
     let lateError: Error | undefined;
     const attempted = async (): Promise<unknown> =>
       bus.transaction(async (persist) => {
-        persist('message.created', wire(1)); // sync prefix — better-sqlite3 rolls this back
+        persist('message.created', wire(1)); // sync prefix - better-sqlite3 rolls this back
         await Promise.resolve(); // continuation runs after the transaction attempt failed
         try {
           persist('message.created', wire(2)); // dead handle

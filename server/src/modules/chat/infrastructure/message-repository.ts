@@ -1,4 +1,4 @@
-// Chat infrastructure — message repository (modules/chat/infrastructure).
+// Chat infrastructure - message repository (modules/chat/infrastructure).
 //
 // Verbatim port of store.mjs's SQL semantics over the SAME table
 // (messages) using the raw better-sqlite3 handle (the same pattern the event
@@ -20,12 +20,12 @@ const ROW_COLS = 'id, ts AS time, sender AS "from", receiver AS "to", body AS te
 /** Duplicate-capture window around the INCOMING capture time (work order
  *  Task 1.2; final-review fix 1). Live evidence: canonical rows 1461/1462 and
  *  1463/1464 were 1-4 ms apart duplicates while two server instances captured
- *  the same event — each instance stamps its own capture time on one machine
+ *  the same event - each instance stamps its own capture time on one machine
  *  with one clock, so the guard only has to cover that few-ms offset. 100 ms is
  *  ~25x the observed skew, and 50x narrower than the previous 5 s, which
  *  swallowed DELIBERATE repeats ("yes" ... "yes" seconds apart).
  *
- *  shortcut: content + capture-time identity, NOT a source event id — the
+ *  shortcut: content + capture-time identity, NOT a source event id - the
  *  normalized capture event carries no upstream id (`ts` is this instance's
  *  capture time, integrations/opencode/events.ts:39-41), so two identical
  *  bodies captured within 100 ms by the same sender are still treated as one
@@ -62,7 +62,7 @@ export class ChatMessageRepository implements ChatMessageStore {
     );
     // Duplicate-capture lookup (work order Task 1.2; review fixes 3-4). The
     // db-level check is the choke point every event-capture insert goes
-    // through and holds ACROSS connections — two connections to one file are
+    // through and holds ACROSS connections - two connections to one file are
     // the dual-instance failure mode (an in-process set would not cover it).
     // Serialization across connections comes from the ingest transaction's
     // BEGIN IMMEDIATE (bus.ts) + the connection busy_timeout (client.ts):
@@ -86,10 +86,10 @@ export class ChatMessageRepository implements ChatMessageStore {
     // Duplicate-capture guard (work order Task 1.2; review fix 3): applies
     // ONLY to OpenCode event captures (the listener path). A second capture
     // of the SAME event (identical sender + null-safe receiver + body within
-    // the capture-skew window) is SKIPPED + logged — nothing stored, the
+    // the capture-skew window) is SKIPPED + logged - nothing stored, the
     // original row untouched; the original row is returned so the ingest
     // transaction keeps its shape, and `inserted:false` lets the caller skip
-    // the message.created event (no creation happened — final-review fix 4).
+    // the message.created event (no creation happened - final-review fix 4).
     // Explicit inserts (/send fan-out, legacy /webhook) never dedup: two
     // identical DELIBERATE sends are two real messages.
     if (dedupEventCapture) {
@@ -197,7 +197,7 @@ export class ChatMessageRepository implements ChatMessageStore {
       .prepare(`SELECT ${ROW_COLS} FROM messages ${where} ${order} LIMIT ?`)
       .all(...params_, params.limit + 1) as RawWireRow[];
     // hasMore = an extra row exists in the fetch direction (upward: older
-    // remain; catch-up: newer remain — the UI keeps refetching until false).
+    // remain; catch-up: newer remain - the UI keeps refetching until false).
     const hasMore = rows.length > params.limit;
     if (hasMore) rows = rows.slice(0, params.limit);
     if (descending || params.after === 0) rows = rows.reverse();
@@ -205,7 +205,7 @@ export class ChatMessageRepository implements ChatMessageStore {
   }
 
   /** The connection's current SQLite busy_timeout (ms). SQLite names the
-   *  `PRAGMA busy_timeout` result column `timeout` — NOT `busy_timeout`;
+   *  `PRAGMA busy_timeout` result column `timeout` - NOT `busy_timeout`;
    *  reading the wrong name yields undefined and a 0 fallback, which would
    *  silently turn the busy handler off. */
   busyTimeout(): number {

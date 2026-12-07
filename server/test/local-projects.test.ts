@@ -1,9 +1,9 @@
-// GET /api/local-projects — decision-2 compatibility route (Task-1 ledger
+// GET /api/local-projects - decision-2 compatibility route (Task-1 ledger
 // ruling). Expectations mirror the root test/local-projects.test.mjs fixtures
 // against the bridge's route semantics (bridge.mjs:328-339): 200 + subdirs
 // only (dot-entries and files excluded), missing dir → [] (ENOENT is not an
 // error), any other readdir failure → 500 with the bridge's exact message
-// inside the shared envelope (standing ruling). Query strings are ALLOWED —
+// inside the shared envelope (standing ruling). Query strings are ALLOWED -
 // the bridge matches the URL pathname only.
 import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { promises as fsp } from 'node:fs';
@@ -22,7 +22,7 @@ function setup(opts: { projectsDir?: string } = {}) {
 }
 
 describe('GET /api/local-projects', () => {
-  it('lists subdirectories only — dot-entries and files excluded (root-test fixture)', async () => {
+  it('lists subdirectories only - dot-entries and files excluded (root-test fixture)', async () => {
     const { app, projectsDir } = setup();
     try {
       mkdirSync(join(projectsDir, 'TaskFlow'), { recursive: true });
@@ -37,7 +37,7 @@ describe('GET /api/local-projects', () => {
   });
 
   it('missing dir resolves to [] instead of failing (bridge ENOENT rule)', async () => {
-    // The default projectsDir path is never created in this test — ENOENT.
+    // The default projectsDir path is never created in this test - ENOENT.
     const { app } = setup();
     try {
       const res = await app.inject({ method: 'GET', url: '/api/local-projects' });

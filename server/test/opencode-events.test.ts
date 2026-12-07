@@ -101,7 +101,7 @@ describe('normalizeServerEvent', () => {
     expect(normalizeServerEvent({ type: 'session.inbox.enqueued', data: { sessionID: 'ses_boss', item: { type: 'user', payload: { text: 1 } } } }, resolver)).toBeNull();
   });
 
-  it('keeps extra envelope/data fields (loose objects — the bridge never restricts the shape)', () => {
+  it('keeps extra envelope/data fields (loose objects - the bridge never restricts the shape)', () => {
     const raw = {
       type: 'session.text.ended',
       data: { sessionID: 'ses_boss', text: 'ok', extraField: { nested: true } },
@@ -133,7 +133,7 @@ describe('pumpSseStream (bridge.mjs:146-159 port)', () => {
     expect(raws).toEqual([{ type: 'a' }, { type: 'b' }, { type: 'c' }]);
   });
 
-  it('tolerates a space after the colon and drops an unterminated trailing line (bridge.mjs:146-151 — the buffer remainder is never flushed, matching the bridge)', async () => {
+  it('tolerates a space after the colon and drops an unterminated trailing line (bridge.mjs:146-151 - the buffer remainder is never flushed, matching the bridge)', async () => {
     const raws = await collect(['data: {"type":"y"}\n', 'data: {"type":"z"}']); // no trailing newline → dropped
     expect(raws).toEqual([{ type: 'y' }]);
   });

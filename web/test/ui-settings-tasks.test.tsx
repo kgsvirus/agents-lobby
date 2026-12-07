@@ -142,17 +142,17 @@ describe('Rail settings entry', () => {
       <Rail module="chat" onModule={() => {}} theme="dark" onTheme={() => {}} />,
     );
     fireEvent.click(screen.getByRole('button', { name: 'Settings' }));
-    await screen.findByText('Connection…');
+    await screen.findByText('Connection...');
     await waitFor(() => {
       expect(agentFetch.mock.calls.some(([url]) => url === '/api/principal')).toBe(true);
     });
-    expect(screen.queryByText('Tags & roles…')).toBeNull();
+    expect(screen.queryByText('Tags & roles...')).toBeNull();
     first.unmount();
 
     stubPrincipal('human');
     render(<Rail module="chat" onModule={() => {}} theme="dark" onTheme={() => {}} />);
     fireEvent.click(screen.getByRole('button', { name: 'Settings' }));
-    expect(await screen.findByText('Tags & roles…')).toBeTruthy();
+    expect(await screen.findByText('Tags & roles...')).toBeTruthy();
   });
 
   it('shows the menu entry in open mode', async () => {
@@ -166,6 +166,6 @@ describe('Rail settings entry', () => {
     );
     render(<Rail module="chat" onModule={() => {}} theme="dark" onTheme={() => {}} />);
     fireEvent.click(screen.getByRole('button', { name: 'Settings' }));
-    expect(await screen.findByText('Tags & roles…')).toBeTruthy();
+    expect(await screen.findByText('Tags & roles...')).toBeTruthy();
   });
 });

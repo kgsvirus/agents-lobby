@@ -1,4 +1,4 @@
-// Static serving of the web/ Next.js export at /ui (decision 2 — URL parity
+// Static serving of the web/ Next.js export at /ui (decision 2 - URL parity
 // with the bridge at cutover: the bridge serves dist/ at /ui, bridge.mjs
 // 220-253). Byte-parity with the bridge's handler:
 //   - /ui            → index.html; /ui/<rel> → the file under the export dir

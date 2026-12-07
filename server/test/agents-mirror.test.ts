@@ -136,7 +136,7 @@ describe('per-request re-read mirror refresh (Phase 2 ruling)', () => {
       });
       const after = await ctx.app.inject({ method: 'GET', url: '/api/agents' });
       expect(after.statusCode).toBe(200);
-      // The RESPONSE body itself must reflect the change, in file order — a
+      // The RESPONSE body itself must reflect the change, in file order - a
       // stale/pre-re-read response fails this test.
       expect(after.json()).toEqual([
         { name: 'taskflow', project: 'TaskFlow' },

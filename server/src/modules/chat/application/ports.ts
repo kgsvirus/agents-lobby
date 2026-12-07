@@ -1,4 +1,4 @@
-// Chat application — port interfaces (modules/chat/application).
+// Chat application - port interfaces (modules/chat/application).
 //
 // The application orchestrates in domain terms only. Persistence (drizzle/raw
 // SQLite), the agents.json file, and the OpenCode transport live behind these
@@ -25,7 +25,7 @@ export interface ChatMessageStore {
    *  message.created event must commit atomically). `dedupEventCapture` arms
    *  the duplicate-capture guard and is passed ONLY by the OpenCode-listener
    *  capture path: deliberate inserts (/send fan-out, legacy /webhook) are
-   *  never deduped — history must agree with the prompts actually delivered.
+   *  never deduped - history must agree with the prompts actually delivered.
    *  A skipped duplicate returns the EXISTING row with `inserted:false`; the
    *  caller must then persist no message.created (nothing was created). */
   insert(
@@ -34,13 +34,13 @@ export interface ChatMessageStore {
   ): { readonly row: WireMessageRow; readonly inserted: boolean };
   /** The connection's current SQLite busy_timeout (ms). The ingest retry
    *  saves it, caps each retry attempt to the remaining budget, and RESTORES
-   *  it afterwards (review round 5) — the connection is SHARED with the
+   *  it afterwards (review round 5) - the connection is SHARED with the
    *  registry mirror transactions, which have no retry loop. The
    *  read-cap-restore section is serialized per service (async ingest chain,
    *  final-review fix round 2) so an overlapping save never snapshots another
    *  save's temporary cap as its "original" value. */
   busyTimeout(): number;
-  /** Sets the connection's busy_timeout (ms) — used by the ingest retry to
+  /** Sets the connection's busy_timeout (ms) - used by the ingest retry to
    *  cap an attempt's driver wait and to restore the saved value. */
   setBusyTimeout(ms: number): void;
   query(params: MessageQuery & { readonly agents: readonly string[] }): MessagePage;
@@ -79,7 +79,7 @@ export interface RegistrySnapshot {
   readonly agents: readonly RegistryEntry[];
 }
 
-/** Registry port (bridge-faithful re-read semantics — Coordinator Phase 2
+/** Registry port (bridge-faithful re-read semantics - Coordinator Phase 2
  *  ruling): every read() re-reads agents.json AND refreshes the db mirror
  *  table, so agents added at runtime are usable without a restart. The sync
  *  raw loader feeds the Phase 3 session resolver (per-event-line re-read). */

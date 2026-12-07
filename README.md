@@ -2,49 +2,49 @@
 
 A communication hub for OpenCode agents across projects. The **boss agent**
 (the Agents-Lobby session) talks to project-head agents; every project keeps
-its own agents and sessions. One boss, many projects — the hub-and-spoke model
+its own agents and sessions. One boss, many projects - the hub-and-spoke model
 for cross-project work.
 
 ## Features
 
-- **Web dashboard** at `/ui` (see "Running" for the address) — a module rail,
+- **Web dashboard** at `/ui` (see "Running" for the address) - a module rail,
   a conversation list with last-message previews and search, a breadcrumb bar,
   messenger-style chat, recipient picker, Dark/Light theme (defaults to your
   system preference)
-- **Projects module** — the sidebar lists the projects you registered, each
+- **Projects module** - the sidebar lists the projects you registered, each
   expanding to the eight standard phases (Planning → Maintenance); a phase opens
   its flow board with six statuses, header search, grouped filters (status /
   agent / tag) and a live item count. Items are real work items in SQLite,
   created and moved by agents over the HTTP API with their principal token and a
   role that carries the needed capability (`create`, `move`, ...); a role-less
   agent can read and write nothing on the board. The board refetches as task
-  events arrive. **Manage** in the sidebar header registers a folder — the
-  folders under `projects/`, or this repository — and removes a project with a
+  events arrive. **Manage** in the sidebar header registers a folder - the
+  folders under `projects/`, or this repository - and removes a project with a
   confirmation; removal is refused while that project still holds tasks, so a
   task is never deleted by accident. The lobby repository seeds itself whenever
   the registered-projects list is empty, so it is there on a fresh install and
   returns after a restart if every project was removed. A task can be deleted by
   whoever created it (the human or boss can delete any). The Settings menu
   (`Tags & roles...`) manages the tag list and per-role capabilities
-- **Live activity** — the chat shows who is thinking, typing or working (per
+- **Live activity** - the chat shows who is thinking, typing or working (per
   the selected view) above the composer, with a wave-dots animation
-- **Markdown messages** — agent and boss messages render as markdown (GFM:
+- **Markdown messages** - agent and boss messages render as markdown (GFM:
   tables, code blocks, links); raw HTML stays off and images render as links
-- **Identity model** — `Human:` messages carry direct human authority;
+- **Identity model** - `Human:` messages carry direct human authority;
   `Boss:` messages are the boss agent acting on your behalf
-- **Send-only reports** — a peer reports to the boss with one `/send` when its
+- **Send-only reports** - a peer reports to the boss with one `/send` when its
   task is done; the boss is prompted only by real messages (`Human:` / `Peer
   <name>:`), never by a wake prompt
-- **Fan-out** — one message to one project, several, or all agents
-- **Event-driven** — nothing runs until a message arrives (prompt → work →
+- **Fan-out** - one message to one project, several, or all agents
+- **Event-driven** - nothing runs until a message arrives (prompt → work →
   report); one chat row per turn, no token overhead from narration
-- **Failures are visible** — when the lobby API cannot be reached the
+- **Failures are visible** - when the lobby API cannot be reached the
   dashboard says so, keeps the last data it loaded and offers Retry, instead
   of presenting a failure as an empty view
-- **Onboarding** — `node setup.mjs` after cloning runs prerequisite checks and
+- **Onboarding** - `node setup.mjs` after cloning runs prerequisite checks and
   seeds what is missing: the agent registry, the boss's local memory, the
   `projects/` workstation folder and the peer allowlist (your personal global
-  `AGENTS.md` is never touched — lobby instructions live in this repo)
+  `AGENTS.md` is never touched - lobby instructions live in this repo)
 
 ## Installation
 
@@ -53,7 +53,7 @@ Requires **Node 24+** and the `opencode` CLI on PATH.
 After cloning (in the repo folder):
 
 1. `npm install` (installs the `server/` and `web/` workspaces)
-2. `node setup.mjs` — checks prerequisites, then creates only what is missing:
+2. `node setup.mjs` - checks prerequisites, then creates only what is missing:
    `config/agents.json` from its template, `.memory/boss/local-context.md` from
    its example, the gitignored `projects/` folder, and
    `config/peer-to-peer-allowlist.json` from its example. Existing files are
@@ -76,7 +76,7 @@ node gen-peer-tokens.mjs ruben      # rotate one identity, leave the rest untouc
 node gen-peer-tokens.mjs --prune    # also drop tokens whose name is no longer registered
 ```
 
-It writes `.data/peer-auth.json` (gitignored — the only place tokens live) and
+It writes `.data/peer-auth.json` (gitignored - the only place tokens live) and
 prints each new token once. The file must be readable by the server and by the
 agents that send; rotating a token immediately invalidates the old one for
 whoever holds it. Format and the identity/role rules are in "Identities" below.
@@ -108,12 +108,12 @@ Node **24+**, ESM, TypeScript 5.9, npm workspaces (`server/`, `web/`). Each
 |---|---|
 | Backend (`server/`) | Fastify 5 · zod 4 · better-sqlite3 12 + Drizzle ORM 0.45 (drizzle-kit migrations) · SSE event stream · modular monolith (domain / application / infrastructure / presentation) |
 | Frontend (`web/`) | Next.js 15 (App Router) · React 19 · Tailwind CSS v4 · **shadcn/ui** on Base UI (tokens mapped to our palette) · **lucide-react 1.x** icons · sonner toasts |
-| Delivery | Static Next.js export (`output: 'export'`, `basePath: '/ui'`) served by Fastify at `/ui` — client-side only, no SSR / Server Actions / db access |
+| Delivery | Static Next.js export (`output: 'export'`, `basePath: '/ui'`) served by Fastify at `/ui` - client-side only, no SSR / Server Actions / db access |
 | Tests | Vitest 3 (root config scopes `server/test/**` + `web/test/**`); `npm test` runs both suites; web tests use jsdom + Testing Library |
 | Tooling | `tsx` (dev) · `tsc` (build) · `drizzle-kit` (migrations) · `setup.mjs` (onboarding) |
 | Data | SQLite at `.data/messages.db`; registry `config/agents.json` re-read per request |
 
-Icons use **lucide-react** — [guide](https://lucide.dev/guide/),
+Icons use **lucide-react** - [guide](https://lucide.dev/guide/),
 [React guide](https://lucide.dev/guide/react/), [icon search](https://lucide.dev/icons/).
 Import each icon by name (`import { Settings } from 'lucide-react'`) so
 tree-shaking ships only what is used. v1 sets `aria-hidden` on icons by
@@ -126,12 +126,12 @@ What appears in each dashboard view:
 
 | Message | Boss | All projects | Project / agent |
 |---|---|---|---|
-| Boss send to an agent (`Boss: …`) | ✅ | ✅ | ✅ (its project) |
+| Boss send to an agent (`Boss: ...`) | ✅ | ✅ | ✅ (its project) |
 | Human prompt to the boss (webchat Boss row) | ✅ | ✅ | ✗ |
-| Human direct send to an agent (`Human: …`) | ✗ | ✅ | ✅ (its project) |
+| Human direct send to an agent (`Human: ...`) | ✗ | ✅ | ✅ (its project) |
 | Boss commentary / relays (unrouted) | ✅ | ✅ | ✗ |
-| Peer send between two agents (`Peer <name>: …`) | ✗ | ✅ | ✅ (involved agents) |
-| Peer report addressed to the boss (`Peer <name>: …`) | ✅ | ✅ | ✅ (sender's project) |
+| Peer send between two agents (`Peer <name>: ...`) | ✗ | ✅ | ✅ (involved agents) |
+| Peer report addressed to the boss (`Peer <name>: ...`) | ✅ | ✅ | ✅ (sender's project) |
 
 **Rule of thumb:** Boss view = the boss↔human channel plus boss sends; project,
 phase and agent views = everything involving that project's agents; All = everything.
@@ -147,7 +147,7 @@ runs read-only upgrade checks; `--fix` adds a port guard, a sidecar-safe databas
 backup and a dashboard rebuild.
 
 It does **not** start the server, send messages, or touch anything outside
-the lobby folder — including your personal global `AGENTS.md`, which is
+the lobby folder - including your personal global `AGENTS.md`, which is
 never modified (lobby instructions live in this repo's own `AGENTS.md`).
 
 **After setup:** start the server (see "Running").
@@ -167,11 +167,11 @@ node setup.mjs --fix
 
 It backs up `.data/messages.db` automatically, runs `npm install`, builds the
 dashboard, and re-checks everything. The database migrates on the first
-server start — see "Running" below to start it.
+server start - see "Running" below to start it.
 
 **Filesystem note (historical):** `npm install` (workspace symlinks) and
 `next build` fail on drives without symlink support (exFAT). This only matters
-if you keep a copy on such a drive — install and build on an NTFS drive and
+if you keep a copy on such a drive - install and build on an NTFS drive and
 copy `node_modules` / `web\out` over. The reference deployment is on NTFS and
 needs no workaround.
 
@@ -188,13 +188,13 @@ registered name:
 { "name": "taskflow", "project": "TaskFlow", "session": "ses_..." }
 ```
 
-The server hot-reloads the registry — no restart needed. Manual registration
+The server hot-reloads the registry - no restart needed. Manual registration
 (editing `config/agents.json` directly, shape above) still works for simple cases.
 
 ## Running
 
 ```powershell
-# from the repo folder — cwd matters (see below)
+# from the repo folder - cwd matters (see below)
 $env:LOBBY_PORT='3005'; $env:LOBBY_DB_PATH='.data/messages.db'
 npx tsx server/src/server.ts     # serves the API and the dashboard on :3005
 ```
@@ -213,21 +213,21 @@ The server discovers the local OpenCode server URL at startup
 (`opencode service status`); `LOBBY_OPENCODE_SERVER_URL` or `config/agents.json`'s
 `serverUrl` are fallbacks.
 
-**Two different addresses — do not confuse them:**
+**Two different addresses - do not confuse them:**
 
 | What | Address | Used by |
 |---|---|---|
 | The lobby itself (API + dashboard) | `http://127.0.0.1:3005` | agents sending messages, browsers |
 | The OpenCode service (`opencode-cli serve`) | whatever `config/agents.json` `serverUrl` / `LOBBY_OPENCODE_SERVER_URL` says (e.g. `:28894`) | the lobby's own session integration |
 
-`config/agents.json`'s `serverUrl` is the **OpenCode** fallback for the lobby — it is
+`config/agents.json`'s `serverUrl` is the **OpenCode** fallback for the lobby - it is
 not the lobby's address, and posting `/send` there returns 404/405.
 
 Run it from the repo folder: config paths resolve relative to the process
 working directory, so from the repo root the defaults land where the retired
-bridge kept them — `config/agents.json`, `projects/`, `.data/`. (Developer
+bridge kept them - `config/agents.json`, `projects/`, `.data/`. (Developer
 alternative: `npm run dev -w server` runs inside `server/`, so its relative
-paths — including the default `.data/dev.db` — resolve under `server/`; give
+paths - including the default `.data/dev.db` - resolve under `server/`; give
 the path variables absolute values if you use that form.)
 
 Configuration is environment-variable driven (all optional; defaults let a
@@ -249,7 +249,7 @@ fresh clone run):
 
 Local-trusted auth: no login system. Optionally, create the gitignored file
 `.data/server.auth.json` in the repo folder (its location is fixed relative to
-the run directory — no override variable) with `{"authToken": "..."}`. When it
+the run directory - no override variable) with `{"authToken": "..."}`. When it
 is present and no identity file exists, these require that bearer token: the
 send endpoints (`/send`, `/prompt`), every task and project route
 (`/api/tasks*`, `/api/projects*`, including their reads) and the settings routes
@@ -258,7 +258,7 @@ reads, `/api/local-projects` and `/board.md` stay open (an EventSource cannot
 send the header; the board contract must be readable before an agent has
 anything else working). The dashboard's Settings takes that token (shared-token
 mode) and keeps it for the tab. With identities configured instead (`.data/peer-auth.json`;
-it wins over the shared token) the dashboard auto-connects as `human` — no
+it wins over the shared token) the dashboard auto-connects as `human` - no
 paste, a loopback `HttpOnly` session cookie, and the guarded routes accept only
 a peer token or that cookie. Absent both files = open local access, as before.
 
@@ -284,7 +284,7 @@ of going through the Boss relay.
   | `developer` | `human`, `coordinator` |
 
   - An agent's role lives in `config/agents.json`: `{"name": "<agent>", ...,
-    "role": "coordinator"}`. Adding another coordinator needs no policy edit —
+    "role": "coordinator"}`. Adding another coordinator needs no policy edit -
     the roster comes from the registry.
   - **An agent without a `role` is inert**: it can neither send nor be
     addressed as a peer. Seed it with a role when it should participate.
@@ -293,26 +293,26 @@ of going through the Boss relay.
   - A role may not address itself (`coordinator` → `coordinator` is refused).
   - There is no wildcard; the role list is the whole policy.
   - **Agents must not edit these files themselves** (the allowlist, `.data/peer-auth.json`
-    or their own `role` in `config/agents.json`) — PROTOCOL.md makes it a standing rule,
+    or their own `role` in `config/agents.json`) - PROTOCOL.md makes it a standing rule,
     because a policy or token edit is privilege escalation. They ask you or the
     boss instead; you apply it.
 - **Identities:** `.data/peer-auth.json` (gitignored, never generated by setup)
   maps bearer tokens to principals:
   `{"tokens": {"<token>": {"name": "ruben", "kind": "agent"}}}`. `kind` is
-  `human`, `boss`, or `agent`; it must agree with the name — a `human`/`boss`
+  `human`, `boss`, or `agent`; it must agree with the name - a `human`/`boss`
   principal must be named `human`/`boss`, and an `agent` principal may not use
   either name or any name with whitespace or a colon. With this file present,
   `/send` derives the sender from the token and rejects a body `from` that
   disagrees (403); with it absent the legacy open `from`-body mode stays in
   force.
 
-  Mint or rotate them with `node gen-peer-tokens.mjs` — see "Peer-messaging
+  Mint or rotate them with `node gen-peer-tokens.mjs` - see "Peer-messaging
   tokens" under Installation for the three invocations and the rotation
   warning.
 - **Dashboard:** which browser path applies in each mode (identity cookie,
   shared token, open) is described under "Running". Two details stay here:
   `GET /api/auth-mode` tells the UI which mode it is, and Disconnect signs out
-  this tab's UI only — the session cookie is browser-wide, so another tab of the
+  this tab's UI only - the session cookie is browser-wide, so another tab of the
   same browser can re-establish it.
 - **Trust boundary:** agents run as the same OS user on this machine, so a
   deliberately malicious agent could read another agent's token. These tokens
@@ -325,7 +325,7 @@ of going through the Boss relay.
 - **Delivery guarantees:** the message row is archived exactly once under its
   `messageId` (scoped to the sender, so retrying is safe and another agent
   cannot claim your key), and delivery to OpenCode is attempted once, then
-  retried once at the next server start for rows still unconfirmed — so at
+  retried once at the next server start for rows still unconfirmed - so at
   most one duplicate prompt can occur if the process dies mid-delivery.
 - **Replies are explicit:** a peer answers with a new `/send`, and a peer's
   session text is never archived. Only messages appear in the lobby.
@@ -340,7 +340,7 @@ of going through the Boss relay.
 
 ## For agents
 
-Participating agents follow the rules in **`PROTOCOL.md`** — identity
+Participating agents follow the rules in **`PROTOCOL.md`** - identity
 prefixes, reply handling, and the token economy. Read it once when your
 session first engages with the lobby (the lobby `AGENTS.md` points here).
 
@@ -357,7 +357,7 @@ session first engages with the lobby (the lobby `AGENTS.md` points here).
 | `BOARD.md` | Agent-facing task board contract (endpoints, bodies, refusal codes, events); also served at `GET /board.md` |
 | `AGENTS.md` | Instruction hub for the lobby and its managed projects (D25) |
 | `.opencode/agents/boss.md` | Boss-agent instructions (this project's sessions) |
-| `config/agents.json` | Live registry (gitignored — contains session IDs) |
+| `config/agents.json` | Live registry (gitignored - contains session IDs) |
 | `config/agents.example.json` | Registry template (committed) |
 | `.data/messages.db` | Runtime message store (gitignored) |
 | `.data/server.auth.json` | Optional bearer token (gitignored) |
@@ -371,14 +371,14 @@ session first engages with the lobby (the lobby `AGENTS.md` points here).
 | `.memory/boss/local-context.example.md` | Local-memory template |
 | `projects/` | Machine-local project workspaces (gitignored; created by setup) |
 | `.templates/agents/` | Agent templates: `scrum-master.md` (orchestrator for new projects), `coordinator.md` (the older orchestrator, for existing projects and re-registration), plus the peer briefs |
-| `.opencode/skills/` | Lobby skills — see **Skills** below |
+| `.opencode/skills/` | Lobby skills - see **Skills** below |
 | `.archives/docs/PROJECT_ANALYSIS.md` | Pre-migration project analysis (human-authored input; local archive, gitignored) |
 | `incoming_messages.txt` | Pre-db message log archive (gitignored) |
 
 ## Skills
 
 Skills are lobby capabilities an agent session can invoke. They live in
-`.opencode/skills/` and grow over time — group this table by area once it stops
+`.opencode/skills/` and grow over time - group this table by area once it stops
 fitting on one screen.
 
 | Skill | Purpose |

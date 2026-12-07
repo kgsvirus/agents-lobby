@@ -179,10 +179,10 @@ export function Rail({
             Dark mode
           </DropdownMenuCheckboxItem>
           <DropdownMenuSeparator />
-          <DropdownMenuItem onClick={() => setConnectionOpen(true)}>Connection…</DropdownMenuItem>
+          <DropdownMenuItem onClick={() => setConnectionOpen(true)}>Connection...</DropdownMenuItem>
           {human && (
             <DropdownMenuItem onClick={() => setSettingsOpen(true)}>
-              Tags &amp; roles…
+              Tags &amp; roles...
             </DropdownMenuItem>
           )}
         </DropdownMenuContent>
@@ -199,7 +199,7 @@ export function Rail({
           </DialogHeader>
 
           {mode === null ? (
-            <p className="text-sm text-muted-foreground">Checking…</p>
+            <p className="text-sm text-muted-foreground">Checking...</p>
           ) : identity !== null ? (
             <div className="flex flex-col gap-3">
               <p className="text-sm">Connected as {identity}</p>
@@ -236,7 +236,7 @@ export function Rail({
             </div>
           ) : (
             <p className="text-sm text-muted-foreground">
-              No identities configured — sends are open locally.
+              No identities configured - sends are open locally.
             </p>
           )}
 

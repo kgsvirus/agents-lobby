@@ -1,9 +1,9 @@
-// useMessages — SSE/REST catch-up flow (mirrors the legacy hook):
+// useMessages - SSE/REST catch-up flow (mirrors the legacy hook):
 //   initial load = REST after=0 page; every stream open triggers an
 //   after=<newestId> REST catch-up; message.created frames append live
 //   (deduped, id-ordered). The I1 invariant test pins the reconnect-resume
 //   rule: a failed catch-up pass leaves a resume cursor and the NEXT open
-//   resumes from that cursor — never from the SSE-advanced max, which can
+//   resumes from that cursor - never from the SSE-advanced max, which can
 //   sit past unfetched backlog.
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -53,7 +53,7 @@ const lastEventSource = (): FakeEventSource =>
   FakeEventSource.instances[FakeEventSource.instances.length - 1];
 
 /** Standard routing: recents fill, boss initial page, boss catch-up pages.
- *  Note the legacy client omits `after=0` (falsy) — the initial page carries
+ *  Note the legacy client omits `after=0` (falsy) - the initial page carries
  *  NO after param at all. */
 const routeBoss = (initial: Row[], catchUp: Row[] = []) => {
   handler = (p) => {
@@ -96,7 +96,7 @@ describe('initial load + stream-open catch-up', () => {
 
     const es = lastEventSource();
     es.emit('message.created', wire(row(2, 'taskflow', 'boss')));
-    es.emit('message.created', wire(row(1))); // duplicate id — must not double-render
+    es.emit('message.created', wire(row(1))); // duplicate id - must not double-render
 
     await waitFor(() => expect(result.current.feed.messages.map((m) => m.id)).toEqual([1, 2]));
     expect(result.current.recents.some((m) => m.id === 2)).toBe(true);
@@ -112,7 +112,7 @@ describe('initial load + stream-open catch-up', () => {
   });
 });
 
-describe('I1 — reconnect resume never skips unfetched backlog', () => {
+describe('I1 - reconnect resume never skips unfetched backlog', () => {
   it('a failed catch-up leaves a resume cursor; the next open resumes from it', async () => {
     routeBoss([row(1), row(2)]);
     const { result } = renderHook(() => useMessages(BOSS, AGENTS));
@@ -133,7 +133,7 @@ describe('I1 — reconnect resume never skips unfetched backlog', () => {
     expect(result.current.feed.messages.map((m) => m.id)).toEqual([1, 2, 9]);
 
     // Reconnect: catch-up MUST resume from after=2 (the cursor), not from the
-    // SSE-advanced max (9) — 3..8 would be lost.
+    // SSE-advanced max (9) - 3..8 would be lost.
     handler = (p) => {
       if (p.get('after') === '2') return { body: page([row(3), row(4)], true) }; // full page: more remain
       if (p.get('after') === '4') return { body: page([row(5)]) }; // drain completes
@@ -168,7 +168,7 @@ describe('loadOlder', () => {
   it('an SSE row below oldestId does NOT duplicate on the next older-page load', async () => {
     // Fresh SSE connections start at the live head (no history replay), but a
     // late catch-up row below oldestId can still land in the cache appended
-    // at its sorted position — the older-page load must not prepend it twice.
+    // at its sorted position - the older-page load must not prepend it twice.
     handler = (p) => {
       if (p.get('before')) return { body: page([row(1), row(2)]) };
       if (p.get('view') === 'all') return { body: page([row(3), row(4)]) };
@@ -192,7 +192,7 @@ describe('loadOlder', () => {
     expect(result.current.feed.messages.map((m) => m.id)).toEqual([1, 2, 3, 4]); // id 1 exactly once
   });
 
-  it('a stream open does NOT backfill history — only after=<newestId> catch-up', async () => {
+  it('a stream open does NOT backfill history - only after=<newestId> catch-up', async () => {
     handler = (p) => {
       if (p.get('view') === 'all') return { body: page([row(3), row(4)]) };
       if (p.get('after') === null && p.get('limit') === '10') return { body: page([row(3), row(4)], true) };

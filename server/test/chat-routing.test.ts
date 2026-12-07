@@ -1,4 +1,4 @@
-﻿// Chat application - capture policy (send-only reporting):
+// Chat application - capture policy (send-only reporting):
 // boss-only inbox capture with echo suppression, and the boss's own replies
 // archived ONE row per turn (last part on success, every part when
 // interrupted). An agent's session text is never chat history. Fakes only -

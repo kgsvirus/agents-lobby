@@ -1,5 +1,5 @@
 // All data access and view-model helpers live in this single file
-// (ported from the legacy src/data/api.ts — behavior source for the rebuild).
+// (ported from the legacy src/data/api.ts - behavior source for the rebuild).
 //
 // Transport changes vs. the legacy app (Phase 6 adaptation):
 //   - Every request goes through `requestJson`, which maps the new server's
@@ -10,8 +10,8 @@
 //     backend's GET /api/events: named `message.created` frames carrying the
 //     wire message row. `agent.status_changed` / `project.updated` frames and
 //     heartbeat comments are ignored (no UI consumes them today). Reconnect
-//     catch-up rides on the native EventSource Last-Event-ID header — the
-//     server replays persisted events id > cursor — while the hook's
+//     catch-up rides on the native EventSource Last-Event-ID header - the
+//     server replays persisted events id > cursor - while the hook's
 //     after=<newestId> REST catch-up on open mirrors the legacy flow.
 
 // Same-origin relative URLs (static /ui at cutover, dev rewrites locally).
@@ -97,7 +97,7 @@ export const requestJson = async <T>(path: string, init?: RequestInit): Promise<
   try {
     body = text === '' ? undefined : JSON.parse(text);
   } catch {
-    /* non-JSON body — handled below via the status check */
+    /* non-JSON body - handled below via the status check */
   }
   if (!res.ok) {
     const envelope = readErrorEnvelope(body);
@@ -332,7 +332,7 @@ export const defaultTargets = (view: View, agents: Agent[]): string[] => {
 
 // Composer target resolution (legacy Composer.tsx submit rule): the Boss view
 // composes through /prompt (webchat → boss); every other view direct-sends a
-// `Human:` message to the picked agents via /send — an empty picker in the
+// `Human:` message to the picked agents via /send - an empty picker in the
 // All view broadcasts to all agents ('all').
 export type ComposeAction = { kind: 'prompt' } | { kind: 'send'; to: string[] | 'all' };
 
@@ -348,10 +348,10 @@ export const projectGroups = (agents: Agent[]): Record<string, Agent[]> => {
 };
 
 // Message-bubble presentation rule (legacy MessageBubble.tsx): alignment is
-// fixed by sender identity — Human (you) floats right in every view; agents
+// fixed by sender identity - Human (you) floats right in every view; agents
 // and the boss float left. Labels:
 // - Directional with time (`from → to · HH:MM`, Human: `HH:MM · to ← human`)
-//   whenever the message has a non-empty recipient — agent-directed traffic
+//   whenever the message has a non-empty recipient - agent-directed traffic
 //   carries direction in every view, and All-project traffic shows direction
 //   when a recipient exists.
 // - Boss↔human channel messages (no recipient / to: boss prompts) keep the

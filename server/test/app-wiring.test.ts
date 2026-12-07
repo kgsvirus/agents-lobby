@@ -1,6 +1,6 @@
 // Composition-root wiring test (Phase 4 review finding 2): the agents.json
 // serverUrl fallback must reach the adapter's startup config, with documented
-// precedence — discovery (inside the adapter) > LOBBY_OPENCODE_SERVER_URL env >
+// precedence - discovery (inside the adapter) > LOBBY_OPENCODE_SERVER_URL env >
 // agents.json serverUrl (bridge.mjs:31). The real factory is mocked so no
 // discovery spawn and no live server is involved; the captured config is the
 // assertion surface.
@@ -21,7 +21,7 @@ vi.mock('../src/integrations/opencode/index.js', () => ({
     };
   },
   // Entry-surface split point app.ts wires for the event sink (never invoked
-  // here — subscribe is inert; it only must exist because the real app.ts
+  // here - subscribe is inert; it only must exist because the real app.ts
   // evaluates the resolver factory at wiring time).
   createSessionResolver: () => () => null,
 }));
@@ -49,7 +49,7 @@ async function buildWith(dir: string, registryPath: string, env: Record<string, 
   }
 }
 
-describe('adapter startup config — agents.json serverUrl fallback (finding 2)', () => {
+describe('adapter startup config - agents.json serverUrl fallback (finding 2)', () => {
   it('uses the registry serverUrl when the env override is absent (bridge fallback restored)', async () => {
     const dir = tempDir();
     cleaned.push(dir);
@@ -93,7 +93,7 @@ describe('adapter startup config — agents.json serverUrl fallback (finding 2)'
       cleaned.push(dir);
       const registryPath = join(dir, 'agents.json');
       // "http://" passes a naive prefix check but fails the adapter's z.url()
-      // config parse — it must be treated as absent, not break startup.
+      // config parse - it must be treated as absent, not break startup.
       writeFileSync(registryPath, JSON.stringify({
         serverUrl: 'http://',
         boss: { name: 'boss', project: 'Agents-Lobby', session: 'ses_boss' },

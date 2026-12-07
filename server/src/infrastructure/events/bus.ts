@@ -3,7 +3,7 @@
 // synchronous step; ids come from the table's single AUTOINCREMENT sequence
 // (shared across ALL event types), which is the one `Last-Event-ID` cursor
 // (assessment §7). Single-process ordering by rowid is guaranteed because
-// better-sqlite3 writes are synchronous — a message ingest (Phase 4) that
+// better-sqlite3 writes are synchronous - a message ingest (Phase 4) that
 // publishes inside its transaction cannot interleave event rows.
 //
 // No Fastify, no drizzle: takes the raw better-sqlite3 handle only, so domain
@@ -32,7 +32,7 @@ export class EventBus {
    * Identity token of the currently-executing transaction() callback. Each
    * transaction gets a UNIQUE token and its injected `persist` handle closes
    * over it, so a handle can never be confused with another (earlier or
-   * later) transaction's handle — a stale handle is rejected in every state:
+   * later) transaction's handle - a stale handle is rejected in every state:
    * no active callback, another callback active, or after its own callback
    * returned.
    */
@@ -60,14 +60,14 @@ export class EventBus {
   /**
    * Contract (structural, not convention): every path to fan-out runs only
    * AFTER the event row is durably committed, subscribers always receive
-   * events in persisted-id order, and fan-out is serialized — each event is
+   * events in persisted-id order, and fan-out is serialized - each event is
    * fully delivered to all subscribers before the next one starts, even when
    * a subscriber publishes reentrantly (deferred, FIFO).
    *
-   * - `publish(type, payload)` — autocommit path: inserts (its own implicit
+   * - `publish(type, payload)` - autocommit path: inserts (its own implicit
    *   transaction, synchronous) and fans out immediately after that commit.
-   *   Throws if the bus connection is inside a transaction — use `transaction()`.
-   * - `transaction(fn)` — atomic path: events persisted via the injected
+   *   Throws if the bus connection is inside a transaction - use `transaction()`.
+   * - `transaction(fn)` - atomic path: events persisted via the injected
    *   `persist` join the caller's transaction; fan-out happens exactly once
    *   per event, only after commit, in persisted-id order. The committed
    *   batch is fanned out as ONE ATOMIC UNIT: all of its events reach every
@@ -76,7 +76,7 @@ export class EventBus {
    *   dropped by an SSE cursor. On rollback nothing is emitted and nothing
    *   is left for `replay()`. `fn` MUST be synchronous (rejected at runtime
    *   otherwise) and the `persist` handle is bound to THIS transaction
-   *   instance — it is invalidated the moment the callback returns and is
+   *   instance - it is invalidated the moment the callback returns and is
    *   rejected during any other transaction, so no event can be stored
    *   without its fan-out.
    *
@@ -97,7 +97,7 @@ export class EventBus {
 
   /**
    * Run `fn` in a transaction on the bus connection and emit the events it
-   * persisted — exactly once, after commit, in persisted-id order. The same
+   * persisted - exactly once, after commit, in persisted-id order. The same
    * connection runs the caller's other writes, so event rows and message
    * rows commit or roll back together. Nested bus transactions are rejected.
    * Async callbacks are rejected (see the class contract).
@@ -110,12 +110,12 @@ export class EventBus {
     // Each handle is bound to ITS OWN transaction instance: only a call while
     // THIS token is active is accepted. A retained handle from an earlier
     // transaction called during a later one (or with none active) is rejected
-    // BEFORE any insert — it would otherwise commit in the later transaction
+    // BEFORE any insert - it would otherwise commit in the later transaction
     // and append to the earlier one's dead queue (no fan-out).
     const token = Symbol('EventBus.transaction');
     const persist = <K extends BusEventType>(type: K, payload: LobbyEventMap[K]): BusEvent<K> => {
       if (this.#activeTxToken !== token) {
-        throw new Error('EventBus: persist handle used outside its transaction callback (rejected — event would be stored without fan-out)');
+        throw new Error('EventBus: persist handle used outside its transaction callback (rejected - event would be stored without fan-out)');
       }
       const event = this.#persist(type, payload);
       queue.push(event);
@@ -124,11 +124,11 @@ export class EventBus {
     this.#activeTxToken = token;
     let result: T;
     try {
-      // Rolls back and rethrows on error — in that case queue is discarded and
+      // Rolls back and rethrows on error - in that case queue is discarded and
       // nothing below runs: no emission for a rolled-back transaction.
       // BEGIN IMMEDIATE, not the default deferred begin: every bus transaction
       // writes, and the ingest path's duplicate-capture check (chat
-      // repository) must not interleave with another instance's open ingest —
+      // repository) must not interleave with another instance's open ingest -
       // deferred would let two connections both SELECT "no duplicate" before
       // either writes (the dual-instance failure). IMMEDIATE takes the write
       // lock at BEGIN: a concurrent connection's transaction waits on the
@@ -161,7 +161,7 @@ export class EventBus {
   /**
    * Latest persisted event id (0 when no events exist yet). The SSE endpoint
    * uses it as the LIVE HEAD for fresh connections (no Last-Event-ID): they
-   * start here — no history replay — and receive only events published after
+   * start here - no history replay - and receive only events published after
    * this point (assessment §7: catch-up is reconnect semantics).
    */
   head(): number {
@@ -219,7 +219,7 @@ export class EventBus {
    * a unit's events reach every subscriber before any later unit starts, so
    * a reentrant publish (the synchronous prefix of any subscriber, including
    * an async subscriber's pre-await code) cannot overtake the rest of a
-   * transaction batch — it is enqueued as a LATER unit. Id order is
+   * transaction batch - it is enqueued as a LATER unit. Id order is
    * preserved across units: a unit's events were all persisted before its
    * fan-out started, so any event persisted while it is delivering has a
    * strictly higher id and sits in a later unit.

@@ -184,7 +184,7 @@ describe('ProjectsNav', () => {
     // left only one phase renumbered it as "Phase 1" and selected phase 0.
     const onSelect = vi.fn();
     renderNav({ expanded: new Set(['TaskFlow']), onSelect });
-    fireEvent.change(screen.getByPlaceholderText('Search projects and phases…'), {
+    fireEvent.change(screen.getByPlaceholderText('Search projects and phases...'), {
       target: { value: 'test' },
     });
     fireEvent.click(screen.getByText('Phase 6 · Testing'));
@@ -193,7 +193,7 @@ describe('ProjectsNav', () => {
 
   it('says "No matches" when a search finds nothing', () => {
     renderNav();
-    fireEvent.change(screen.getByPlaceholderText('Search projects and phases…'), {
+    fireEvent.change(screen.getByPlaceholderText('Search projects and phases...'), {
       target: { value: 'zzzz' },
     });
     expect(screen.getByText('No matches.')).toBeTruthy();

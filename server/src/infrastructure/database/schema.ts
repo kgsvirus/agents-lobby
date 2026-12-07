@@ -1,5 +1,5 @@
-// Baseline schema (Phase 2) — reproduces the EXISTING legacy tables exactly
-// (store.mjs:7-15 / assessment §5: columns are sender/receiver/body, NOT from/to —
+// Baseline schema (Phase 2) - reproduces the EXISTING legacy tables exactly
+// (store.mjs:7-15 / assessment §5: columns are sender/receiver/body, NOT from/to -
 // the `from`/`to`/`text` names are wire aliases only), plus the adjudicated
 // `events` table: one shared monotonic sequence used as the single
 // `Last-Event-ID` cursor for ALL SSE event types (assessment §7).
@@ -33,11 +33,11 @@ export const messages = sqliteTable(
   ],
 );
 
-// Nullability note: the legacy DDL is `consumer TEXT PRIMARY KEY` — SQLite
+// Nullability note: the legacy DDL is `consumer TEXT PRIMARY KEY` - SQLite
 // allows NULL in a non-integer PK on a rowid table, and pragma table_info
 // reports notnull=0. Drizzle adds NOT NULL for INLINE .primaryKey() fields,
 // so the PK is declared at TABLE level instead, which emits `PRIMARY KEY
-// (`consumer`)` with the column left nullable — matching legacy exactly.
+// (`consumer`)` with the column left nullable - matching legacy exactly.
 export const bookmarks = sqliteTable(
   'bookmarks',
   {
@@ -57,13 +57,13 @@ export const events = sqliteTable('events', {
   ts: text('ts').notNull(),
 });
 
-// Phase 5 projects/agents mirror (decision 3 — read-only projection of
+// Phase 5 projects/agents mirror (decision 3 - read-only projection of
 // agents.json, refreshed on every registry read; NO registry CRUD).
 //
 // `projects` is the agent → project grouping foundation. The bridge treats
 // project as a PLAIN grouping string on agents (bridge.mjs:277-282 filters
 // `a.project === view.slice("project:".length)`; the dashboard aggregates
-// client-side, bridge.mjs:288-290), so the table holds exactly that string —
+// client-side, bridge.mjs:288-290), so the table holds exactly that string -
 // no id, no FK, no speculative columns. Rows are the DISTINCT agent project
 // values in first-appearance order; the boss entry is NOT a project source
 // (it never appears in the agents.json `agents` array or /api/agents).
@@ -83,11 +83,11 @@ export const registeredProjects = sqliteTable('registered_projects', {
 });
 
 // `agents` mirrors the agents.json `agents` ENTRIES exactly ({name, project,
-// session} — agents.example.json). The boss is NOT mirrored (it is not part of
+// session} - agents.example.json). The boss is NOT mirrored (it is not part of
 // the `agents` array); it is read from agents.json itself on every registry
-// read. ROWID-KEYED (no name PK — rebuilt additively in 0003): duplicate agent
+// read. ROWID-KEYED (no name PK - rebuilt additively in 0003): duplicate agent
 // names are valid agents.json content (the bridge maps and serves every entry,
-// bridge.mjs:258) — uniqueness is NOT enforced at the boundary, so the mirror
+// bridge.mjs:258) - uniqueness is NOT enforced at the boundary, so the mirror
 // must insert all of them. `ordinal` is the entry's index in the agents array
 // and is the one column beyond the entry shape: the mirror serves
 // GET /api/agents and the bridge's response preserves FILE order

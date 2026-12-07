@@ -18,7 +18,7 @@ import { boardRoutes } from './api/routes/board.js';
 import { uiRoutes, defaultUiRoot } from './api/routes/ui.js';
 import { createOpenCodeIntegration, type OpenCodeIntegration } from './integrations/opencode/index.js';
 // The session resolver comes through the adapter's ENTRY SURFACE (the
-// documented split point, exported consciously from index.ts — the resolver
+// documented split point, exported consciously from index.ts - the resolver
 // maps session handles to domain names with a per-event-line registry
 // re-read). It is pure; no transport crosses here.
 import { createSessionResolver } from './integrations/opencode/index.js';
@@ -60,7 +60,7 @@ export interface BuildAppOptions {
   /** Request logging (Fastify/pino). Default false; server.ts enables it. */
   readonly logger?: boolean;
   /** Injected OpenCode integration. Default: the real Phase 3 adapter
-   *  (with server-URL discovery — production path). Tests MUST inject fakes:
+   *  (with server-URL discovery - production path). Tests MUST inject fakes:
    *  no test may contact a live OpenCode server. */
   readonly opencode?: OpenCodeIntegration;
   /** Test-only SSE heartbeat override (EventsRouteOptions.heartbeatMs).
@@ -96,7 +96,7 @@ export function buildApp(config: AppConfig, options: BuildAppOptions = {}): Fast
   if (typeof typingSweep.unref === 'function') typingSweep.unref();
 
   // Phase 4 chat module wiring: store repository (same sqlite handle as the
-  // bus — ingest transaction joins), per-request registry reader, injected
+  // bus - ingest transaction joins), per-request registry reader, injected
   // (or real) OpenCode ports.
   const registry = new JsonRegistryReader(config.registryPath);
   const store = new ChatMessageRepository(sqlite);
@@ -106,16 +106,16 @@ export function buildApp(config: AppConfig, options: BuildAppOptions = {}): Fast
   const agentsService = new AgentsService({ registry, mirror: agentMirror });
 
   // Startup registry read ONCE (the bridge reads agents.json once for startup
-  // config, bridge.mjs:14-38): readSync parses it — the snapshot then seeds
+  // config, bridge.mjs:14-38): readSync parses it - the snapshot then seeds
   // the agents/projects mirror below. An absent file is the graceful
   // empty-registry default; an unreadable/malformed one leaves the mirrors empty here (per-request reads
-  // fail loud instead — the bridge exits, the documented new-stack behavior
+  // fail loud instead - the bridge exits, the documented new-stack behavior
   // fails that request).
   let startupSnapshot: ReturnType<typeof registry.readSync> | null = null;
   try {
     startupSnapshot = registry.readSync();
   } catch (err) {
-    // Fail-soft startup is deliberate (fail loud per request instead — the
+    // Fail-soft startup is deliberate (fail loud per request instead - the
     // bridge exits, bridge.mjs:14-19), but the operator must SEE why: an
     // unreadable/malformed agents.json is logged with its cause here. A
     // MISSING file never reaches this catch (readSync treats ENOENT as the
@@ -124,7 +124,7 @@ export function buildApp(config: AppConfig, options: BuildAppOptions = {}): Fast
   }
   //
   // Effective server URL precedence (documented, decision 4 contract):
-  //   1. discovery inside the adapter (`opencode service status`) — bridge.mjs:22-34
+  //   1. discovery inside the adapter (`opencode service status`) - bridge.mjs:22-34
   //   2. LOBBY_OPENCODE_SERVER_URL (explicit operator override)
   //   3. agents.json serverUrl (the bridge's startup fallback, bridge.mjs:31)
   // The registry value is read ONCE here at startup (the bridge also reads

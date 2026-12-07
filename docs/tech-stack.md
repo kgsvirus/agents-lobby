@@ -13,7 +13,7 @@ of truth, this document is the map. Last verified 2026-11-20.
 | Module system | ESM (`"type": "module"` everywhere) |
 | Language | **TypeScript 5.9**, strict mode |
 
-## Backend — `server/`
+## Backend - `server/`
 
 | Concern | Stack |
 |---|---|
@@ -32,7 +32,7 @@ in `src/app.ts`. Binding layer rule: `domain/` and `application/` import neither
 Fastify, drizzle, nor OpenCode shapes. Detail: `docs/migration/architecture.md`,
 API/config reference: `server/README.md`.
 
-## Frontend — `web/`
+## Frontend - `web/`
 
 | Concern | Stack |
 |---|---|
@@ -40,7 +40,7 @@ API/config reference: `server/README.md`.
 | UI runtime | **React 19** |
 | Language | **TypeScript 5.9** |
 | Styling | **Tailwind CSS v4** via `@tailwindcss/postcss`; semantic tokens in `globals.css` mapped to this dashboard's existing hexes |
-| Components | **shadcn/ui** (style `base-nova`, built on **Base UI**) — `src/components/ui/*`, added with `npx shadcn@latest add <name>`. The shared `Button` is ours (cva + our palette); the registry's Button is NOT used |
+| Components | **shadcn/ui** (style `base-nova`, built on **Base UI**) - `src/components/ui/*`, added with `npx shadcn@latest add <name>`. The shared `Button` is ours (cva + our palette); the registry's Button is NOT used |
 | Icons | **lucide-react 1.x** |
 | Toasts | **sonner** (`<Toaster>` in `app/layout.tsx`) |
 | Delivery | `output: 'export'` → static `web/out`, served by Fastify at `/ui`; `basePath: '/ui'` |
@@ -53,7 +53,7 @@ export is safe).
 ### Icons (lucide-react)
 
 - Guide: <https://lucide.dev/guide/> · React guide: <https://lucide.dev/guide/react/> · icon search: <https://lucide.dev/icons/>
-- Import per icon — `import { Settings } from 'lucide-react'` — never a dynamic
+- Import per icon - `import { Settings } from 'lucide-react'` - never a dynamic
   lookup by string; per-icon imports are what makes tree-shaking work.
 - v1 sets `aria-hidden="true"` on icons by default, so **an icon-only control
   needs its own `aria-label`**; a `title` is not an accessible name.
@@ -63,7 +63,7 @@ export is safe).
 
 ### UI components (shadcn/ui)
 
-- `web/components.json` — style `base-nova` (**Base UI** primitives), aliases
+- `web/components.json` - style `base-nova` (**Base UI** primitives), aliases
   `@/components` and `@/lib/utils`. Add components with
   `npx shadcn@latest add <name>` run from `web/`.
 - **Do not let the CLI overwrite `src/components/ui/button.tsx` or
@@ -83,7 +83,7 @@ export is safe).
 | Test runner | **Vitest 3**, configured at the root: `vitest.config.ts` scopes it to `server/test/**` + `web/test/**` (`*.test.ts` **and** `*.test.tsx`), maps the `@/` alias, and loads `web/test/setup-dom.ts` (jsdom shims for `matchMedia`, `ResizeObserver` / `IntersectionObserver` and `scrollTo` / `scrollIntoView` that the Base UI primitives and the chat feed touch) |
 | Web tests | **jsdom 26** + **@testing-library/react 16** / `@testing-library/dom 10`. Logic suites are `.ts`; rendered component tests are `.tsx` with `// @vitest-environment jsdom` and `afterEach(cleanup)` (Vitest has no globals, so Testing Library's auto-cleanup does not register itself) |
 | Gate | `npm test` (counts drift every release - trust the run, not this line) |
-| Onboarding | `node setup.mjs` — prerequisites, registry template, local memory, `projects/`, peer allowlist |
+| Onboarding | `node setup.mjs` - prerequisites, registry template, local memory, `projects/`, peer allowlist |
 
 ## Machine constraints
 

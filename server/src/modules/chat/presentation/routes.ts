@@ -1,7 +1,7 @@
-// Chat presentation — thin Fastify routes (modules/chat/presentation).
+// Chat presentation - thin Fastify routes (modules/chat/presentation).
 //
 // Validation (zod) + the shared error envelope only; every handler delegates
-// to the ChatService application layer — zero business logic here. The
+// to the ChatService application layer - zero business logic here. The
 // optional bearer auth applies to /send + /prompt ONLY (decision 4: absent
 // token file = open local access, matching today's bridge).
 import type { FastifyInstance } from 'fastify';
@@ -29,7 +29,7 @@ import type { Principal } from '../../../infrastructure/config/index.js';
 const sendBodySchema = z.object({
   to: z.union([z.string().min(1), z.array(z.string().min(1))]),
   message: z.string(),
-  from: z.string().optional(), // default 'boss' — bridge.mjs:394
+  from: z.string().optional(), // default 'boss' - bridge.mjs:394
   // Peer sends: client idempotency key (see ChatService).
   messageId: z.string().min(1).optional(),
 });
@@ -38,18 +38,18 @@ const promptBodySchema = z.object({
   message: z.string(),
 });
 
-// bridge.mjs:346 — the parsed body is DESTRUCTURED (`const { from, message }
+// bridge.mjs:346 - the parsed body is DESTRUCTURED (`const { from, message }
 // = JSON.parse(body)`), so its shape is whatever JSON.parse produced: only
 // `null` is special (destructuring throws → the bridge's blanket catch
 // :359-361); every other JSON shape (object, array, string, number, boolean)
 // yields undefined props and follows the truthiness path. RULING (fix round
-// 2): zod must not reject ANY payload the bridge accepts — it validates the
+// 2): zod must not reject ANY payload the bridge accepts - it validates the
 // body is defined JSON here (z.unknown() accepts all of it), and the
 // truthiness rules ARE the validation, in the service (bridge.mjs:347-351).
 const webhookBodySchema = z.unknown();
 
 // Query params: numeric cursors are coerced and REJECTED at the boundary
-// (zod, decision 4) — garbage/negative/fractional input → 400 envelope, a
+// (zod, decision 4) - garbage/negative/fractional input → 400 envelope, a
 // documented tightening of the bridge's silent NaN→0 fallback (the dashboard
 // only ever sends well-formed numbers). Valid inputs keep the bridge's exact
 // arithmetic via domain/query.ts ('' → 0, limit ''/0 → 10).
@@ -215,7 +215,7 @@ export function chatRoutes(app: FastifyInstance, opts: ChatRoutesOptions): void 
     return service.promptBoss(body.message);
   });
 
-  // POST /webhook (bridge.mjs:342-363) — legacy capture path. NOT gated by the
+  // POST /webhook (bridge.mjs:342-363) - legacy capture path. NOT gated by the
   // optional bearer token (decision 4 gates /send + /prompt only; the bridge
   // has no auth here). Its own encapsulation scope so the body parser mirrors
   // the bridge's content-type-agnostic JSON.parse of the raw body
@@ -238,7 +238,7 @@ export function chatRoutes(app: FastifyInstance, opts: ChatRoutesOptions): void 
   });
 }
 
-// bridge.mjs:345-346,359-361 — JSON.parse over the raw body; ANY parse failure
+// bridge.mjs:345-346,359-361 - JSON.parse over the raw body; ANY parse failure
 // (malformed or empty body) → 400 with the bridge's exact text, enveloped per
 // the standing ruling (envelope shape stays, message text stays byte-identical).
 function parseWebhookJson(body: unknown): unknown {

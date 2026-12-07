@@ -59,7 +59,7 @@ describe('typingInView', () => {
     expect(typingInView(entries, { kind: 'agent', name: 'ruben' }, agents)).toEqual([entries[1]]);
   });
 
-  it('shows only that project’s agents in a project view', () => {
+  it("shows only that project's agents in a project view", () => {
     expect(typingInView(entries, { kind: 'project', name: 'TaskFlow' }, agents)).toEqual([
       entries[1],
     ]);

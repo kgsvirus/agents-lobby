@@ -1,4 +1,4 @@
-// Agents application — the agents.json mirror orchestration (decision 3).
+// Agents application - the agents.json mirror orchestration (decision 3).
 //
 // agents.json REMAINS the runtime registry; these tables are the read-only
 // mirror used for queries/API. NO CRUD: the full-rewrite replace below is the
@@ -17,9 +17,9 @@ export class AgentsService {
     this.#mirror = deps.mirror;
   }
 
-  /** Startup mirror sync (decision 3 — the bridge reads agents.json once at
+  /** Startup mirror sync (decision 3 - the bridge reads agents.json once at
    *  startup, bridge.mjs:14-19). A null snapshot (absent/unreadable/malformed
-   *  registry at startup) leaves an EMPTY mirror — the documented graceful
+   *  registry at startup) leaves an EMPTY mirror - the documented graceful
    *  fresh-clone default; per-request reads re-sync it. */
   syncStartup(snapshot: RegistrySnapshot | null): void {
     this.#mirror.replaceAll(snapshot === null ? [] : snapshot.agents);

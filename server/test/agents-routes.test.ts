@@ -1,10 +1,10 @@
-// GET /api/agents — HTTP shape equivalence against bridge.mjs:255-264:
+// GET /api/agents - HTTP shape equivalence against bridge.mjs:255-264:
 //   json(200, (await loadRegistry()).agents.map(({ name, project }) => ({
 //     name, project,
 //   })));
 // i.e. a 200 JSON array of {name, project} ONLY (no session, no boss), in
 // agents.json FILE order. The bridge's loadRegistry re-reads the file per
-// request (bridge.mjs:45-49) — mirrored by the per-request re-read + db mirror
+// request (bridge.mjs:45-49) - mirrored by the per-request re-read + db mirror
 // query. No live server; the expected value is computed from the SAME fixture
 // file with the bridge's literal mapping expression.
 import { readFileSync, writeFileSync } from 'node:fs';
@@ -33,7 +33,7 @@ function setup(registry: unknown | undefined) {
   return { app, registryPath };
 }
 
-/** bridge.mjs:258-262 — the literal mapping the bridge serves, over the SAME
+/** bridge.mjs:258-262 - the literal mapping the bridge serves, over the SAME
  *  fixture file the app reads (loadRegistry = JSON.parse of the file). */
 function bridgeAgents(registryPath: string): Array<{ name: string; project: string }> {
   return (JSON.parse(readFileSync(registryPath, 'utf8')) as typeof REGISTRY).agents.map(
@@ -42,14 +42,14 @@ function bridgeAgents(registryPath: string): Array<{ name: string; project: stri
 }
 
 describe('GET /api/agents', () => {
-  it('200 {name, project}[] — deep-equal to the bridge mapping over the same file (order included)', async () => {
+  it('200 {name, project}[] - deep-equal to the bridge mapping over the same file (order included)', async () => {
     const ctx = setup(REGISTRY);
     try {
       const res = await ctx.app.inject({ method: 'GET', url: '/api/agents' });
       expect(res.statusCode).toBe(200);
       expect(res.headers['content-type']).toContain('application/json');
       expect(res.json()).toEqual(bridgeAgents(ctx.registryPath));
-      // Exactly the wire keys — session and the boss entry never cross.
+      // Exactly the wire keys - session and the boss entry never cross.
       for (const entry of res.json() as Array<Record<string, unknown>>) {
         expect(Object.keys(entry).sort()).toEqual(['name', 'project']);
       }
@@ -69,7 +69,7 @@ describe('GET /api/agents', () => {
     }
   });
 
-  it('query strings → 404, bridge parity (bridge.mjs:255 exact-matches req.url; catch-all 404 "not found", bridge.mjs:445) — the shared envelope keeps the bridge\'s message text byte-identical', async () => {
+  it('query strings → 404, bridge parity (bridge.mjs:255 exact-matches req.url; catch-all 404 "not found", bridge.mjs:445) - the shared envelope keeps the bridge\'s message text byte-identical', async () => {
     const ctx = setup(REGISTRY);
     try {
       const res = await ctx.app.inject({ method: 'GET', url: '/api/agents?x=1' });

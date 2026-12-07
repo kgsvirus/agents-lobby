@@ -63,7 +63,7 @@ describe('ChatNav', () => {
 
   it('filters the list by name', () => {
     renderNav();
-    fireEvent.change(screen.getByPlaceholderText('Search conversations…'), {
+    fireEvent.change(screen.getByPlaceholderText('Search conversations...'), {
       target: { value: 'ImmigApp' },
     });
     expect(screen.queryByText('TaskFlow')).toBeNull();

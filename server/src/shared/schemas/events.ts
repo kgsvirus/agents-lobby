@@ -1,5 +1,5 @@
 // Typed event payloads for the internal event bus (single shared `events`
-// sequence — assessment §7). Schemas live here; shared/types derives the TS
+// sequence - assessment §7). Schemas live here; shared/types derives the TS
 // map from them so there is one source of truth.
 import { z } from 'zod';
 import { wireMessageSchema } from './wire.js';

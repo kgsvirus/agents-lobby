@@ -7,7 +7,7 @@ import { readdir } from 'node:fs/promises';
 export type LocalProjectsReader = (dir: string) => Promise<string[]>;
 
 /**
- * ENOENT (projects folder not created yet — fresh clone) is not an error →
+ * ENOENT (projects folder not created yet - fresh clone) is not an error →
  * empty list; anything else is rethrown so the route can answer a controlled
  * 500 instead of an unhandled rejection (bridge.mjs:332-338).
  */

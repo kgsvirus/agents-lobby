@@ -1,4 +1,4 @@
-// Chat domain — message views and query types (modules/chat/domain).
+// Chat domain - message views and query types (modules/chat/domain).
 //
 // Pure domain logic only: no Fastify, no drizzle, no OpenCode knowledge.
 // The wire shape ({ id, time, from, to, text }) is the legacy store.mjs:2,17
@@ -10,7 +10,7 @@ export type WireMessageRow = WireMessage;
 
 /** Sidebar views (store.mjs:65-79 / bridge.mjs:266-286): `all`, `boss`,
  *  `agent:<name>` (single-actor membership) and `project:<name>` (OR over the
- *  project's agents — the registry resolves the member names upstream). */
+ *  project's agents - the registry resolves the member names upstream). */
 export type MessageView = 'all' | 'boss' | `agent:${string}` | `project:${string}`;
 
 /** Directional pagination input (store.mjs:53): `before` wins over `after`

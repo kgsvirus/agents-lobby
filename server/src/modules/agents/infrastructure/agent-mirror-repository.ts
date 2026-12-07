@@ -1,4 +1,4 @@
-// Agents infrastructure — the drizzle-backed mirror store (decision 3).
+// Agents infrastructure - the drizzle-backed mirror store (decision 3).
 // Full-rewrite replace inside one transaction; reads reproduce the registry
 // file order via the `ordinal` column.
 import { asc } from 'drizzle-orm';

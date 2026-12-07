@@ -29,11 +29,11 @@ describe('prompt port (bridge.mjs:86-92 port)', () => {
     expect(calls[0]?.pathname).toBe('/api/session/ses_dev/prompt');
     expect(calls[0]?.init.method).toBe('POST');
     expect(new Headers(calls[0]?.init.headers).get('content-type')).toBe('application/json');
-    // delivery: "queue" is adapter-internal — no option crosses the port.
+    // delivery: "queue" is adapter-internal - no option crosses the port.
     expect(JSON.parse(String(calls[0]?.init.body))).toEqual({ text: 'Boss: hello', delivery: 'queue' });
   });
 
-  it('isAvailable mirrors the bridge !SERVER_URL semantics (discovery injected — no spawn)', () => {
+  it('isAvailable mirrors the bridge !SERVER_URL semantics (discovery injected - no spawn)', () => {
     // A fallback URL resolves → available; neither discovery nor fallback → not.
     const withUrl = createOpenCodeClient({ fallbackServerUrl: 'http://fallback:1' }, { discover: () => null });
     expect(createPromptPort(withUrl).isAvailable()).toBe(true);

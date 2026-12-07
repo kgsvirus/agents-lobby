@@ -77,7 +77,7 @@ export function FlowBoard({
           <span className="shrink-0">Flow board</span>
           <span className="truncate font-normal text-muted-foreground">
             · Phase {phaseIndex + 1}
-            {phaseLabel ? ` — ${phaseLabel}` : ''}
+            {phaseLabel ? ` - ${phaseLabel}` : ''}
           </span>
         </div>
 
@@ -98,7 +98,7 @@ export function FlowBoard({
             <input
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              placeholder="Filter work items…"
+              placeholder="Filter work items..."
               className="h-7 w-full rounded-md border border-border bg-background pr-2 pl-7 text-[11.5px] text-foreground placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none"
             />
           </div>

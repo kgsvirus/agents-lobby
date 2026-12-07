@@ -1,4 +1,4 @@
-﻿// Chat application — message routing, fan-out and prompt-to-boss
+// Chat application - message routing, fan-out and prompt-to-boss
 // (bridge.mjs ports, post-cutover: send-only reporting). Classification policy
 // lives here in domain terms only: the boss-only filter compares a normalized
 // item's `to` against the boss identity, and echo detection compares the body
@@ -32,7 +32,7 @@ const BUSY_RETRY_BUDGET_MS = 15_000;
  *  worst-case stall of unrelated HTTP/SSE handling, and the async nap between
  *  attempts yields the loop (final-review fix 2). Residual bound, honestly
  *  stated: a non-busy statement can still block on an fsync-scale write, and
- *  the driver's busy-wait granularity adds its last sleep past the cap — the
+ *  the driver's busy-wait granularity adds its last sleep past the cap - the
  *  cap plus one such quantum is the irreducible synchronous slice. */
 const BUSY_ATTEMPT_CAP_MS = 250;
 
@@ -42,14 +42,14 @@ const BUSY_ATTEMPT_CAP_MS = 250;
  *  tool run, short enough that the next inbound still cleans up. */
 const STALE_ACTIVE_MS = 15 * 60_000;
 
-/** Async backoff nap between busy retries — setTimeout, so the event loop runs
+/** Async backoff nap between busy retries - setTimeout, so the event loop runs
  *  (timers, HTTP, SSE) while another connection holds the write lock. */
 const sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
 
 /** The SQLITE_BUSY FAMILY (review round 4): better-sqlite3 surfaces SQLite's
- *  EXTENDED result codes as `err.code` — its constants table maps
+ *  EXTENDED result codes as `err.code` - its constants table maps
  *  SQLITE_BUSY_RECOVERY / SQLITE_BUSY_SNAPSHOT / SQLITE_BUSY_TIMEOUT
- *  (constants.cpp 101-102) — so the retry must recognize the primary code
+ *  (constants.cpp 101-102) - so the retry must recognize the primary code
  *  AND the `SQLITE_BUSY_` prefix, while still failing fast on non-busy
  *  errors. */
 function isBusyError(err: unknown): boolean {
@@ -59,14 +59,14 @@ function isBusyError(err: unknown): boolean {
 
 /** The boss's fixed identity. The bridge resolves the boss session to the
  *  literal role name "boss" and never uses the registry entry's own name
- *  (bridge.mjs:162,187 — see createSessionResolver). */
+ *  (bridge.mjs:162,187 - see createSessionResolver). */
 const BOSS = 'boss';
 
-/** bridge.mjs:351 — `from || "unknown"`: truthiness over ANY JSON type; the
+/** bridge.mjs:351 - `from || "unknown"`: truthiness over ANY JSON type; the
  *  raw truthy value reaches the store AS-IS (SQLite TEXT affinity coerces
  *  truthy scalars identically on node:sqlite and better-sqlite3; values the
  *  driver cannot bind reject at the store). The cast only satisfies the
- *  repository's string contract — nothing is written for values the store
+ *  repository's string contract - nothing is written for values the store
  *  rejects (the webhook path maps that to the blanket-catch 400). */
 function webhookSender(from: unknown): string {
   return (from || 'unknown') as string;
@@ -125,7 +125,7 @@ export class ChatService {
   /** Ingest serialization (final-review fix round 2). The ingest retry loop
    *  reads, temporarily caps and restores the SHARED connection's
    *  busy_timeout; with the synchronous nap gone, two overlapping saves could
-   *  interleave there — one reading the other's temporary cap as its
+   *  interleave there - one reading the other's temporary cap as its
    *  "original" and restoring that lowered value for good. Every #save queues
    *  behind the previous one, so each critical section sees the configured
    *  value. Waiters AWAIT (async queue); nothing blocks the event loop. */
@@ -358,32 +358,32 @@ export class ChatService {
 
   /** One atomic ingest: message row + message.created event commit together
    *  through the Phase 2 bus transaction (fan-out happens only after commit,
-   *  in persisted-id order — the bus contract). `dedupEventCapture` is passed
+   *  in persisted-id order - the bus contract). `dedupEventCapture` is passed
    *  ONLY by the OpenCode-listener capture paths (inbox items, session
    *  replies); explicit inserts (/send fan-out, /webhook) never dedup.
    *
    *  SQLITE_BUSY must never silently drop a capture (review round 3): every
    *  attempt waits on the write lock under a SHORT driver busy_timeout cap, the
-   *  attempts are separated by an ASYNC nap (the event loop keeps running —
-   *  timers, HTTP, SSE — final-review fix 2), and the transaction retries until
-   *  the budget is exhausted. A busy loser RETRIES — once the lock frees it
+   *  attempts are separated by an ASYNC nap (the event loop keeps running -
+   *  timers, HTTP, SSE - final-review fix 2), and the transaction retries until
+   *  the budget is exhausted. A busy loser RETRIES - once the lock frees it
    *  either inserts (no duplicate committed meanwhile) or skips (a duplicate
    *  WAS committed meanwhile): dedup-skip and busy-retry are different
-   *  outcomes. Only a skip leaves the event log alone (no message.created —
+   *  outcomes. Only a skip leaves the event log alone (no message.created -
    *  nothing was created, final-review fix 4).
    *
    *  Only after the ENTIRE budget is exhausted is the capture given up with a
    *  LOUD `CAPTURE LOST` error carrying the row's IDENTIFYING metadata (from,
-   *  to, ts, sessionId, body length) and NOT the body — message content must
+   *  to, ts, sessionId, body length) and NOT the body - message content must
    *  never reach the logs (final-review fix 3; the event-stream handler logs
    *  and continues, so that log is the only record of the lost event).
    *
    *  The deadline is re-measured AFTER the nap, then the attempt's driver wait
    *  is capped to the remaining budget (never above the per-attempt cap), so
    *  the total wall-clock ≈ the budget. The capped retries restore the
-   *  connection's saved busy_timeout when they finish (success or exhaustion) —
+   *  connection's saved busy_timeout when they finish (success or exhaustion) -
    *  the connection is shared with the registry mirror transactions, which have
-   *  no retry loop of their own — and the whole read-cap-restore section is
+   *  no retry loop of their own - and the whole read-cap-restore section is
    *  serialized through #ingestChain (final-review fix round 2): a concurrent
    *  save can never snapshot another save's temporary cap as its "original"
    *  value. */
@@ -409,7 +409,7 @@ export class ChatService {
     let lastBusyErr: unknown;
     const exhaust = (): never => {
       console.error(
-        `[chat] CAPTURE LOST: ingest still SQLITE_BUSY after ${attempts} attempt(s), ${budget}ms budget exhausted — from=${row.from} to=${row.to} ts=${row.ts} sessionId=${row.sessionId} bodyLength=${row.body.length} dedupEventCapture=${dedupEventCapture}`,
+        `[chat] CAPTURE LOST: ingest still SQLITE_BUSY after ${attempts} attempt(s), ${budget}ms budget exhausted - from=${row.from} to=${row.to} ts=${row.ts} sessionId=${row.sessionId} bodyLength=${row.body.length} dedupEventCapture=${dedupEventCapture}`,
         lastBusyErr,
       );
       throw lastBusyErr;
@@ -471,7 +471,7 @@ export class ChatService {
     } else if (senderName === '') {
       throw new AppError(401, 'unauthorized', 'authenticated sender required');
     }
-    // bridge.mjs:399-400 — the bridge fails fast (500) when no OpenCode server
+    // bridge.mjs:399-400 - the bridge fails fast (500) when no OpenCode server
     // URL was discovered, BEFORE resolving targets. Neutral availability
     // check; same status, same message semantics.
     if (!this.#ports.prompts.isAvailable()) {
@@ -815,13 +815,13 @@ export class ChatService {
   // --- /webhook legacy capture (bridge.mjs:342-363) ---------------------------
 
   /** The legacy capture path with the bridge's TRUTHINESS semantics
-   *  (bridge.mjs:346-361) — `body` is the JSON.parse result, ANY JSON shape:
+   *  (bridge.mjs:346-361) - `body` is the JSON.parse result, ANY JSON shape:
    *  it is DESTRUCTURED like the bridge (`const { from, message } = ...`),
    *  so only `null` is special (destructuring throws → the bridge's blanket
    *  catch); every other shape yields undefined props. `(message ||
    *  "").trim()` decides the 400 (`:347-348`); a truthy non-string message
    *  throws at `.trim()` → blanket catch. `from \|\| "unknown"` passes ANY
-   *  truthy JSON type to the store as-is (`:351`) — SQLite TEXT affinity
+   *  truthy JSON type to the store as-is (`:351`) - SQLite TEXT affinity
    *  coerces truthy scalars IDENTICALLY on node:sqlite (legacy) and
    *  better-sqlite3 (verified: `123` → `'123.0'` on both), and values the
    *  driver cannot bind (booleans/objects/arrays) reject at the store →
@@ -842,7 +842,7 @@ export class ChatService {
       throw new AppError(400, 'invalid_input', 'message is required');
     }
     if (typeof message !== 'string') {
-      // bridge.mjs:347 — a truthy non-string message throws at .trim() → the
+      // bridge.mjs:347 - a truthy non-string message throws at .trim() → the
       // bridge's blanket catch (:359-361) → 400 "Invalid JSON".
       throw new AppError(400, 'invalid_json', 'Invalid JSON');
     }
@@ -860,7 +860,7 @@ export class ChatService {
       });
     } catch (err) {
       console.error('[chat] webhook save failed:', err);
-      // shortcut: replicates bridge.mjs blanket-catch misclassification (save errors reported as Invalid JSON) for cutover parity — revisit post-cutover once webhook callers are confirmed
+      // shortcut: replicates bridge.mjs blanket-catch misclassification (save errors reported as Invalid JSON) for cutover parity - revisit post-cutover once webhook callers are confirmed
       throw new AppError(400, 'invalid_json', 'Invalid JSON');
     }
     return { status: 'ok' };
@@ -869,12 +869,12 @@ export class ChatService {
   // --- /prompt to boss (bridge.mjs:365-388) ----------------------------------
 
   /** Webchat: prompt the boss session directly. Logging is handled by the
-   *  event listener's inbox capture — the route stores nothing itself
+   *  event listener's inbox capture - the route stores nothing itself
    *  (bridge.mjs:374-383). */
   async promptBoss(message: string): Promise<{ status: 'ok' }> {
     const text = (message || '').trim();
     if (!text) throw new AppError(400, 'invalid_input', 'message is required');
-    // bridge.mjs:372-373 — the bridge checks the server URL before anything
+    // bridge.mjs:372-373 - the bridge checks the server URL before anything
     // registry-related (neutral availability check, same status + message).
     if (!this.#ports.prompts.isAvailable()) {
       throw new AppError(500, 'upstream_unavailable', 'OpenCode server URL not discovered');

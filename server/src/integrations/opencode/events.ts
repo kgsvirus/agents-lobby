@@ -1,8 +1,8 @@
-// OpenCode integration — event-stream subscription (integrations/opencode/events.ts).
+// OpenCode integration - event-stream subscription (integrations/opencode/events.ts).
 //
 // Port of bridge.mjs's listener (bridge.mjs:132-212): one GET /api/event SSE
 // subscription, `data:`-line parsing, per-event validation at the trust
-// boundary (zod), and ALL OpenCode interpretation — session-reply capture
+// boundary (zod), and ALL OpenCode interpretation - session-reply capture
 // detection (`session.text.ended`) and inbox-item semantics
 // (`session.inbox.enqueued`, item.type === "user") happen HERE and are emitted
 // as protocol-neutral NormalizedEvents {kind, from, to, body, sessionId, ts}.
@@ -16,14 +16,14 @@ import type { OpenCodeHttpClient } from './client.js';
 export type SessionRole = 'boss' | 'agent';
 
 /** Domain actor the adapter resolved a session handle to. The boss has the
- *  fixed name "boss" (bridge.mjs:162,187 — the registry's literal role name;
+ *  fixed name "boss" (bridge.mjs:162,187 - the registry's literal role name;
  *  the registry's boss entry name is never used by the bridge). */
 export interface SessionResolution {
   readonly name: string;
   readonly role: SessionRole;
 }
 
-/** Provided by the application (registry state) — supplies domain NAMES; the
+/** Provided by the application (registry state) - supplies domain NAMES; the
  *  adapter interprets, it does not know the registry (assessment §4). */
 export type SessionResolver = (sessionId: string) => SessionResolution | null;
 
@@ -31,14 +31,14 @@ export type SessionResolver = (sessionId: string) => SessionResolution | null;
  *  - kind "inbox": input captured from a `user` inbox item; from = "human",
  *    to = resolved session-owner name. Capture policy (boss-only filter, echo
  *    suppression against prompts the application itself enqueued) is Phase 4
- *    chat's — the adapter deliberately emits resolvable inbox items and makes
+ *    chat's - the adapter deliberately emits resolvable inbox items and makes
  *    NO what-to-store decision.
  *  - kind "reply": session-reply capture (session.text.ended with text); from =
  *    resolved session name, to = null. The CHAT layer decides what to do with
  *    it (only the boss's own turn is archived).
  *  - kind "activity": ephemeral turn activity for the typing line and the
  *    per-turn capture boundary. Only phase starts and turn boundaries cross
- *    this boundary — deltas would be one event per token. `outcome` is present
+ *    this boundary - deltas would be one event per token. `outcome` is present
  *    on the turn-end phases so the chat layer can archive a completed answer
  *    differently from an interrupted one. */
 export type ActivityPhase = 'thinking' | 'typing' | 'working' | 'done';
@@ -108,7 +108,7 @@ const ACTIVITY_TURNS: Readonly<Record<string, ActivityTurn>> = {
 
 /** How the turn ended, for the chat layer's flush decision (Task 3): a
  *  completed turn archives its last text part, an interrupted one keeps all of
- *  them. `session.idle` carries no outcome — it is treated as succeeded. */
+ *  them. `session.idle` carries no outcome - it is treated as succeeded. */
 const ACTIVITY_OUTCOMES: Readonly<Record<string, ActivityOutcome>> = {
   'session.execution.succeeded': 'succeeded',
   'session.execution.failed': 'failed',
@@ -121,7 +121,7 @@ const activityDataSchema = z.looseObject({
 
 /** Pure, unit-tested. Raw (already JSON-parsed) SSE event + session resolution
  *  → NormalizedEvent | null. Malformed/unknown raw shapes → null (no throw, no
- *  any — bridge.mjs:154-165 skip semantics). `ts` defaults to now (capture
+ *  any - bridge.mjs:154-165 skip semantics). `ts` defaults to now (capture
  *  time ≈ bridge's save time, bridge.mjs:43); injectable for deterministic tests. */
 export function normalizeServerEvent(
   raw: unknown,
@@ -177,11 +177,11 @@ export function normalizeServerEvent(
   return null; // event types the bridge never consumed
 }
 
-/** Incremental `data:`-line pump over the SSE body — port of bridge.mjs:146-159.
+/** Incremental `data:`-line pump over the SSE body - port of bridge.mjs:146-159.
  *  Buffering across chunk boundaries, skip non-`data:` lines, skip unparseable
  *  JSON without crashing. Events are dispatched sequentially (awaited) to
  *  preserve the bridge's per-line ordering. Handler errors are the caller's
- *  responsibility here only for ASYNC rejection — sync throws propagate to the
+ *  responsibility here only for ASYNC rejection - sync throws propagate to the
  *  reconnect loop's catch (never kill the process; bridge logs and reconnects). */
 export async function pumpSseStream(
   body: AsyncIterable<Uint8Array | string>,
@@ -198,7 +198,7 @@ export async function pumpSseStream(
       if (!line.startsWith('data:')) continue;
       let parsed: unknown;
       try {
-        parsed = JSON.parse(line.slice(5)); // bridge.mjs:156 — same slice point
+        parsed = JSON.parse(line.slice(5)); // bridge.mjs:156 - same slice point
       } catch {
         continue; // malformed line: skip, keep the stream alive
       }
@@ -213,7 +213,7 @@ export async function pumpSseStream(
 
 export interface OpenCodeEventStream {
   /** Subscribes the sink; reconnects automatically after a drop (bounded
-   *  exponential backoff, capped at the bridge's 5 s — bridge.mjs:211). Handler
+   *  exponential backoff, capped at the bridge's 5 s - bridge.mjs:211). Handler
    *  errors never kill the stream; unresolvable/unknown sessions produce NO
    *  event. Returns an unsubscribe that aborts the in-flight stream and stops
    *  the reconnect loop. */
@@ -228,7 +228,7 @@ export interface EventStreamOptions {
   readonly delay?: (ms: number) => Promise<void>;
   /** Backoff base (first reconnect wait). Default 1000 ms. */
   readonly baseDelayMs?: number;
-  /** Backoff cap — the bridge reconnects at a flat 5 s (bridge.mjs:211);
+  /** Backoff cap - the bridge reconnects at a flat 5 s (bridge.mjs:211);
    *  staying at ≤5 s keeps us no slower than the bridge. Default 5000 ms. */
   readonly maxDelayMs?: number;
 }

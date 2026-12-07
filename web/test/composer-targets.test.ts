@@ -1,6 +1,6 @@
 // Composer target resolution (legacy Composer.tsx submit rule): the Boss
 // view composes through /prompt (webchat → boss); every other view
-// direct-sends a `Human:` message via /send to the picked agents — an empty
+// direct-sends a `Human:` message via /send to the picked agents - an empty
 // picker in the All view broadcasts to 'all'.
 import { describe, expect, it } from 'vitest';
 import { composeTarget } from '../src/lib/api';

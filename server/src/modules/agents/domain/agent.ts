@@ -1,4 +1,4 @@
-// Agents domain — pure types and rules. No Fastify, no drizzle.
+// Agents domain - pure types and rules. No Fastify, no drizzle.
 //
 // The registry types mirror the agents.json entry shape (agents.example.json).
 // They are declared here STRUCTURALLY identical to the chat module's
@@ -20,7 +20,7 @@ export interface RegistrySnapshot {
   readonly agents: readonly Agent[];
 }
 
-/** GET /api/agents wire entry — bridge.mjs:258-262 serves {name, project}
+/** GET /api/agents wire entry - bridge.mjs:258-262 serves {name, project}
  *  ONLY (the session and the boss entry never cross this boundary). */
 export interface AgentWire {
   readonly name: string;
@@ -32,7 +32,7 @@ export function toAgentWire(agent: Agent): AgentWire {
 }
 
 /** The `projects` mirror rows: DISTINCT project grouping strings of the
- *  registered agents, in first-appearance order (bridge.mjs:277-282 — project
+ *  registered agents, in first-appearance order (bridge.mjs:277-282 - project
  *  is a plain grouping string on agents). The boss entry is not a source: it
  *  is not part of the agents.json `agents` array and never reaches
  *  /api/agents. */

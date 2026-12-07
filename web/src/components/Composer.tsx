@@ -29,7 +29,7 @@ export function Composer({ agents, view, onSent }: Props) {
   const [text, setText] = useState('');
   const [sending, setSending] = useState(false);
 
-  // Boss view: compose always prompts the boss — the picker is disabled and
+  // Boss view: compose always prompts the boss - the picker is disabled and
   // submit is forced to promptBoss even if picked somehow holds targets.
   // All view: all agents pre-selected (direct `Human:` broadcast).
   // Project/agent views: direct `Human:` send to the picked agents; an empty
@@ -89,7 +89,7 @@ export function Composer({ agents, view, onSent }: Props) {
             }
           }}
           rows={3}
-          placeholder="Type a message…"
+          placeholder="Type a message..."
           className="min-h-[calc(1.45em*3+16px)] flex-1 resize-y rounded-lg border border-border bg-background px-2.5 py-2 font-[inherit] text-foreground"
         />
         <div className="relative flex flex-col gap-1.5">

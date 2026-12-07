@@ -1,6 +1,6 @@
 // Baseline migration verification (decision 6): apply the drizzle baseline to
 // a fresh temp db and compare pragma table_info / index_list against the
-// LEGACY schema — against the one read-only COPY of the canonical
+// LEGACY schema - against the one read-only COPY of the canonical
 // .data/messages.db when present, otherwise against an inline raw-SQL fixture
 // whose DDL is copied VERBATIM from the retired store.mjs (see
 // LEGACY_SCHEMA_DDL below; the legacy file was deleted on main in 809440a).
@@ -8,7 +8,7 @@
 // legacy database to prove it can be migrated in place without touching
 // existing tables or data (counts, MAX(id), FULL row-by-row comparison).
 // Tolerated delta (documented inline below): notnull on INTEGER PRIMARY KEY
-// columns (rowid alias — cannot be null under either declaration); the fresh
+// columns (rowid alias - cannot be null under either declaration); the fresh
 // db additionally contains the `events` table.
 import { describe, expect, it } from 'vitest';
 import { copyFileSync, existsSync, readFileSync } from 'node:fs';
@@ -19,7 +19,7 @@ import { migrationsFolder, openDatabase, runMigrations } from '../src/infrastruc
 import { tempDir } from './helpers.js';
 
 // The legacy schema, copied VERBATIM from the retired store.mjs `SCHEMA`
-// constant (store.mjs:7-15 — file deleted on main in commit 809440a). It is
+// constant (store.mjs:7-15 - file deleted on main in commit 809440a). It is
 // transcribed, not paraphrased, so this fixture keeps guarding the LIVE
 // production db's legacy structure after the legacy source is gone; if the
 // production schema ever differs from this DDL, this test is the tripwire.
@@ -40,7 +40,7 @@ function createLegacySchemaDb(path: string): Database.Database {
   return db;
 }
 
-/** server/.data/verify-copy.db — the single read-only copy of the canonical db (decision 6). */
+/** server/.data/verify-copy.db - the single read-only copy of the canonical db (decision 6). */
 const canonicalCopyPath = join(
   dirname(fileURLToPath(import.meta.url)), // server/test/
   '..',
@@ -92,8 +92,8 @@ function expectSchemaMatch(legacy: Database.Database, fresh: Database.Database):
       expect(freshCol.type).toBe(legacyCol.type);
       expect(freshCol.dflt_value).toBe(legacyCol.dflt_value);
       // Nullability: compared exactly, EXCEPT for INTEGER PRIMARY KEY columns
-      // (the rowid alias). SQLite treats an INTEGER PRIMARY KEY as the rowid —
-      // it can never be null regardless of the declaration — and drizzle
+      // (the rowid alias). SQLite treats an INTEGER PRIMARY KEY as the rowid -
+      // it can never be null regardless of the declaration - and drizzle
       // emits the explicit NOT NULL form, so notnull differs there with zero
       // behavioral effect. All other columns (including the legacy TEXT PK
       // `bookmarks.consumer`, which SQLite allows NULL in) must match.
@@ -202,7 +202,7 @@ describe('baseline migration', () => {
       sourcePath = join(dir, 'legacy-fixture.db');
       const fixture = createLegacySchemaDb(sourcePath);
       const insert = fixture.prepare('INSERT INTO messages (ts, sender, receiver, body, session_id) VALUES (?, ?, ?, ?, ?)');
-      insert.run('2026-11-17T00:00:00.000Z', 'human', 'boss', "it's alive — apostrophe in body", 'ses_human');
+      insert.run('2026-11-17T00:00:00.000Z', 'human', 'boss', "it's alive - apostrophe in body", 'ses_human');
       insert.run('2026-11-17T00:00:01.000Z', 'boss', 'all', 'fixture 2', null); // NULL session_id
       insert.run('2026-11-17T00:00:02.000Z', 'ruben', null, 'legacy webhook row', null); // NULL receiver
       insert.run('2026-11-17T00:00:03.000Z', 'greg', 'taskflow, ruben', 'comma-list receiver', 'ses_greg');

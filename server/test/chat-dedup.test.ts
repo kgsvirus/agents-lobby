@@ -1,16 +1,16 @@
-// Chat message repository — insert-dedup guard (work order Task 1.2, review
+// Chat message repository - insert-dedup guard (work order Task 1.2, review
 // round 2): a duplicate capture of the SAME OpenCode event (same sender +
 // null-safe receiver + body within a small ts window) must be SKIPPED +
 // logged, never stored. The guard is restricted to EVENT CAPTURES (the
 // OpenCode-listener path): explicit /send fan-out rows and legacy /webhook
-// rows are deliberate inserts and are NEVER deduped (review fix 3) — history
+// rows are deliberate inserts and are NEVER deduped (review fix 3) - history
 // must agree with the prompts actually delivered. Live evidence: canonical
-// rows 1461/1462 and 1463/1464 were 1–4 ms apart duplicates while two server
-// instances ran on the same db — so the guard lives at the db-level insert
+// rows 1461/1462 and 1463/1464 were 1-4 ms apart duplicates while two server
+// instances ran on the same db - so the guard lives at the db-level insert
 // boundary and must hold ACROSS connections; the ingest transaction takes the
 // write lock at BEGIN (EventBus BEGIN IMMEDIATE + busy_timeout) so the
 // second instance cannot interleave its check (review fix 4). Temp dbs only
-// — never a live db.
+// - never a live db.
 import Database from 'better-sqlite3';
 import { writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
@@ -25,7 +25,7 @@ import type { ChatMessageStore } from '../src/modules/chat/application/ports.js'
 import { exampleRegistry, fakeOpenCode, fakeRegistry } from './chat-fakes.js';
 import { tempDir } from './helpers.js';
 
-/** Two independent handles over ONE db file — the dual-instance model. */
+/** Two independent handles over ONE db file - the dual-instance model. */
 function openSharedDb(
   name: string,
   secondOptions: Parameters<typeof openDatabase>[1] = {},
@@ -53,7 +53,7 @@ describe('insert-dedup guard (event captures only, repository insert boundary)',
       const original = repo.insert({ ts: iso(), from: 'greg', to: 'boss', body: 'same text', sessionId: 'ses_x' }, true);
       expect(original.inserted).toBe(true); // the repository reports WHICH outcome happened
       const attempted = repo.insert({ ts: iso(4), from: 'greg', to: 'boss', body: 'same text', sessionId: 'ses_x' }, true);
-      // Skip: no new row — the ORIGINAL row is returned, untouched (same id/fields).
+      // Skip: no new row - the ORIGINAL row is returned, untouched (same id/fields).
       expect(attempted.inserted).toBe(false);
       expect(attempted.row).toEqual(original.row);
       const rows = repo.query({ view: 'all', after: 0, before: 0, limit: 100, agents: [] }).rows;
@@ -65,7 +65,7 @@ describe('insert-dedup guard (event captures only, repository insert boundary)',
     }
   });
 
-  it('holds across TWO connections over the same db (the dual-instance failure): the second instance’s duplicate is skipped', () => {
+  it("holds across TWO connections over the same db (the dual-instance failure): the second instance's duplicate is skipped", () => {
     const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
     const { repos, close } = openSharedDb('dedup-dual.db');
     try {
@@ -96,7 +96,7 @@ describe('insert-dedup guard (event captures only, repository insert boundary)',
       expect(second.inserted).toBe(true);
       expect(third.inserted).toBe(true);
       expect(second.row.id).toBe(first.id + 1);
-      // Both deliberate repeats — and every later one — are stored.
+      // Both deliberate repeats - and every later one - are stored.
       expect(repo.query({ view: 'all', after: 0, before: 0, limit: 100, agents: [] }).rows).toHaveLength(3);
     } finally {
       close();
@@ -235,7 +235,7 @@ describe('insert-dedup guard (event captures only, repository insert boundary)',
     const row = { ts: iso(), from: 'greg', to: 'boss', body: 'same text', sessionId: null };
     let original!: ReturnType<ChatMessageRepository['insert']>['row'];
     busA.transaction(() => {
-      // Instance A's ingest is open and PRE-WRITE — exactly the dedup check's
+      // Instance A's ingest is open and PRE-WRITE - exactly the dedup check's
       // position. A concurrent connection must NOT be able to BEGIN its own
       // write transaction here: with BEGIN IMMEDIATE the write lock is held
       // from BEGIN, so B's attempt hits SQLITE_BUSY (with the production
@@ -292,7 +292,7 @@ setTimeout(() => {
 
   function spawnLockWorker(file: string, opts: { holdMs: number; row?: LockRow }): Worker {
     // A .cjs script file: CommonJS regardless of the package's "type": "module".
-    // The temp dir has no node_modules — pass the resolved native module path.
+    // The temp dir has no node_modules - pass the resolved native module path.
     const scriptPath = join(tempDir(), 'lock-holder.cjs');
     writeFileSync(scriptPath, LOCK_WORKER_SOURCE, 'utf8');
     return new Worker(scriptPath, {
@@ -318,7 +318,7 @@ setTimeout(() => {
   }
 
   /** The REAL ingest stack (bus + repository + ChatService) over a given db
-   *  handle — the same composition the composition root and chat-fakes use.
+   *  handle - the same composition the composition root and chat-fakes use.
    *  `bus` lets a test wrap the real bus (counted / error-injecting proxy). */
   function buildIngestService(
     handle: ReturnType<typeof openDatabase>,
@@ -337,7 +337,7 @@ setTimeout(() => {
     });
   }
 
-  /** A bus proxy that counts transaction() invocations — observable evidence
+  /** A bus proxy that counts transaction() invocations - observable evidence
    *  that the busy-retry loop genuinely re-entered the transaction. */
   function countedBus(real: EventBus): { bus: { transaction: EventBus['transaction'] }; count(): number } {
     let invocations = 0;
@@ -353,7 +353,7 @@ setTimeout(() => {
   }
 
   /** A bus proxy that records, at EVERY transaction attempt, the CONNECTION's
-   *  current busy_timeout and the wall-clock start — observable evidence that
+   *  current busy_timeout and the wall-clock start - observable evidence that
    *  the per-attempt cap is in effect DURING retries (review round 5), and of
    *  exactly which attempts were launched (no attempt past the deadline). */
   function observingBus(
@@ -389,7 +389,7 @@ setTimeout(() => {
     const a = openDatabase(file);
     runMigrations(a.db, migrationsFolder());
     // B's driver busy timeout (300ms) is SHORTER than the worker's hold
-    // (1.2s): the driver wait alone cannot absorb the contention — the FIRST
+    // (1.2s): the driver wait alone cannot absorb the contention - the FIRST
     // attempt throws SQLITE_BUSY and the RETRY LOOP must carry B across the
     // release. The counted bus proves the retry genuinely engaged.
     const b = openDatabase(file, { timeout: 300 });
@@ -403,7 +403,7 @@ setTimeout(() => {
       // the worker's message be processed before a later listener attaches.
       const released = waitForWorkerMessage(worker, 'released');
       const started = Date.now();
-      // The ACTUAL listener ingest entry — not a no-op transaction, not a
+      // The ACTUAL listener ingest entry - not a no-op transaction, not a
       // post-hoc direct repo call:
       await serviceB.handleEvent({
         kind: 'inbox', from: 'human', to: 'boss', body: 'contended new', sessionId: 'ses_boss', ts: iso(),
@@ -411,7 +411,7 @@ setTimeout(() => {
       expect(Date.now() - started).toBeGreaterThanOrEqual(900); // the wait was real
       expect(counted.count()).toBeGreaterThanOrEqual(2); // the retry loop ran (first attempt hit the driver timeout)
       expect(readRows(new ChatMessageRepository(b.sqlite)).map((r) => r.text)).toEqual(['contended new']);
-      expect(warnSpy).not.toHaveBeenCalled(); // not a duplicate — a fresh insert
+      expect(warnSpy).not.toHaveBeenCalled(); // not a duplicate - a fresh insert
       expect(errSpy).not.toHaveBeenCalled(); // no error-swallow: no loss
       await released;
     } finally {
@@ -467,7 +467,7 @@ setTimeout(() => {
     const a = openDatabase(file);
     runMigrations(a.db, migrationsFolder());
     // Same short-driver setup as the insert-if-new test: the driver wait
-    // cannot absorb the hold, so the RETRY LOOP runs — and on a post-release
+    // cannot absorb the hold, so the RETRY LOOP runs - and on a post-release
     // attempt the dedup RE-CHECK sees the duplicate committed during the wait
     // → skip, not a second row.
     const b = openDatabase(file, { timeout: 300 });
@@ -475,7 +475,7 @@ setTimeout(() => {
     const counted = countedBus(new EventBus(b.sqlite));
     const serviceB = buildIngestService(b, { bus: counted.bus });
     // The worker's row is EXACTLY what B's listener capture will look like
-    // (sender 'human' → receiver 'boss') — the dedup key is sender + receiver
+    // (sender 'human' → receiver 'boss') - the dedup key is sender + receiver
     // + body, so the identity must match for the skip to trigger:
     const row: LockRow = { ts: iso(), from: 'human', to: 'boss', body: 'contended dup', sessionId: null };
     const worker = spawnLockWorker(file, { holdMs: 1_200, row }); // holds the lock AND inserts the duplicate, commits mid-wait
@@ -505,7 +505,7 @@ setTimeout(() => {
     const handle = openDatabase(join(tempDir(), 'dedup-extended.db'));
     runMigrations(handle.db, migrationsFolder());
     // The driver's ACTUAL error shape: a real better-sqlite3 SqliteError with
-    // an extended busy code (better-sqlite3 surfaces extended codes — its
+    // an extended busy code (better-sqlite3 surfaces extended codes - its
     // constants table maps SQLITE_BUSY_RECOVERY / SQLITE_BUSY_SNAPSHOT).
     const realBus = new EventBus(handle.sqlite);
     let invocations = 0;
@@ -526,7 +526,7 @@ setTimeout(() => {
       expect(invocations).toBe(2); // the extended code was treated as busy → retried, not failed fast
       expect(readRows(new ChatMessageRepository(handle.sqlite)).map((r) => r.text)).toEqual(['extended busy']);
       expect(warnSpy).not.toHaveBeenCalled();
-      expect(errSpy).not.toHaveBeenCalled(); // no CAPTURE LOST — the capture survived
+      expect(errSpy).not.toHaveBeenCalled(); // no CAPTURE LOST - the capture survived
     } finally {
       errSpy.mockRestore();
       warnSpy.mockRestore();
@@ -580,7 +580,7 @@ setTimeout(() => {
       expect(lostLog).toContain(`ts=${event.ts}`);
       expect(lostLog).toContain('bodyLength=12'); // "lost capture"
       expect(lostLog).not.toContain('lost capture'); // the body itself is redacted
-      expect(readRows(new ChatMessageRepository(b.sqlite))).toEqual([]); // not stored — the loud loss
+      expect(readRows(new ChatMessageRepository(b.sqlite))).toEqual([]); // not stored - the loud loss
     } finally {
       a.sqlite.exec('ROLLBACK'); // release the lock
       errSpy.mockRestore();
@@ -616,21 +616,21 @@ setTimeout(() => {
       // launched on a cap measured before the nap.
       expect(observed.starts.every((t) => t - started <= 925)).toBe(true);
       expect(errSpy.mock.calls.some((c) => String(c[0]).includes('CAPTURE LOST'))).toBe(true);
-      expect(readRows(new ChatMessageRepository(b.sqlite))).toEqual([]); // not stored — the loud loss
+      expect(readRows(new ChatMessageRepository(b.sqlite))).toEqual([]); // not stored - the loud loss
     } finally {
       a.sqlite.exec('ROLLBACK'); // release the lock
       errSpy.mockRestore();
     }
   });
 
-  it('OVERLAPPING saves never capture another save’s temporary cap: every save reads the configured busy_timeout and the connection ends at it (no permanent 250 ms)', async () => {
+  it("OVERLAPPING saves never capture another save's temporary cap: every save reads the configured busy_timeout and the connection ends at it (no permanent 250 ms)", async () => {
     const errSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
     const handle = openDatabase(join(tempDir(), 'dedup-timeout-race.db'), { timeout: 500 });
     runMigrations(handle.db, migrationsFolder());
     const configured = handle.sqlite.pragma('busy_timeout', { simple: true }) as number;
     expect(configured).toBe(500); // the value later shared-connection writes rely on
     // The real store, with its busy_timeout READS recorded: the invariant is
-    // that a save always sees the CONFIGURED value — never another in-flight
+    // that a save always sees the CONFIGURED value - never another in-flight
     // save's temporary per-attempt cap.
     const real = new ChatMessageRepository(handle.sqlite);
     const observedTimeouts: number[] = [];
@@ -646,7 +646,7 @@ setTimeout(() => {
       lastActivity: (names) => real.lastActivity(names),
     };
     // A bus that is ALWAYS busy: both saves exhaust their (short) budget, so
-    // the interleaving lives entirely in the retry loop — exactly where the
+    // the interleaving lives entirely in the retry loop - exactly where the
     // read-cap-restore race was.
     let attempts = 0;
     const busyBus = {
@@ -674,7 +674,7 @@ setTimeout(() => {
       expect(attempts).toBeGreaterThanOrEqual(2); // A is genuinely mid-retry
       const b = service.handleEvent(event('race b')).catch(() => {});
       await Promise.all([a, b]);
-      // After ANY interleaving the connection is back at the configured value —
+      // After ANY interleaving the connection is back at the configured value -
       // the registry mirror transactions rely on it and have no retry loop.
       expect(handle.sqlite.pragma('busy_timeout', { simple: true })).toBe(configured);
       expect(observedTimeouts).toEqual([configured, configured]); // never [500, 124]

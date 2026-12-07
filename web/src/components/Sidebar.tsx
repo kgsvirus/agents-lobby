@@ -51,7 +51,7 @@ export function ChatNav({
       .replace(/[`*>#~|_]/g, ' ')
       .replace(/\s+/g, ' ')
       .trim();
-    const body = text.length > 150 ? `${text.slice(0, 150)}…` : text;
+    const body = text.length > 150 ? `${text.slice(0, 150)}...` : text;
     return `${m.from === 'human' ? 'You' : m.from}: ${body}`;
   };
 
@@ -90,7 +90,7 @@ export function ChatNav({
         <input
           value={query}
           onChange={(e) => setQuery(e.target.value)}
-          placeholder="Search conversations…"
+          placeholder="Search conversations..."
           className="h-8 w-full rounded-lg border border-border bg-background px-2.5 text-xs text-foreground placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none"
         />
       </div>

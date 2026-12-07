@@ -10,7 +10,7 @@ export function OfflineBanner({ onRetry, detail }: { onRetry: () => void; detail
       role="status"
       className="flex flex-wrap items-center gap-2 border-b border-destructive/40 bg-destructive/10 px-3 py-1.5 text-xs text-destructive"
     >
-      <span>{detail ?? "Can't reach the lobby API — showing the last data loaded."}</span>
+      <span>{detail ?? "Can't reach the lobby API - showing the last data loaded."}</span>
       <Button
         variant="ghost"
         size="sm"

@@ -1,5 +1,5 @@
 // OpenCode event stream tests: reconnect with bounded backoff, abort/
-// unsubscribe, handler-error isolation. All upstream I/O is faked — no live
+// unsubscribe, handler-error isolation. All upstream I/O is faked - no live
 // OpenCode server, no real timers (the delay function is injected).
 import { describe, expect, it, vi } from 'vitest';
 import {

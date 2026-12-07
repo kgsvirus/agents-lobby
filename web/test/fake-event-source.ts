@@ -1,6 +1,6 @@
 // Minimal EventSource double for the new /api/events contract. Mimics the
 // native surface the app uses: addEventListener(type, handler), onopen,
-// close(). emit()/open() stand in for server frames and (re)connections —
+// close(). emit()/open() stand in for server frames and (re)connections -
 // a native EventSource re-opens on reconnect and re-sends its Last-Event-ID;
 // the hook catches up on every open.
 export class FakeEventSource {

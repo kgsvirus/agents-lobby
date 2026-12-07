@@ -1,4 +1,4 @@
-// API client — error-envelope adaptation (standing Phase 6 ruling): every
+// API client - error-envelope adaptation (standing Phase 6 ruling): every
 // consumer reads the message from the shared envelope
 // { error: { code, message } } via ApiError; the legacy client treated
 // `error` as a plain string and would have rendered an object.

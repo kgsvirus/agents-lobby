@@ -1,7 +1,7 @@
-// OpenCode integration — HTTP/SSE client (integrations/opencode/client.ts).
+// OpenCode integration - HTTP/SSE client (integrations/opencode/client.ts).
 //
 // Ported from bridge.mjs: everything OpenCode-transport-specific lives here:
-// effective server-URL DISCOVERY (bridge.mjs:22-34 — the local OpenCode server
+// effective server-URL DISCOVERY (bridge.mjs:22-34 - the local OpenCode server
 // port changes on restart), HTTP Basic auth from the service registration file
 // outside the repo (bridge.mjs:57-73, re-read per call), upstream request
 // TIMEOUTS (decision 4), and error mapping to a single adapter error type.
@@ -17,12 +17,12 @@ import { join } from 'node:path';
 import { z } from 'zod';
 
 export const openCodeClientConfigSchema = z.object({
-  /** Optional FALLBACK server URL from plain config (assessment §6 — the
+  /** Optional FALLBACK server URL from plain config (assessment §6 - the
    *  composition root may inject the configured `serverUrl` value; discovery
    *  of the EFFECTIVE URL stays inside the adapter). */
   fallbackServerUrl: z.url().nullable().default(null),
   /** Upstream request timeout in ms (decision 4). Applies to request/response
-   *  calls; the long-lived SSE stream cannot carry a whole-request timeout —
+   *  calls; the long-lived SSE stream cannot carry a whole-request timeout -
    *  its drops are handled by the events module's reconnect loop. */
   timeoutMs: z.number().int().positive().default(30_000),
 });
@@ -54,7 +54,7 @@ export class OpenCodeRequestError extends Error {
 export interface OpenCodeHttpClient {
   /** Effective server URL resolved once at creation (bridge discovers at
    *  startup, bridge.mjs:34); null when neither discovery nor fallback yields
-   *  one — request()/stream() then fail loudly like the bridge's routes. */
+   *  one - request()/stream() then fail loudly like the bridge's routes. */
   readonly serverUrl: string | null;
   /** JSON request/response call with auth + timeout; !ok → OpenCodeRequestError. */
   request(pathname: string, init?: RequestInit): Promise<unknown>;
@@ -74,7 +74,7 @@ export function createOpenCodeClient(
   const fetchImpl = opts.fetchImpl ?? fetch;
 
   // Effective URL: discovered first-line http(s) URL wins, else the configured
-  // fallback (bridge.mjs:22-34 — regex check happens here, inside the adapter).
+  // fallback (bridge.mjs:22-34 - regex check happens here, inside the adapter).
   const discovered = discover();
   const serverUrl = discovered !== null && /^https?:\/\//.test(discovered)
     ? discovered

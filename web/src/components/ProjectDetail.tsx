@@ -96,7 +96,7 @@ export function ProjectDetail({
       label: 'Work items',
       value: String(counts?.phases.reduce((total, n) => total + n, 0) ?? 0),
     },
-    { label: 'Last activity', value: stamp ? hh(stamp) : '—' },
+    { label: 'Last activity', value: stamp ? hh(stamp) : '-' },
   ];
 
   return (
@@ -110,7 +110,7 @@ export function ProjectDetail({
           <h1 className="text-lg font-semibold text-foreground">{project}</h1>
           <p className="mt-0.5 text-xs text-muted-foreground">
             {projectAgents.length} agent{projectAgents.length === 1 ? '' : 's'} · last activity{' '}
-            {stamp ? hh(stamp) : '—'}
+            {stamp ? hh(stamp) : '-'}
           </p>
         </div>
         <div className="ml-auto flex gap-2">

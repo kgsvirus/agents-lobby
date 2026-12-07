@@ -1,16 +1,16 @@
 // Zod-validated config. A fresh clone runs with NO env vars, NO .data/,
-// NO config/agents.json — every value has a safe dev default.
+// NO config/agents.json - every value has a safe dev default.
 //
 // Environment variables (all optional):
 //   LOBBY_HOST                  Bind address. Default `127.0.0.1` (local trusted
-//                               environment — decision 4).
+//                               environment - decision 4).
 //   LOBBY_PORT                  Listen port. Default `3005` - the one port the
 //                               whole project uses (agent templates, docs, the
 //                               dashboard proxy and every test assume it).
 //   LOBBY_BODY_LIMIT            Max request body size in bytes. Default `1048576` (1 MB).
 //   LOBBY_DB_PATH               SQLite database file. Relative paths resolve
 //                               against the process cwd. Default `.data/dev.db`
-//                               (worktree-local, auto-created, gitignored —
+//                               (worktree-local, auto-created, gitignored -
 //                               NEVER the canonical `.data/messages.db`).
 //   LOBBY_OPENCODE_TIMEOUT_MS   Upstream OpenCode request timeout in ms.
 //                               Default `30000` (decision 4).
@@ -22,7 +22,7 @@
 //                               `serverUrl` (registry fallback wired in app.ts,
 //                               bridge.mjs:31). No default.
 //   LOBBY_REGISTRY_PATH         Path of the agents.json registry (re-read per
-//                               request — bridge-faithful, decision 3). Relative
+//                               request - bridge-faithful, decision 3). Relative
 //                               paths resolve against the process cwd. Default
 //                               `agents.json`. An ABSENT file is the documented
 //                               fresh-clone state: an empty registry (no boss,
@@ -44,7 +44,7 @@
 // token is read from the GITIGNORED file `.data/server.auth.json`
 // (`{ "authToken": "..." }`). Absent file = open local access, matching
 // today's bridge behavior (decision 4). A present-but-empty file, a
-// malformed file, or an empty-token file is a startup error (fail loud —
+// malformed file, or an empty-token file is a startup error (fail loud -
 // the operator created the file to protect something).
 import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
@@ -149,10 +149,10 @@ export function loadConfig(
   }
   if (present && raw.trim() === '') {
     // An EXISTING empty/whitespace-only file is not the same as absent: the
-    // operator created the file to protect something — fail loud instead of
+    // operator created the file to protect something - fail loud instead of
     // silently running the server open.
     throw new Error(
-      `Auth config file ${authFile} exists but is empty — write {"authToken": "..."} or delete the file for open access (decision 4)`,
+      `Auth config file ${authFile} exists but is empty - write {"authToken": "..."} or delete the file for open access (decision 4)`,
     );
   }
   if (raw.trim() !== '') {

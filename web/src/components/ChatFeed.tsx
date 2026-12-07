@@ -51,7 +51,7 @@ export function ChatFeed({
     atBottom: true,
     // Element anchor: the message the reader was looking at when the
     // older-page load triggered, and where it sat in the viewport. Height
-    // deltas are wrong here — live SSE appends grow the BOTTOM between
+    // deltas are wrong here - live SSE appends grow the BOTTOM between
     // renders, so `scrollTop += newH − oldH` over-scrolls by exactly the
     // append height (the Chrome-only anchor bug, traced live).
     pending: null as null | { id: number; pos: number },
@@ -77,8 +77,8 @@ export function ChatFeed({
     // Hidden feed: every measurement is 0/0, so scrolling and the
     // too-short auto-fetch would misbehave (the auto-fetch condition
     // `scrollHeight <= clientHeight` is trivially true and would
-    // chain-load the whole history invisibly). Skip while inactive —
-    // SSE appends just sit in the DOM until the module is shown again —
+    // chain-load the whole history invisibly). Skip while inactive -
+    // SSE appends just sit in the DOM until the module is shown again -
     // and remember it so the next visible run restores the reader.
     if (!active) {
       wasHidden.current = true;
@@ -98,14 +98,14 @@ export function ChatFeed({
     } else if (firstId < a.firstId && a.atBottom) {
       // Older page landed while the reader is at the bottom (they scrolled
       // down while the load was in flight): follow the bottom instead of the
-      // anchored restore — restoring would yank them back up to where they
+      // anchored restore - restoring would yank them back up to where they
       // were at trigger time, undoing the scroll they just made.
       el.scrollTo({ top: el.scrollHeight });
       a.pending = null;
       scrolled = true;
     } else if (a.pending && firstId < a.firstId) {
       // Older page landed: put the anchored message back where the reader
-      // last saw it — immune to SSE appends that grew the bottom meanwhile.
+      // last saw it - immune to SSE appends that grew the bottom meanwhile.
       // This is also the R2b re-show path: an older-page load in flight at
       // hide time whose prepend landed while hidden (sequence: hide →
       // prepend lands, layout effect gated → re-show → the anchored
@@ -145,21 +145,21 @@ export function ChatFeed({
     const el = ref.current;
     if (!el) return;
     lastScroll.current = el.scrollTop;
-    // F5: keep bottom-position current between renders — the layout effect
+    // F5: keep bottom-position current between renders - the layout effect
     // reads this at append time, so a reader who scrolled up after the last
     // render isn't yanked back down by a stale atBottom=true.
     const atBottom = el.scrollHeight - el.scrollTop - el.clientHeight < 4;
     anchor.current.atBottom = atBottom;
     // Pending-anchor rebase: an older-page load is in flight and the reader
-    // may keep scrolling. Zones: trigger zone = scrollTop <= 2 (topmost —
+    // may keep scrolling. Zones: trigger zone = scrollTop <= 2 (topmost -
     // rebase records the same values, a no-op); reading zone = everything
     // above the bottom zone (re-pin the anchor to the reader's CURRENT
     // first message + pos, so the prepend restores where they are NOW);
     // bottom zone = atBottom, same <4px threshold as F5 (they're done
-    // reading up — drop the anchor so the prepend becomes a no-op and the
+    // reading up - drop the anchor so the prepend becomes a no-op and the
     // layout effect just follows the bottom).
     const a = anchor.current;
-    // First VISIBLE message (the reader's actual reading position) — the
+    // First VISIBLE message (the reader's actual reading position) - the
     // DOM-first element can sit above the viewport when the view
     // auto-fetched a long list; anchoring an invisible element restores a
     // wrong position.
@@ -195,7 +195,7 @@ export function ChatFeed({
       <div className="mb-1 flex justify-center text-[10px] text-gray-500 dark:text-gray-400">
         {loadingOlder ? (
           <span className="inline-flex items-center gap-1">
-            <LoaderCircle size={12} className="animate-spin" /> loading earlier messages…
+            <LoaderCircle size={12} className="animate-spin" /> loading earlier messages...
           </span>
         ) : msgs.length > 0 && !hasMore ? (
           <div className="flex w-full items-center gap-2">

@@ -1,5 +1,5 @@
 // OpenCode adapter client tests: URL discovery/fallback, auth header,
-// timeouts, error mapping. No live server — fetch/discovery/password are
+// timeouts, error mapping. No live server - fetch/discovery/password are
 // injected fakes (bridge.mjs:22-92 ports).
 import { describe, expect, it, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
@@ -148,7 +148,7 @@ describe('createOpenCodeClient', () => {
 });
 
 describe('createOpenCodeIntegration (public surface regression)', () => {
-  // Runtime value exports of the stable entry point — an ADDITION here (e.g.
+  // Runtime value exports of the stable entry point - an ADDITION here (e.g.
   // a re-exported client/factory/helper) fails this assertion. The type-only
   // surface is guarded source-level below (runtime enumeration cannot see it).
   // Sorted (the assertion compares against Object.keys().sort()).
@@ -163,7 +163,7 @@ describe('createOpenCodeIntegration (public surface regression)', () => {
     'utf8',
   );
 
-  /** The WHITELISTED neutral surface — the ONLY names index.ts may export, in
+  /** The WHITELISTED neutral surface - the ONLY names index.ts may export, in
    *  any form. Anything else (a client/helper/factory type, an interface, an
    *  alias) makes the exact-equality check fail. */
   const ALLOWED_EXPORTS = [
@@ -177,23 +177,23 @@ describe('createOpenCodeIntegration (public surface regression)', () => {
     'OpenCodeIntegration', 'OpenCodeIntegrationConfig', 'createOpenCodeIntegration',
     // the adapter's documented split point, exported CONSCIOUSLY (Phase 9
     // review ruling): the composition root and chat application consume only
-    // this entry surface — no module-path reach-ins to sessions.ts/prompts.ts.
+    // this entry surface - no module-path reach-ins to sessions.ts/prompts.ts.
     'createSessionResolver',
   ];
 
   /** Parse `source` with the real TypeScript parser (the project's own
    *  `typescript` dependency). Regexes miss valid spellings (e.g. the
    *  `export type * from` form) and runtime enumeration cannot see type-only
-   *  exports — the AST sees every form exactly as tsc does. */
+   *  exports - the AST sees every form exactly as tsc does. */
   function parseSource(source: string): ts.SourceFile {
     return ts.createSourceFile('index.ts', source, ts.ScriptTarget.Latest, true);
   }
 
   /** Every exported NAME in ANY export form, via the AST: named re-exports
-   *  (value or type-only, incl. inline `export { type X }` and `as` renames —
+   *  (value or type-only, incl. inline `export { type X }` and `as` renames -
    *  the EXPORTED name after `as` is collected), `export * as ns` namespace
-   *  exports, `export interface/function/class/const/let/var/enum/…`
-   *  declarations, and direct `export type X = …` aliases. `export * from`
+   *  exports, `export interface/function/class/const/let/var/enum/...`
+   *  declarations, and direct `export type X = ...` aliases. `export * from`
    *  exports no single name, so it is rejected separately by
    *  `starOrDefaultExportViolations` below. */
   function exportedNames(sf: ts.SourceFile): string[] {
@@ -219,11 +219,11 @@ describe('createOpenCodeIntegration (public surface regression)', () => {
     return names.filter(Boolean);
   }
 
-  /** Describes EVERY star re-export form — `export * from`, `export type *
-   *  from`, `export * as ns from`, `export type * as ns from` — plus `export
+  /** Describes EVERY star re-export form - `export * from`, `export type *
+   *  from`, `export * as ns from`, `export type * as ns from` - plus `export
    *  default`. Detected structurally (ExportDeclaration whose clause is
    *  absent or a NamespaceExport; the DefaultKeyword modifier), so no
-   *  spelling — current or future TS — escapes by pattern mismatch. Empty
+   *  spelling - current or future TS - escapes by pattern mismatch. Empty
    *  array = clean. */
   function starOrDefaultExportViolations(sf: ts.SourceFile): string[] {
     const violations: string[] = [];
@@ -282,7 +282,7 @@ describe('createOpenCodeIntegration (public surface regression)', () => {
     expect(config?.name.getText(sf)).toBe('config');
     expect(config?.type?.getText(sf)).toBe('OpenCodeIntegrationConfig');
     expect(config?.questionToken, 'optional parameter (`config?:`)').toBeUndefined();
-    expect(config?.initializer, 'defaulted parameter (`config = …`)').toBeUndefined();
+    expect(config?.initializer, 'defaulted parameter (`config = ...`)').toBeUndefined();
     expect(config?.dotDotDotToken, 'rest parameter').toBeUndefined();
   });
 
@@ -292,12 +292,12 @@ describe('createOpenCodeIntegration (public surface regression)', () => {
     expect(exportedNames(sf)).not.toContain('OpenCodeRequestError');
   });
 
-  it('exposes ONLY the protocol-neutral ports — no client, no serverUrl, no raw transport', () => {
+  it('exposes ONLY the protocol-neutral ports - no client, no serverUrl, no raw transport', () => {
     const integration = createOpenCodeIntegration({ fallbackServerUrl: 'http://x' });
     expect(Object.keys(integration).sort()).toEqual(['events', 'prompts']);
     expect(Object.keys(integration.events).sort()).toEqual(['subscribe']);
     // `isAvailable` is the NEUTRAL availability check (Phase 4 review ruling:
-    // the bridge's `!SERVER_URL` fail-fast, as a boolean — no URL/transport
+    // the bridge's `!SERVER_URL` fail-fast, as a boolean - no URL/transport
     // exposure; the whitelist export NAMES are unchanged, only this port's
     // runtime shape grew deliberately).
     expect(Object.keys(integration.prompts).sort()).toEqual(['isAvailable', 'prompt']);
@@ -305,7 +305,7 @@ describe('createOpenCodeIntegration (public surface regression)', () => {
     expect(typeof integration.prompts.isAvailable).toBe('function');
   });
 
-  it('accepts no options/discovery override — a single config parameter only', () => {
+  it('accepts no options/discovery override - a single config parameter only', () => {
     expect(createOpenCodeIntegration.length).toBe(1);
   });
 

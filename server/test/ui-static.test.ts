@@ -1,5 +1,5 @@
 // /ui static serving (decision 2): bridge cache semantics ported from
-// bridge.mjs 220-253 — /ui → index.html, hashed assets immutable, HTML
+// bridge.mjs 220-253 - /ui → index.html, hashed assets immutable, HTML
 // no-cache, dot-dot stripping, bare 404 on misses.
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -101,17 +101,17 @@ describe('GET /ui static export', () => {
   });
 
   // The REAL export check: parses the actual web/out/index.html (basePath
-  // '/ui') and fetches every asset ref through the /ui route — the acceptance
+  // '/ui') and fetches every asset ref through the /ui route - the acceptance
   // guarantee that the built page loads with styles and behavior. The official
   // gate runs `npm run build -w web` BEFORE vitest; if the export is missing
-  // the gate order was violated — FAIL LOUD (a silent skip would make the
+  // the gate order was violated - FAIL LOUD (a silent skip would make the
   // gate lie).
   it('the real web/out export serves all its asset refs through /ui', async () => {
     const outDir = defaultUiRoot();
     const htmlPath = join(outDir, 'index.html');
     if (!existsSync(htmlPath)) {
       throw new Error(
-        `web/out/index.html missing at ${htmlPath} — run \`npm run build -w web\` before vitest (official gate order); skipping this check would make the gate lie`,
+        `web/out/index.html missing at ${htmlPath} - run \`npm run build -w web\` before vitest (official gate order); skipping this check would make the gate lie`,
       );
     }
     const html = readFileSync(htmlPath, 'utf8');

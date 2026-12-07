@@ -1,4 +1,4 @@
-// Chat message repository — behavior pins on the NEW implementation only.
+// Chat message repository - behavior pins on the NEW implementation only.
 // The legacy-vs-new equivalence cases (which imported the retired store.mjs)
 // were removed with the legacy retirement (809440a on main); the portable
 // cases below keep asserting the repository semantics directly: wire shape,
@@ -110,9 +110,9 @@ describe('chat message repository (new implementation only)', () => {
       // plus an unrelated row that must be excluded everywhere.
       repo.insert({ ts: '2026-11-14T10:00:00.000Z', from: 'ruben', to: 'boss', body: 'a', sessionId: null }); // ruben-only (sender)
       repo.insert({ ts: '2026-11-14T10:01:00.000Z', from: 'greg', to: 'taskflow, greg', body: 'b', sessionId: null }); // greg-only (sender + comma-list; NOT ruben)
-      repo.insert({ ts: '2026-11-14T10:02:00.000Z', from: 'marvin', to: 'immigapp', body: 'c', sessionId: null }); // unrelated — must be excluded
+      repo.insert({ ts: '2026-11-14T10:02:00.000Z', from: 'marvin', to: 'immigapp', body: 'c', sessionId: null }); // unrelated - must be excluded
 
-      // project:TaskFlow with the registry members [ruben, greg]: the UNION —
+      // project:TaskFlow with the registry members [ruben, greg]: the UNION -
       // row 1 only via ruben, row 2 only via greg, row 3 excluded. Exact set:
       // a first-member-only query returns [1]; a return-everything bug adds 3.
       expect(repo.query(query({ view: 'project:TaskFlow', agents: ['ruben', 'greg'] })).rows).toEqual([

@@ -1,11 +1,11 @@
-// OpenCode integration — NEUTRAL error contract (integrations/opencode/errors.ts).
+// OpenCode integration - NEUTRAL error contract (integrations/opencode/errors.ts).
 //
 // The stable entry point (index.ts) must never expose transport/wire concepts
 // (URLs, pathnames, HTTP statuses, raw response bodies, OpenCode naming). The
 // adapter keeps its rich internal `OpenCodeRequestError` (client.ts) for
 // logging; everything the PORTS reject with is this neutral type. Rich details
 // are logged HERE, inside the adapter, and are NOT attached to the thrown
-// error (no `cause` carrying them across the boundary) — Phase 4 consumers
+// error (no `cause` carrying them across the boundary) - Phase 4 consumers
 // branch on `code` only.
 import { OpenCodeRequestError } from './client.js';
 
@@ -26,7 +26,7 @@ export class PortError extends Error {
 }
 
 /** Maps an adapter-internal failure to the neutral PortError a port rejects
- *  with. `operation` is a caller-facing phrase (may name the session handle —
+ *  with. `operation` is a caller-facing phrase (may name the session handle -
  *  a domain datum per the event contract); it must never embed URLs, pathnames
  *  or raw bodies. The rich internal error is logged here, inside the adapter,
  *  and dropped from the thrown value. */

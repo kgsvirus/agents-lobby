@@ -20,7 +20,7 @@ import { fetchProjects, type RegisteredProject } from './lib/projects';
 import { typingInView } from './lib/typing';
 
 // Client-side only (static export; no SSR data fetching, no Server Actions,
-// no db access — decision 2). Sidebar collapse state is read in a mount
+// no db access - decision 2). Sidebar collapse state is read in a mount
 // effect, not in the initializer: the page is prerendered at build time, so
 // render-path localStorage access would break the export (and hydration).
 export default function App() {
@@ -75,7 +75,7 @@ export default function App() {
         }
       }
     } catch {
-      /* storage unavailable — default expanded */
+      /* storage unavailable - default expanded */
     }
   }, []);
 
@@ -151,7 +151,7 @@ export default function App() {
         ? 'Boss'
         : view.kind === 'project'
           ? view.name
-          : `${view.name} — ${agents.find((a) => a.name === view.name)?.project ?? ''}`;
+          : `${view.name} - ${agents.find((a) => a.name === view.name)?.project ?? ''}`;
 
   const crumbs =
     module === 'chat'
@@ -187,7 +187,7 @@ export default function App() {
                   try {
                     localStorage.setItem('lobby.sidebar.collapsed', JSON.stringify([...next]));
                   } catch {
-                    /* storage unavailable — session-only */
+                    /* storage unavailable - session-only */
                   }
                   return next;
                 })

@@ -2,7 +2,7 @@
 // validation, optional bearer auth. Uses a real loopback server (ephemeral
 // port) + fetch so frames can be read incrementally without a browser.
 // Live events are published through the app's own bus (single-process by
-// design — another connection's inserts are NOT visible to it).
+// design - another connection's inserts are NOT visible to it).
 import { describe, expect, it } from 'vitest';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -54,7 +54,7 @@ async function openSse(url: string, headers: Record<string, string> = {}): Promi
       const occurrences = (): number => buffer.split(pattern).length - 1;
       const deadline = Date.now() + timeoutMs;
       // One long-lived read across polls: issuing a fresh read per poll would
-      // strand chunks delivered to an abandoned read — trickling frames (the
+      // strand chunks delivered to an abandoned read - trickling frames (the
       // SSE heartbeat) were silently consumed and lost.
       let pending: ReturnType<typeof reader.read> | null = null;
       while (occurrences() < minOccurrences && Date.now() < deadline) {
@@ -62,7 +62,7 @@ async function openSse(url: string, headers: Record<string, string> = {}): Promi
           (pending ??= reader.read()),
           sleep(50).then(() => null),
         ]);
-        if (chunk === null) continue; // poll tick — keep the same pending read
+        if (chunk === null) continue; // poll tick - keep the same pending read
         pending = null;
         if (chunk.value) buffer += decoder.decode(chunk.value, { stream: true });
         if (chunk.done) break;
@@ -94,7 +94,7 @@ describe('GET /api/events (SSE)', () => {
 
       const buffer = await sse.until('id: 3\n');
       // id: 1 must NOT be replayed; the id: 2 frame must EXIST (and carry the
-      // agent.status_changed event) — assert presence BEFORE order, since
+      // agent.status_changed event) - assert presence BEFORE order, since
       // indexOf(-1) < anything would silently pass; frames carry payload JSON.
       expect(buffer).not.toContain('id: 1\n');
       expect(buffer).toContain('id: 2\nevent: agent.status_changed');
@@ -130,7 +130,7 @@ describe('GET /api/events (SSE)', () => {
     }
   });
 
-  it('a fresh connection (NO Last-Event-ID) gets NO history replay — live head start', async () => {
+  it('a fresh connection (NO Last-Event-ID) gets NO history replay - live head start', async () => {
     // assessment §7: catch-up is reconnect semantics. Pre-existing events
     // (ids 1-2, with backing message rows) must NOT stream to a fresh page
     // (its REST backfill covers them); only post-connect events arrive.
@@ -147,7 +147,7 @@ describe('GET /api/events (SSE)', () => {
 
       // Fresh connections get a typed cursor checkpoint seeding the native
       // lastEventId (disconnect-before-any-event still reconnects with a
-      // cursor) — its id IS the live head, and it carries NO history.
+      // cursor) - its id IS the live head, and it carries NO history.
       const cp = await sse.until('event: lobby.checkpoint');
       expect(cp).toContain('id: 2\nevent: lobby.checkpoint');
       expect(cp).toContain('"head":2}');
@@ -156,7 +156,7 @@ describe('GET /api/events (SSE)', () => {
       app.bus.publish('message.created', wire(3));
       const buffer = await sse.until('id: 3\n');
       // Any replay-from-0 would have emitted the historical message.created
-      // (id: 1) and agent.status_changed (id: 2) frames BEFORE id: 3 — the
+      // (id: 1) and agent.status_changed (id: 2) frames BEFORE id: 3 - the
       // until() buffer would carry them.
       expect(buffer).not.toContain('id: 1\n');
       expect(buffer).not.toContain('event: agent.status_changed'); // id 2 history NOT replayed
@@ -171,7 +171,7 @@ describe('GET /api/events (SSE)', () => {
 
   it('reconnect after an event-free initial connection replays the gap (checkpoint carries the cursor)', async () => {
     // The native EventSource buffers the last received id and re-sends it as
-    // Last-Event-ID on auto-reconnect — even when NO real event ever arrived.
+    // Last-Event-ID on auto-reconnect - even when NO real event ever arrived.
     // Simulated here: fresh connect (checkpoint id = 2), disconnect, events
     // published during the gap, reconnect WITH the checkpoint id as header.
     const dir = tempDir();
@@ -190,7 +190,7 @@ describe('GET /api/events (SSE)', () => {
       app.bus.publish('agent.status_changed', { name: 'dev', status: 'idle' }); // id 3
       app.bus.publish('project.updated', { name: 'TaskFlow' }); // id 4
 
-      // Reconnect carrying the checkpoint id — exactly what a native
+      // Reconnect carrying the checkpoint id - exactly what a native
       // EventSource re-sends after the checkpoint frame.
       const second = await openSse(url, { 'last-event-id': '2' });
       const buffer = await second.until('id: 4\n');
@@ -205,7 +205,7 @@ describe('GET /api/events (SSE)', () => {
     }
   });
 
-  it('delivers a transaction batch live in id order — no drops from lastSent advance', async () => {
+  it('delivers a transaction batch live in id order - no drops from lastSent advance', async () => {
     const dir = tempDir();
     const { app, url } = await startServer(dir);
     try {
@@ -246,7 +246,7 @@ describe('GET /api/events (SSE)', () => {
         return null;
       });
       const buffer = await sse.until('id: 3');
-      // 2 must reach the client before the cursor lands at 3 — 1, 3, 2 would
+      // 2 must reach the client before the cursor lands at 3 - 1, 3, 2 would
       // drop event 2 from lastSent forever.
       expect(buffer.indexOf('id: 1')).toBeLessThan(buffer.indexOf('id: 2'));
       expect(buffer.indexOf('id: 2')).toBeLessThan(buffer.indexOf('id: 3'));
@@ -260,7 +260,7 @@ describe('GET /api/events (SSE)', () => {
     const dir = tempDir();
     const { app, url } = await startServer(dir);
     try {
-      // Fresh connection first (live head — no replay), then publish: the
+      // Fresh connection first (live head - no replay), then publish: the
       // frame's content is resolved fresh from the messages table either way.
       const sse = await openSse(url);
       expect(sse.res.status).toBe(200);
@@ -302,32 +302,32 @@ describe('GET /api/events (SSE)', () => {
     // The production 25 s heartbeat is untestable in real-listener time (the
     // SSE harness is a real loopback server + fetch, so fake timers would have
     // to drive the server's own interval through network delivery); the route
-    // takes an injectable interval instead — the production default is
+    // takes an injectable interval instead - the production default is
     // unchanged and no production caller sets it.
     const dir = tempDir();
     const { app, url } = await startServer(dir, undefined, { eventsHeartbeatMs: 100 });
     try {
       insertMessage(testDbPath(dir), 1);
-      app.bus.publish('message.created', wire(1)); // id 1 — fresh connection starts at the live head
+      app.bus.publish('message.created', wire(1)); // id 1 - fresh connection starts at the live head
       const sse = await openSse(url);
       const cp = await sse.until('event: lobby.checkpoint');
       expect(cp).toContain('id: 1\nevent: lobby.checkpoint');
 
-      // IDLE from here on: no events published after connect — the only
+      // IDLE from here on: no events published after connect - the only
       // traffic is the heartbeat. Wait for three beats to prove the interval
       // fires repeatedly (not a one-shot write).
       const idle = await sse.until(':hb\n\n', 5000, 3);
       const afterCheckpoint = idle.slice(idle.indexOf('event: lobby.checkpoint'));
       expect(afterCheckpoint.split(':hb\n\n').length - 1).toBeGreaterThanOrEqual(3);
       // The heartbeat is a bare comment: it carries NO `id:` field (comments
-      // cannot carry one — an id line would corrupt the client's native
-      // lastEventId buffer), so it never touches the cursor — the ONLY id:
+      // cannot carry one - an id line would corrupt the client's native
+      // lastEventId buffer), so it never touches the cursor - the ONLY id:
       // line in the idle buffer is the checkpoint's own.
       expect(afterCheckpoint).not.toContain('id: ');
       expect(afterCheckpoint).not.toContain('message.created'); // no history replay on idle
 
       // Cursor pin: a real event published AFTER heartbeats still streams with
-      // its correct id — the heartbeat advanced `lastSent` by nothing (a
+      // its correct id - the heartbeat advanced `lastSent` by nothing (a
       // heartbeat-driven advance would make sendIfNew's `id <= lastSent` guard
       // drop this frame).
       insertMessage(testDbPath(dir), 2);
@@ -373,7 +373,7 @@ describe('GET /api/events (SSE)', () => {
 
   // Decision-4 scope (final-review ruling): the bearer token gates /send +
   // /prompt ONLY. /api/events must stay readable WITHOUT a token even when an
-  // auth file is present — EventSource cannot send an Authorization header.
+  // auth file is present - EventSource cannot send an Authorization header.
   it('stays open when a token is configured (auth scope is /send + /prompt only)', async () => {
     const dir = tempDir();
     mkdirSync(dir, { recursive: true });

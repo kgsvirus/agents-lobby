@@ -34,7 +34,7 @@ describe('subscribeStream', () => {
     expect(onRow).not.toHaveBeenCalled();
   });
 
-  it('ignores lobby.checkpoint frames — they only seed the reconnect cursor', () => {
+  it('ignores lobby.checkpoint frames - they only seed the reconnect cursor', () => {
     const fake = new FakeEventSource();
     vi.stubGlobal('EventSource', vi.fn(() => fake));
     const onRow = vi.fn();

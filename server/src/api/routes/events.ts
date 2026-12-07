@@ -1,4 +1,4 @@
-// SSE endpoint GET /api/events — the single real-time channel (no WebSockets).
+// SSE endpoint GET /api/events - the single real-time channel (no WebSockets).
 // Frame: `id: <events.id>`, `event: <type>`, `data: <payload JSON>`.
 // Catch-up: `Last-Event-ID` header replays persisted events with id > cursor
 // in id order (one shared sequence for all event types), then the connection
@@ -41,7 +41,7 @@ export function eventsRoutes(app: FastifyInstance, opts: EventsRouteOptions): vo
   // Encapsulated scope (historical route structure; decision-4 scope: the
   // bearer token gates /send, /prompt and the task/project/settings routes,
   // so /api/events stays OPEN even
-  // when a token is configured — EventSource cannot send an Authorization
+  // when a token is configured - EventSource cannot send an Authorization
   // header, and a token-gated stream would break dashboard reconnects).
   app.register(async function eventsApi(scope) {
     scope.get('/api/events', async (request, reply) => {
@@ -50,7 +50,7 @@ export function eventsRoutes(app: FastifyInstance, opts: EventsRouteOptions): vo
       // Header arrives as string | string[] | undefined; the zod schema rejects
       // anything but a single non-negative integer → 400 via the global handler.
       // NO header = FRESH connection: it starts at the live head with NO
-      // history replay (assessment §7 — catch-up is reconnect semantics; a
+      // history replay (assessment §7 - catch-up is reconnect semantics; a
       // fresh page does its initial REST backfill from /api/messages). A
       // header = reconnect: replay everything after that cursor.
       const cursor = raw === undefined ? null : lastEventIdSchema.parse(raw);
@@ -68,7 +68,7 @@ export function eventsRoutes(app: FastifyInstance, opts: EventsRouteOptions): vo
       };
       // Frame data: message.created content is resolved fresh from `messages`
       // by the id recorded in the event payload (never the stored event
-      // payload — it is only a cursor/ordering record). A message row that is
+      // payload - it is only a cursor/ordering record). A message row that is
       // gone → frame SKIPPED (chosen over a tombstone: no client of today's
       // dashboard can render a missing message, and skipping keeps the
       // cursor semantics simple); the event id still advances `lastSent`,
@@ -76,7 +76,7 @@ export function eventsRoutes(app: FastifyInstance, opts: EventsRouteOptions): vo
       const frame = (event: BusEvent): string | null => {
         if (event.type === 'message.created') {
           // BusEvent's payload union is not discriminated by `type`, but
-          // publish/persist validated the payload per type — cast is sound.
+          // publish/persist validated the payload per type - cast is sound.
           const message: WireMessage = event.payload as WireMessage;
           const data = opts.messageFor(message.id);
           if (data === null) return null;
@@ -86,7 +86,7 @@ export function eventsRoutes(app: FastifyInstance, opts: EventsRouteOptions): vo
       };
       // Fresh-connection cursor checkpoint: a real SSE frame (comments cannot
       // carry an id field) whose only purpose is to seed the client's native
-      // lastEventId buffer. Not a bus event — synthesized by this route.
+      // lastEventId buffer. Not a bus event - synthesized by this route.
       const checkpoint = (id: number): string =>
         `id: ${id}\nevent: lobby.checkpoint\ndata: {"head":${id}}\n\n`;
       // Subscribe BEFORE touching the cursor/head: events published while the
@@ -109,7 +109,7 @@ export function eventsRoutes(app: FastifyInstance, opts: EventsRouteOptions): vo
       if (cursor === null) {
         // Live head read AFTER subscribe(): events buffered while this ran
         // (published between subscribe and head) carry id <= head and are
-        // dropped by sendIfNew's guard — a fresh connection receives only
+        // dropped by sendIfNew's guard - a fresh connection receives only
         // events published after it connected. No unbounded history replay.
         lastSent = bus.head();
         // Cursor checkpoint (typed no-op the client ignores): its id becomes
