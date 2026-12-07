@@ -26,6 +26,8 @@ if (typeof window !== 'undefined') {
   const g = globalThis as unknown as Record<string, unknown>;
   if (!g.ResizeObserver) g.ResizeObserver = ObserverStub;
   if (!g.IntersectionObserver) g.IntersectionObserver = ObserverStub;
+  // jsdom has no PointerEvent; Base UI's checkbox click dispatch constructs one.
+  if (!g.PointerEvent) g.PointerEvent = MouseEvent;
 
   // jsdom does not implement scrolling; ChatFeed's layout effect calls it.
   if (typeof Element !== 'undefined' && !Element.prototype.scrollTo) {

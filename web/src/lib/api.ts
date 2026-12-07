@@ -158,7 +158,7 @@ export const setDisconnected = (value: boolean): void => {
 
 /** Headers for a write call: JSON plus the pasted token, when one exists. The
  *  browser session rides on the cookie automatically (same origin). */
-const writeHeaders = (): Record<string, string> => {
+export const writeHeaders = (): Record<string, string> => {
   const headers: Record<string, string> = { 'Content-Type': 'application/json' };
   const token = getHumanToken();
   if (token !== null) headers.Authorization = `Bearer ${token}`;

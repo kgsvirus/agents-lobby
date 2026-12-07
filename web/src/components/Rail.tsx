@@ -41,6 +41,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from './ui/dialog';
+import { SettingsDialog } from './SettingsDialog';
 
 export type Module = 'chat' | 'projects' | 'office';
 
@@ -64,6 +65,7 @@ export function Rail({
   onTheme: (t: Theme) => void;
 }) {
   const [connectionOpen, setConnectionOpen] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
   const [mode, setMode] = useState<AuthMode | null>(null);
   const [tokenDraft, setTokenDraft] = useState('');
   const [identity, setIdentity] = useState<string | null>(null);
@@ -120,6 +122,10 @@ export function Rail({
     }
   };
 
+  // The settings menu offers Tags & roles only to a known human principal;
+  // the server's 403 human_only stays the real guard.
+  const human = identity !== null && identity.endsWith(' (human)');
+
   const disconnect = async () => {
     setHumanToken(null);
     setIdentity(null);
@@ -173,6 +179,11 @@ export function Rail({
           </DropdownMenuCheckboxItem>
           <DropdownMenuSeparator />
           <DropdownMenuItem onClick={() => setConnectionOpen(true)}>Connection…</DropdownMenuItem>
+          {human && (
+            <DropdownMenuItem onClick={() => setSettingsOpen(true)}>
+              Tags &amp; roles…
+            </DropdownMenuItem>
+          )}
         </DropdownMenuContent>
       </DropdownMenu>
 
@@ -231,6 +242,8 @@ export function Rail({
           {connectError !== '' && <p className="text-sm text-destructive">{connectError}</p>}
         </DialogContent>
       </Dialog>
+
+      {human && <SettingsDialog open={settingsOpen} onOpenChange={setSettingsOpen} />}
     </nav>
   );
 }

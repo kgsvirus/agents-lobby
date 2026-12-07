@@ -1,7 +1,8 @@
 // Task domain client: the Projects module's only data source for tasks.
 // Mirrors lib/api.ts (requestJson + typed responses); the browser session
-// cookie authenticates these reads, so no token handling lives here.
-import { API_BASE, requestJson } from './api';
+// cookie authenticates the reads, and the settings writes reuse writeHeaders
+// so shared-token mode can authenticate them too.
+import { API_BASE, requestJson, writeHeaders } from './api';
 
 export interface TaskListItem {
   id: number;
@@ -68,6 +69,55 @@ export const fetchTasks = async ({
 
 export const fetchTask = async (id: number): Promise<TaskDetail> =>
   requestJson<TaskDetail>(`/api/tasks/${id}`);
+
+// --- Settings (human only) ---------------------------------------------------
+
+export interface Tag {
+  id: number;
+  name: string;
+}
+
+export interface RoleRow {
+  role: string;
+  capabilities: string[];
+}
+
+/** Server vocabulary, in matrix order. */
+export const CAPABILITIES = ['read', 'create', 'update', 'assign', 'move', 'comment'] as const;
+
+export const fetchTags = async (): Promise<Tag[]> =>
+  requestJson<Tag[]>('/api/settings/tags', { headers: writeHeaders() });
+
+export const createTag = async (name: string): Promise<Tag> =>
+  requestJson<Tag>('/api/settings/tags', {
+    method: 'POST',
+    headers: writeHeaders(),
+    body: JSON.stringify({ name }),
+  });
+
+export const renameTag = async (id: number, name: string): Promise<Tag> =>
+  requestJson<Tag>(`/api/settings/tags/${id}`, {
+    method: 'PATCH',
+    headers: writeHeaders(),
+    body: JSON.stringify({ name }),
+  });
+
+export const deleteTag = async (id: number): Promise<void> => {
+  await requestJson<void>(`/api/settings/tags/${id}`, {
+    method: 'DELETE',
+    headers: writeHeaders(),
+  });
+};
+
+export const fetchRoles = async (): Promise<RoleRow[]> =>
+  requestJson<RoleRow[]>('/api/settings/roles', { headers: writeHeaders() });
+
+export const saveRole = async (role: string, capabilities: string[]): Promise<RoleRow> =>
+  requestJson<RoleRow>(`/api/settings/roles/${role}`, {
+    method: 'PUT',
+    headers: writeHeaders(),
+    body: JSON.stringify({ capabilities }),
+  });
 
 const TASK_EVENT_TYPES = [
   'task.created',
