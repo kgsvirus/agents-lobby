@@ -51,6 +51,6 @@ curl -X POST http://127.0.0.1:3005/api/tasks/12/move -H "Authorization: Bearer $
 - Capabilities come from your role and are listed by `GET /api/tasks/meta`; a refusal (403, 404, 409) stops the task and is reported, exactly like a refused send, except `409 duplicate_ref` on create (below).
 - A forward move needs every dependency gate satisfied.
 - Always send `expected_status` on a move: the status you read before it.
-- On a retried create, `409 duplicate_ref` means the task already exists: use the `taskId` in the error and carry on; it is not a refusal.
+- When a create may or may not have landed, retry it with the same `external_ref`; any create whose `(project, external_ref)` already exists answers `409 duplicate_ref` naming the existing task - use that id and carry on, it is not a refusal.
 - `POST /api/tasks/:id/dependencies` takes `depends_on_task_id` and optional `gate_status`; `PATCH .../dependencies/:dependsOnId` takes `gate_status`.
 <!-- task-board-ops:end -->
