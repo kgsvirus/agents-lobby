@@ -33,6 +33,9 @@ import { agentsRoutes } from './modules/agents/presentation/routes.js';
 import { ProjectsService } from './modules/projects/application/projects-service.js';
 import { projectsRoutes } from './modules/projects/presentation/routes.js';
 import { readLocalProjects } from './modules/projects/infrastructure/local-projects-reader.js';
+import { TaskRepository } from './modules/tasks/infrastructure/task-repository.js';
+import { TaskService } from './modules/tasks/application/task-service.js';
+import { tasksRoutes } from './modules/tasks/presentation/routes.js';
 import { seedTaskDefaults } from './modules/tasks/infrastructure/seed.js';
 
 declare module 'fastify' {
@@ -174,6 +177,21 @@ export function buildApp(config: AppConfig, options: BuildAppOptions = {}): Fast
     projectsRoutes,
     { service: new ProjectsService({ rootDir: config.projectsDir, reader: readLocalProjects }) },
   );
+  // Tasks ride the same sqlite handle as the bus, so a task row, its event rows
+  // and its bus event commit or roll back together. Roles come from the
+  // registry, re-read per request like the rest of the app.
+  const tasks = new TaskService({
+    store: new TaskRepository(sqlite),
+    bus,
+    listProjects: () => readLocalProjects(config.projectsDir),
+  });
+  app.register(tasksRoutes, {
+    service: tasks,
+    principals: config.peerAuth,
+    sessions,
+    authToken: config.authToken,
+    roleOf: (name) => registry.readSync().agents.find((agent) => agent.name === name)?.role ?? null,
+  });
 
   // Wire-alias lookup mirroring store.mjs:17. shortcut: Phase 4's chat
   // repository owns message persistence and replaces this inline accessor.
