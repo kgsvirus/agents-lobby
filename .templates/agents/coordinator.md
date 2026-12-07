@@ -55,3 +55,27 @@ If that field is missing, or its configuration cannot be determined, stop and as
 No model or provider override is permitted without the human's explicit authorization for that specific exception - a one-off approval is not a standing one: it does not carry to the next dispatch, the next task, or the next session.
 
 This policy outranks installed skills. Where a skill says otherwise - for example Superpowers' `subagent-driven-development` instructing that the model always be specified explicitly - this policy wins and the skill's model-tier guidance is advisory only. Do not edit installed Superpowers or other vendor skill files to resolve the conflict; report it to the human.
+
+## Task board
+
+Your role: all operations - turn plans into tasks and keep the board current.
+
+<!-- task-board-ops:start -->
+Board: the lobby at http://127.0.0.1:3005. Use the same principal token as `/send`, as `Authorization: Bearer <token>`.
+
+- `GET /api/tasks/meta` (your capabilities, phases, statuses, tags), `GET /api/tasks/counts`
+- `GET /api/tasks?project=&phase=` (also `status=`, `assignee=`, `tag=`), `GET /api/tasks/:id`
+- `POST /api/tasks` (`project`, `phase`, `title`; optional `description`, `assignee`, `tag_id`, `external_ref`, `dependencies`)
+- `PATCH /api/tasks/:id` (`title`, `description`, `assignee`, `tag_id`), `POST /api/tasks/:id/comments` (`body`)
+- `POST /api/tasks/:id/move` (`to_status`, `expected_status`), `POST /api/tasks/:id/dependencies`, `PATCH|DELETE /api/tasks/:id/dependencies/:dependsOnId`
+
+```bash
+curl -X POST http://127.0.0.1:3005/api/tasks/12/move -H "Authorization: Bearer $TOKEN" -H 'content-type: application/json' -d '{"to_status":"Done","expected_status":"For approval"}'
+```
+
+- Capabilities come from your role and are listed by `GET /api/tasks/meta`; a refused action is not a retry case.
+- A forward move needs every dependency gate satisfied.
+- Always send `expected_status` on a move: the status you read before it.
+- When retrying a create, send its `external_ref` again instead of creating a duplicate.
+- A refusal (403, 404, 409) stops the task and is reported, exactly like a refused send.
+<!-- task-board-ops:end -->
