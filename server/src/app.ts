@@ -189,7 +189,7 @@ export function buildApp(config: AppConfig, options: BuildAppOptions = {}): Fast
         registry
           .readSync()
           .agents.map((agent) => agent.role)
-          .filter((role): role is string => role !== undefined),
+          .filter((role): role is string => Boolean(role)),
       ),
     ],
   });

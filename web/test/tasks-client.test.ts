@@ -1,6 +1,14 @@
-// Task domain client: list query shape and the task.* event subscription.
+// @vitest-environment jsdom
+// Task domain client: list query shape, bearer auth and the task.* subscription.
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { fetchTaskCounts, fetchTaskMeta, fetchTasks, subscribeTaskEvents } from '../src/lib/tasks';
+import {
+  fetchTask,
+  fetchTaskCounts,
+  fetchTaskMeta,
+  fetchTasks,
+  subscribeTaskEvents,
+} from '../src/lib/tasks';
+import { setHumanToken } from '../src/lib/api';
 import { FakeEventSource } from './fake-event-source';
 
 const jsonResponse = (status: number, body: unknown): Response =>
@@ -10,7 +18,10 @@ const jsonResponse = (status: number, body: unknown): Response =>
     text: async () => JSON.stringify(body),
   }) as unknown as Response;
 
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => {
+  setHumanToken(null);
+  vi.unstubAllGlobals();
+});
 
 describe('fetchTasks', () => {
   it('builds the list query from project and phase', async () => {
@@ -36,6 +47,24 @@ describe('fetchTasks', () => {
     };
     vi.stubGlobal('fetch', vi.fn(async () => jsonResponse(200, [item])));
     await expect(fetchTasks({ project: 'TaskFlow', phase: 0 })).resolves.toEqual([item]);
+  });
+
+  it('sends the human bearer token on every task read', async () => {
+    setHumanToken('tok-human');
+    const fetchMock = vi.fn(async () => jsonResponse(200, {}));
+    vi.stubGlobal('fetch', fetchMock);
+
+    await fetchTaskMeta();
+    await fetchTaskCounts();
+    await fetchTasks({ project: 'TaskFlow', phase: 1 });
+    await fetchTask(7);
+
+    expect(fetchMock).toHaveBeenCalledTimes(4);
+    for (const [, init] of fetchMock.mock.calls) {
+      expect((init as RequestInit | undefined)?.headers).toMatchObject({
+        Authorization: 'Bearer tok-human',
+      });
+    }
   });
 });
 

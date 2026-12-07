@@ -259,10 +259,10 @@ export const fetchLastActivity = async (): Promise<Record<string, string | null>
 export const fetchLocalProjects = async (): Promise<string[]> =>
   requestJson<string[]>('/api/local-projects');
 
-/** One automatic reconnect when a write is rejected with 401: a server restart
+/** One automatic reconnect when a request is rejected with 401: a server restart
  *  empties the session map while the tab still holds the old cookie. Only the
  *  cookie path can recover this way; a token 401 is surfaced unchanged. */
-const withReconnect = async <T>(fn: () => Promise<T>): Promise<T> => {
+export const withReconnect = async <T>(fn: () => Promise<T>): Promise<T> => {
   try {
     return await fn();
   } catch (err) {

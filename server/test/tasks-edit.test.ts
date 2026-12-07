@@ -249,6 +249,10 @@ describe('task edits', () => {
       const badTag = await patchTask(app, task.id, { tag_id: 9999 });
       expect(badTag.statusCode).toBe(404);
       expect(badTag.json().error.code).toBe('tag_not_found');
+      // A missing task reports task_not_found before the tag is validated.
+      const missingTask = await patchTask(app, 9999, { tag_id: 9999 });
+      expect(missingTask.statusCode).toBe(404);
+      expect(missingTask.json().error.code).toBe('task_not_found');
       const createBadTag = await app.inject({
         method: 'POST',
         url: '/api/tasks',

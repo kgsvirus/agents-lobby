@@ -15,6 +15,11 @@ import type { TaskEventRecord, TaskFilter, TaskRecord, Tag } from '../domain/tas
 import type { TaskCounts, TaskPatch, TaskStore } from './ports.js';
 import { capabilitiesOf, requireCapability, requireHuman, type Caller } from './caller.js';
 
+/** Roles are persisted as-is, so only a safe slug is accepted: the pattern
+ *  rejects __proto__, and Object.hasOwn rejects prototype keys such as
+ *  constructor that the pattern would otherwise allow. */
+const ROLE_PATTERN = /^[a-z0-9][a-z0-9-]{0,39}$/;
+
 export interface BlockedBy {
   id: number;
   status: Status;
@@ -196,6 +201,9 @@ export class TaskService {
     if (role === 'human') {
       throw new AppError(409, 'immutable_role', 'the human role always carries every capability');
     }
+    if (!ROLE_PATTERN.test(role) || Object.hasOwn(Object.prototype, role)) {
+      throw new AppError(400, 'validation_error', `role ${role} is not a valid role name`);
+    }
     for (const capability of capabilities) {
       if (!CAPABILITIES.includes(capability as Capability)) {
         throw new AppError(400, 'validation_error', `unknown capability ${capability}`, {
@@ -286,8 +294,8 @@ export class TaskService {
     if (patch.title !== undefined && (patch.title.length < 1 || patch.title.length > 200)) {
       throw new AppError(400, 'validation_error', 'title must be 1 to 200 characters');
     }
-    this.#assertTagExists(patch.tagId);
     const task = this.#taskOr404(id);
+    this.#assertTagExists(patch.tagId);
 
     const changes: FieldChange[] = [];
     const applied: TaskPatch = {};
@@ -625,7 +633,9 @@ export class TaskService {
     });
   }
 
-  /** A unique (project, external_ref) violation maps to the existing row. */
+  /** A unique (project, external_ref) violation maps to the existing row.
+   *  shortcut: matches the driver's message substring; use constraint metadata
+   *  when better-sqlite3 exposes it (a driver upgrade), not before. */
   #duplicateRef(
     err: unknown,
     project: string,

@@ -35,7 +35,7 @@ const createBodySchema = z.object({
   phase: z.number().int(),
   title: z.string(),
   description: z.string().nullable().optional(),
-  assignee: z.string().nullable().optional(),
+  assignee: z.string().trim().min(1).nullable().optional(),
   tag_id: z.number().int().positive().nullable().optional(),
   external_ref: z.string().min(1).nullable().optional(),
   dependencies: z.array(dependencySchema).optional(),
@@ -46,12 +46,14 @@ const moveBodySchema = z.object({
   expected_status: z.enum(STATUSES),
 });
 
-const patchBodySchema = z.object({
-  title: z.string().optional(),
-  description: z.string().nullable().optional(),
-  assignee: z.string().nullable().optional(),
-  tag_id: z.number().int().positive().nullable().optional(),
-});
+const patchBodySchema = z
+  .object({
+    title: z.string().optional(),
+    description: z.string().nullable().optional(),
+    assignee: z.string().trim().min(1).nullable().optional(),
+    tag_id: z.number().int().positive().nullable().optional(),
+  })
+  .strict();
 
 const commentBodySchema = z.object({
   body: z.string().min(1).max(2000),
@@ -84,8 +86,10 @@ export interface TasksRoutesOptions extends CallerHookOptions {
 
 export function tasksRoutes(app: FastifyInstance, opts: TasksRoutesOptions): void {
   const preHandler = callerHook(opts);
-  // Runs before body parsing so every settings request, well-formed or not,
-  // answers a non-human caller with the human_only refusal.
+  // Fastify parses the body before preHandler runs; this guard sits in
+  // preHandler so every settings request, well-formed or not, answers a
+  // non-human caller with the human_only refusal before the handler's
+  // validation or service call.
   const humanOnly = async (request: FastifyRequest): Promise<void> => {
     requireHuman(request.caller!);
   };

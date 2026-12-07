@@ -149,4 +149,18 @@ describe('Rail settings entry', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Settings' }));
     expect(await screen.findByText('Tags & roles…')).toBeTruthy();
   });
+
+  it('shows the menu entry in open mode', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string) =>
+        url === '/api/auth-mode'
+          ? jsonResponse(200, { mode: 'open' })
+          : jsonResponse(404, { error: { code: 'not_found', message: url } }),
+      ),
+    );
+    render(<Rail module="chat" onModule={() => {}} theme="dark" onTheme={() => {}} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Settings' }));
+    expect(await screen.findByText('Tags & roles…')).toBeTruthy();
+  });
 });

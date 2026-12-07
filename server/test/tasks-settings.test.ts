@@ -349,6 +349,31 @@ describe('settings', () => {
     }
   });
 
+  it('refuses a prototype-key role name on PUT (400 validation_error)', async () => {
+    const { app } = await setupApp();
+    try {
+      await app.ready();
+      for (const role of ['__proto__', 'constructor']) {
+        const refused = await app.inject({
+          method: 'PUT',
+          url: `/api/settings/roles/${role}`,
+          headers: auth('tok-human'),
+          payload: { capabilities: ['read'] },
+        });
+        expect(refused.statusCode).toBe(400);
+        expect(refused.json().error.code).toBe('validation_error');
+      }
+
+      // Nothing was persisted and the matrix still lists only real roles.
+      const rows = await roles(app);
+      expect(rows.some((row) => row.role === '__proto__' || row.role === 'constructor')).toBe(
+        false,
+      );
+    } finally {
+      await app.close();
+    }
+  });
+
   it('refuses every settings route for an agent token (403 human_only)', async () => {
     const { app } = await setupApp();
     try {

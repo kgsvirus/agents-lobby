@@ -112,7 +112,7 @@ export default function App() {
         setReadFailures((f) => ({ ...f, tasks: false }));
       })
       .catch(() => setReadFailures((f) => ({ ...f, tasks: true })));
-  }, [reloadKey, tasksVersion]);
+  }, [reloadKey, tasksVersion, module]);
 
   const offline =
     readFailures.agents || readFailures.projects || readFailures.activity || readFailures.tasks || feedFailed;

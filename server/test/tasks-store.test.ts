@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { join } from 'node:path';
 import { openDatabase, runMigrations, migrationsFolder } from '../src/infrastructure/database/client.js';
+import type { EventBus } from '../src/infrastructure/events/bus.js';
+import { TaskService } from '../src/modules/tasks/application/task-service.js';
 import { seedTaskDefaults } from '../src/modules/tasks/infrastructure/seed.js';
 import { TaskRepository } from '../src/modules/tasks/infrastructure/task-repository.js';
 import { tempDir } from './helpers.js';
@@ -66,6 +68,16 @@ describe('task store', () => {
     expect(counts.Elsewhere?.statuses['To do']).toBe(1);
   });
 
+  it('counts a project named __proto__ without polluting Object.prototype', () => {
+    const store = makeStore();
+    store.insert({ project: '__proto__', phase: 0, title: 'Prototype work' });
+
+    const counts = store.counts();
+    expect(Object.getPrototypeOf(counts)).toBeNull();
+    expect(counts['__proto__']?.phases[0]).toBe(1);
+    expect(({} as Record<string, unknown>).phases).toBeUndefined();
+  });
+
   it('stores dependencies with the parent status joined', () => {
     const store = makeStore();
     const parent = store.insert({ project: 'TaskFlow', phase: 0, title: 'Parent' });
@@ -88,5 +100,21 @@ describe('task store', () => {
     const roles = store.roles();
     expect(roles.developer).toEqual(['read']);
     expect(roles.human).toHaveLength(6);
+  });
+
+  it('lists a registry role named toString as an empty capability set', async () => {
+    const store = makeStore();
+    const service = new TaskService({
+      store,
+      bus: {} as unknown as EventBus,
+      listProjects: async () => [],
+      listAgentRoles: () => ['toString'],
+    });
+
+    const rows = await service.roles({ name: 'human', kind: 'human', role: null });
+    expect(rows.find((row) => row.role === 'toString')).toEqual({
+      role: 'toString',
+      capabilities: [],
+    });
   });
 });

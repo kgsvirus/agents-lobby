@@ -1,8 +1,10 @@
 // Task domain client: the Projects module's only data source for tasks.
-// Mirrors lib/api.ts (requestJson + typed responses); the browser session
-// cookie authenticates the reads, and the settings writes reuse writeHeaders
-// so shared-token mode can authenticate them too.
-import { API_BASE, requestJson, writeHeaders } from './api';
+// Mirrors lib/api.ts (requestJson + typed responses); every task route in
+// shared-token mode needs the bearer token, so reads reuse writeHeaders too.
+// Reads are wrapped in withReconnect: the identity-mode cookie can be minted
+// after the first render (or lost on a server restart), and one silent
+// reconnect keeps the board online.
+import { API_BASE, requestJson, withReconnect, writeHeaders } from './api';
 
 export interface TaskListItem {
   id: number;
@@ -51,10 +53,10 @@ export interface TaskMeta {
 export type TaskCounts = Record<string, { phases: number[]; statuses: Record<string, number> }>;
 
 export const fetchTaskMeta = async (): Promise<TaskMeta> =>
-  requestJson<TaskMeta>('/api/tasks/meta');
+  withReconnect(() => requestJson<TaskMeta>('/api/tasks/meta', { headers: writeHeaders() }));
 
 export const fetchTaskCounts = async (): Promise<TaskCounts> =>
-  requestJson<TaskCounts>('/api/tasks/counts');
+  withReconnect(() => requestJson<TaskCounts>('/api/tasks/counts', { headers: writeHeaders() }));
 
 export const fetchTasks = async ({
   project,
@@ -64,11 +66,15 @@ export const fetchTasks = async ({
   phase: number;
 }): Promise<TaskListItem[]> => {
   const params = new URLSearchParams({ project, phase: String(phase) });
-  return requestJson<TaskListItem[]>(`/api/tasks?${params}`);
+  return withReconnect(() =>
+    requestJson<TaskListItem[]>(`/api/tasks?${params}`, { headers: writeHeaders() }),
+  );
 };
 
 export const fetchTask = async (id: number): Promise<TaskDetail> =>
-  requestJson<TaskDetail>(`/api/tasks/${id}`);
+  withReconnect(() =>
+    requestJson<TaskDetail>(`/api/tasks/${id}`, { headers: writeHeaders() }),
+  );
 
 // --- Settings (human only) ---------------------------------------------------
 

@@ -122,9 +122,10 @@ export function Rail({
     }
   };
 
-  // The settings menu offers Tags & roles only to a known human principal;
-  // the server's 403 human_only stays the real guard.
-  const human = identity !== null && identity.endsWith(' (human)');
+  // The settings menu offers Tags & roles to a known human principal; in open
+  // mode there is no principal and the local operator is the human by
+  // definition (the server's 403 human_only stays the real guard).
+  const human = mode === 'open' || (identity !== null && identity.endsWith(' (human)'));
 
   const disconnect = async () => {
     setHumanToken(null);

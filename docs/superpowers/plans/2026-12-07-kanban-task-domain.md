@@ -542,7 +542,7 @@ it('creates, renames and deletes an unused tag', async () => {});
 it('renames a tag that tasks reference, and the tasks show the new name', async () => {});
 it('refuses to delete a tag in use (409 tag_in_use)', async () => {});
 it('refuses a duplicate tag name (409 duplicate_tag)', async () => {});
-it('lists matrix roles plus registry roles without capabilities', async () => {});
+it('lists known, matrix and registry roles without capabilities', async () => {});
 it('upserts a role matrix row', async () => {});
 it('refuses PUT for human (409 immutable_role)', async () => {});
 it('refuses every settings route for an agent token (403 human_only)', async () => {});
@@ -553,7 +553,7 @@ it('refuses every settings route for an agent token (403 human_only)', async () 
 Run: `npm test -- tasks-settings`
 Expected: FAIL.
 
-- [ ] **Step 3: Implement** - a `requireHuman(caller)` guard at the top of each settings method; `roles()` returns the matrix rows plus every registry role missing from it with `[]`; `setRoleCapabilities` validates each value against `CAPABILITIES` and writes the row set in one transaction (delete + insert).
+- [ ] **Step 3: Implement** - a `requireHuman(caller)` guard at the top of each settings method; `roles()` returns one row per role in the union of `KNOWN_ROLES`, the stored matrix rows and the registry's roles with `[]` when a role has no stored rows; `setRoleCapabilities` validates each value against `CAPABILITIES` and writes the row set in one transaction (delete + insert).
 
 - [ ] **Step 4: Run to verify they pass**
 

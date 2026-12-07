@@ -127,7 +127,7 @@ export function ProjectDetail({
       </div>
 
       <FlowBoard
-        key={project}
+        key={`${project}/${phaseIndex}`}
         phaseIndex={phaseIndex}
         phaseLabel={phaseLabel}
         statuses={statuses}

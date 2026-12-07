@@ -26,7 +26,8 @@ export function capabilitiesOf(
   matrix: Readonly<Record<string, readonly Capability[]>>,
 ): Set<Capability> {
   const role = roleOfCaller(caller);
-  return new Set(role === null ? [] : matrix[role] ?? []);
+  if (role === null || !Object.hasOwn(matrix, role)) return new Set();
+  return new Set(matrix[role]);
 }
 
 export function requireCapability(

@@ -150,7 +150,9 @@ export class TaskRepository implements TaskStore {
   }
 
   counts(): TaskCounts {
-    const out: TaskCounts = {};
+    // Null prototype: a project named __proto__ must become an ordinary key,
+    // not touch Object.prototype.
+    const out = Object.create(null) as TaskCounts;
     const project = (name: string) => {
       out[name] ??= {
         phases: Array.from({ length: 8 }, () => 0),
@@ -243,7 +245,9 @@ export class TaskRepository implements TaskStore {
   }
 
   roles(): Record<string, Capability[]> {
-    const out: Record<string, Capability[]> = {};
+    // Null prototype: a registry role named toString must not resolve to an
+    // inherited function.
+    const out = Object.create(null) as Record<string, Capability[]>;
     for (const row of this.#rolesStmt.all() as Array<{ role: string; capability: string }>) {
       (out[row.role] ??= []).push(row.capability as Capability);
     }
