@@ -282,7 +282,8 @@ read task tables directly.
 - `ProjectsSidebar`: per-phase counts from the same counts call.
 - Settings dialog (from the rail's settings menu, next to Connection...): two sections,
   Tags (add / rename / delete with the in-use refusal surfaced) and Roles (capability
-  checkboxes per role). Human-only; hidden when the principal is not human.
+  checkboxes per role). Human principals only; open mode counts as the human, so the
+  entry is reachable in a fresh clone and hidden for any other principal.
 - The ALL row keeps its current behaviour (not an aggregated board) - explicitly out
   of scope.
 - The board is **live**: the Projects module subscribes to the existing SSE feed
@@ -291,7 +292,12 @@ read task tables directly.
   the server response is the only source. Bursts coalesce into one refetch. The
   subscription only runs while the module is visible (Chat stays mounted; Projects
   mounts per selection) and resumes with one refetch when it opens.
-- Read failures keep the existing pattern: last good data + offline banner + Retry.
+- Read failures keep the existing pattern: last good data + Retry. One banner, not two:
+  when the app-level offline banner is showing, the board suppresses its own failure
+  line, and the app-level Retry refetches meta, counts and the visible list. A
+  list-only failure still gets the board's own Retry.
+- No edit or delete affordance in v1: humans act through the API, and the agent
+  templates are the only documented write path.
 
 ## 11. Server structure
 
