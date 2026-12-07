@@ -14,7 +14,8 @@ hit in practice:
 - A project that is not under `projects/` cannot appear at all - including the
   lobby repository itself.
 
-The human's words: projects should come from an explicit **Add project** action,
+The human's words: projects should come from an explicit "Add project" action
+(later labelled **Manage**, because the same dialog removes projects too),
 "not just because I added a folder inside \projects then it reflects ... even
 this Agents-lobby I can add it there." The list is chosen by hand, once.
 
@@ -22,9 +23,10 @@ this Agents-lobby I can add it there." The list is chosen by hand, once.
 
 - The Projects sidebar lists projects the human registered, not folders that
   happen to exist.
-- Registering happens from the board: the dead `Add agent` button in the project
-  header becomes a live **Add project** button opening a modal of available
-  folders.
+- Registering happens from the board: a **Manage** action in the Projects
+  sidebar header opens a modal of available folders. The project header keeps no
+  registration control, because adding a project is global rather than scoped to
+  the selected one; the dead `Add agent` chip there was removed.
 - Removing a project is possible, behind a confirmation dialog.
 - Task creation refuses a project that is not registered, so the board and the
   agents agree on the same set.
@@ -48,8 +50,8 @@ this Agents-lobby I can add it there." The list is chosen by hand, once.
 - Two sources of truth. After this change the registry is the only list the
   module reads; the directory listing survives only as the source of candidates.
 - A dead end for humans. The detail header only exists while a project is
-  selected, so the sidebar must carry its own entry point - otherwise an empty
-  registry leaves no way to add anything.
+  selected, so the entry point lives in the sidebar - the one control that is
+  always on screen, empty registry included.
 
 ## 5. Current state (verified)
 
@@ -194,13 +196,10 @@ registered projects; unknown keys are ignored.
   `readFailures.projects` / the global banner exactly as today. The list
   refetches on `reloadKey` and after a successful add or remove.
 - `ProjectsSidebar` renders the registered names; the ALL row stays.
-- `ProjectDetail`'s header: `Open folder` stays disabled; `Add agent` is
-  replaced by a live **Add project** button.
-- The sidebar header also carries an **Add project** action, and both open the
-  same dialog. This is not redundancy for its own sake: `ProjectDetail` returns a
-  header-less placeholder when no project is selected (`ProjectDetail.tsx:70-81`),
-  so with an empty registry the detail button does not exist and the board would
-  be a dead end. The sidebar header is the only control that is always on screen.
+- The sidebar header carries the one **Manage** action. Registration is
+  global, not scoped to a project, so the project header has no such control:
+  `Add agent` was removed from it and nothing replaced it, and `Open folder`
+  stays disabled.
 - The modal (`AddProjectDialog`) has two states:
   - **add** - the available candidates, one row each, with an Add action; an
     empty state ("No folders left to add") when everything is registered;
@@ -255,9 +254,9 @@ Server (real sqlite + `app.inject`, temp projects dir):
 Web (existing render + fetch-stub harness):
 
 - the sidebar renders the registered names, not folder names;
-- `Add project` opens the modal and lists candidates, with registered ones
+- `Manage` opens the modal and lists candidates, with registered ones
   absent;
-- `Add project` is reachable with an empty registry (sidebar header, ALL state);
+- `Manage` is reachable with an empty registry (sidebar header, ALL state);
 - adding calls `POST` with the chosen name/path and the sidebar refreshes;
 - Remove opens a confirmation; confirming calls `DELETE`; cancelling calls
   nothing; a project with tasks shows the disabled state and the count.
@@ -279,7 +278,7 @@ Web (existing render + fetch-stub harness):
 | Lobby root seeded, and also offered when unregistered | Human said it "should be included in the list"; offering it too keeps removal reversible |
 | Seed whenever the table is empty | No marker needed; the empty board is self-healing, and a removed row stays removed while siblings exist |
 | `lobbyRoot` from the server package location, `LOBBY_ROOT` override | cwd-relative derivation breaks under the `dev` script (cwd `server/`) and absolute project dirs |
-| Add project in the sidebar header as well as the detail header | The detail header vanishes with no selection, so the empty registry would be a dead end |
+| The sidebar header is the only Manage entry point | The human's call: adding a project is global, not scoped to the selected one, so the project header carries no registration control |
 | `project` stays a name string | An id refactor touches every query, payload and template for no visible gain |
 | Removal inside the same modal | One dialog owns registration, like Settings owns tags/roles |
 | No heuristic worktree filtering | The human's whole point is manual choice |

@@ -71,7 +71,7 @@ try {
   report.push('OK   ./projects exists, left untouched');
 } catch {
   await fs.mkdir('./projects', { recursive: true });
-  report.push('DONE created ./projects (gitignored - place project workspaces here)');
+  report.push('DONE created ./projects (gitignored - place project workspaces here, then add each one once from the dashboard: Projects -> Manage)');
 }
 
 // 2d. Peer-to-peer allowlist from the committed example (never overwrite;

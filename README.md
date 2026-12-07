@@ -11,19 +11,21 @@ for cross-project work.
   a conversation list with last-message previews and search, a breadcrumb bar,
   messenger-style chat, recipient picker, Dark/Light theme (defaults to your
   system preference)
-- **Projects module** — every project expands to the eight standard phases
-  (Planning → Maintenance) and each phase opens one flow board: six statuses,
-  header search, grouped filters (status / agent / tag) and a live item count.
-  The sidebar lists the registered projects; this repository is registered on
-  first run while the table is empty. **Add project** (sidebar header or
-  project header) offers the folders under `projects/` and this repo, so a
-  folder dropped into `projects/` must be added once there. A project can be
-  removed with a confirmation: its tasks are kept, and removal is refused while
-  tasks exist.
-  Items are real work items in SQLite, driven by agents over the HTTP API with
-  their principal token and refetched live as task events arrive. A task can be
-  deleted by whoever created it (the human or boss can delete any). The Settings
-  menu (`Tags & roles...`) manages the tag list and per-role capabilities
+- **Projects module** — the sidebar lists the projects you registered, each
+  expanding to the eight standard phases (Planning → Maintenance); a phase opens
+  its flow board with six statuses, header search, grouped filters (status /
+  agent / tag) and a live item count. Items are real work items in SQLite,
+  created and moved by agents over the HTTP API with their principal token and a
+  role that carries the needed capability (`create`, `move`, ...); a role-less
+  agent can read and write nothing on the board. The board refetches as task
+  events arrive. **Manage** in the sidebar header registers a folder — the
+  folders under `projects/`, or this repository — and removes a project with a
+  confirmation; removal is refused while that project still holds tasks, so a
+  task is never deleted by accident. The lobby repository seeds itself whenever
+  the registered-projects list is empty, so it is there on a fresh install and
+  returns after a restart if every project was removed. A task can be deleted by
+  whoever created it (the human or boss can delete any). The Settings menu
+  (`Tags & roles...`) manages the tag list and per-role capabilities
 - **Live activity** — the chat shows who is thinking, typing or working (per
   the selected view) above the composer, with a wave-dots animation
 - **Markdown messages** — agent and boss messages render as markdown (GFM:
@@ -151,9 +153,8 @@ never modified (lobby instructions live in this repo's own `AGENTS.md`).
 **After setup:** start the server (see "Running").
 
 **Syncing the Boss session:** after starting OpenCode, select the **Boss**
-agent and prompt *"Sync your session in lobby config"* — it registers the
-session you are in as the boss in `config/agents.json` automatically (the registry
-hot-reloads; no restart needed).
+agent and ask it to register the session it is running in as the boss in
+`config/agents.json` (the registry hot-reloads; no restart needed).
 
 **Migrating from the legacy architecture (pre-v1.3.0):** a `git pull` replaces
 the legacy bridge with the modular `server/` + `web/` architecture. Your
@@ -240,21 +241,25 @@ fresh clone run):
 | `LOBBY_REGISTRY_PATH` | `config/agents.json` | Registry, hot-reloaded per request |
 | `LOBBY_PEER_ALLOWLIST_PATH` | `config/peer-to-peer-allowlist.json` | Role policy for peer sends |
 | `LOBBY_UI_DIR` | `../web/out` (relative to `server/`) | Dashboard export served at `/ui` |
-| `LOBBY_PROJECTS_DIR` | `./projects` | Folders offered by **Add project** (a project is added once, not listed automatically) |
+| `LOBBY_PROJECTS_DIR` | `./projects` | Folders offered by **Manage** (a project is added once, not listed automatically) |
 | `LOBBY_ROOT` | parent of `server/` | Lobby repository path (seeded as the first project; override if the repo lives elsewhere) |
+| `LOBBY_OPENCODE_SERVER_URL` | discovered at startup | OpenCode service URL fallback (see "Two different addresses"); not the lobby's own address |
 | `LOBBY_BODY_LIMIT` | 1 MB | Max request body size |
 | `LOBBY_OPENCODE_TIMEOUT_MS` | `30000` | Upstream request timeout |
 
 Local-trusted auth: no login system. Optionally, create the gitignored file
 `.data/server.auth.json` in the repo folder (its location is fixed relative to
-the run directory — no override variable) with `{"authToken": "..."}` — when
-present, ONLY the send endpoints (`/send`, `/prompt`) require that bearer
-token; the live event stream (`/api/events`) and all reads stay open (an
-EventSource cannot send the header). With a token set, the dashboard's Settings
-takes that token (shared-token mode) and keeps it for the tab. With identities
-configured (`.data/peer-auth.json`) the dashboard auto-connects as `human`
-instead — no paste, a loopback `HttpOnly` session cookie. Absent both files =
-open local access, as before.
+the run directory — no override variable) with `{"authToken": "..."}`. When it
+is present and no identity file exists, these require that bearer token: the
+send endpoints (`/send`, `/prompt`), every task and project route
+(`/api/tasks*`, `/api/projects*`, including their reads) and the settings routes
+(`/api/settings/**`). The live event stream (`/api/events`), the chat/agent
+reads and `/api/local-projects` stay open (an EventSource cannot send the
+header). The dashboard's Settings takes that token (shared-token mode) and keeps
+it for the tab. With identities configured instead (`.data/peer-auth.json`;
+it wins over the shared token) the dashboard auto-connects as `human` — no
+paste, a loopback `HttpOnly` session cookie, and the guarded routes accept only
+a peer token or that cookie. Absent both files = open local access, as before.
 
 Development (two processes): `npm run dev -w server` on :3006 plus
 `npm run dev -w web` on :3000 (proxies API calls to :3006).
@@ -342,7 +347,7 @@ session first engages with the lobby (the lobby `AGENTS.md` points here).
 
 | File | Purpose |
 |---|---|
-| `server/` | Backend: Fastify API, chat/agents/projects modules, OpenCode integration, SQLite via Drizzle (`docs/migration/architecture.md`) |
+| `server/` | Backend: Fastify API, chat/agents/projects/tasks modules, OpenCode integration, SQLite via Drizzle (`docs/migration/architecture.md`) |
 | `server/src/infrastructure/database/migrations/` | Schema migrations (applied automatically at server start) |
 | `web/` | Dashboard source (Next.js App Router, static export) |
 | `web/out/` | Built dashboard served at `/ui` (created by `npm run build -w web`) |
@@ -357,7 +362,7 @@ session first engages with the lobby (the lobby `AGENTS.md` points here).
 | `.data/peer-auth.json` | Principal tokens for peer messaging (gitignored; see "Peer-messaging tokens") |
 | `setup.mjs` | Post-clone onboarding (prerequisites, registry template, local memory, `projects/`, peer allowlist) |
 | `gen-peer-tokens.mjs` | Mints/rotates peer-messaging tokens into `.data/peer-auth.json` |
-| `docs/` | Reference docs (`tech-stack.md`); the migration record and closed work orders under `migration/` |
+| `docs/` | Reference docs (`tech-stack.md`); design specs and plans under `superpowers/`; the migration record and closed work orders under `migration/` |
 | `.memory/boss/decision-log.md` | Boss decision record (committed, universal) |
 | `.memory/boss/decision-authority.md` | Decision-authority rule + escalation list (committed, public) |
 | `.memory/boss/local-context.md` | Machine-specific boss memory (gitignored) |

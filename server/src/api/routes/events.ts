@@ -39,7 +39,8 @@ export interface EventsRouteOptions {
 
 export function eventsRoutes(app: FastifyInstance, opts: EventsRouteOptions): void {
   // Encapsulated scope (historical route structure; decision-4 scope: the
-  // bearer token gates /send + /prompt ONLY, so /api/events stays OPEN even
+  // bearer token gates /send, /prompt and the task/project/settings routes,
+  // so /api/events stays OPEN even
   // when a token is configured — EventSource cannot send an Authorization
   // header, and a token-gated stream would break dashboard reconnects).
   app.register(async function eventsApi(scope) {

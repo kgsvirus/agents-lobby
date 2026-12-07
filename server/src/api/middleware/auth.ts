@@ -1,6 +1,8 @@
 // Optional shared-secret bearer check (decision 4). Wired by the routes that
-// opt in: chat's /send + /prompt (the decision-4 scope). /api/events, the
-// other reads, /ui and /webhook stay open even when a token is configured
+// opt in: chat's /send + /prompt (the decision-4 scope), and every task,
+// project and settings route through the tasks caller hook. /api/events, the
+// chat/agent reads, /api/local-projects, /ui and /webhook stay open even when a
+// token is configured
 // (EventSource cannot send an Authorization header; documented limitation:
 // the dashboard composer's /send//prompt calls return 401 with a token set).
 // When no gitignored auth file exists there is NO token and NO hook: access

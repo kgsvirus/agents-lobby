@@ -45,7 +45,8 @@ export function projectsRoutes(app: FastifyInstance, opts: ProjectsRoutesOptions
     } catch (err) {
       // Controlled failure: the bridge never lets a readdir rejection escape
       // the handler (bridge.mjs:332-338). Not auth-gated (decision 4 gates
-      // /send + /prompt only; the bridge has no auth here either).
+      // /send, /prompt and the task/project/settings routes; the bridge has no
+      // auth here either).
       const message = err instanceof Error ? err.message : String(err);
       throw new AppError(500, 'local_projects_failed', message);
     }

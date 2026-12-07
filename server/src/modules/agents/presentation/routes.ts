@@ -3,8 +3,9 @@
 // No business logic: GET /api/agents delegates to the AgentsService. No query
 // params exist to validate — the bridge accepts NONE (bridge.mjs:255
 // exact-matches req.url, so ANY query string falls through to its catch-all
-// 404, bridge.mjs:445 — parity enforced by the guard below). Not auth-gated
-// (decision 4 gates /send + /prompt only; the bridge has no auth here either).
+// 404, bridge.mjs:445 - parity enforced by the guard below). Not auth-gated
+// (decision 4 gates /send + /prompt, plus the task/project/settings routes;
+// the bridge has no auth here either).
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import type { AgentsService } from '../application/agents-service.js';
 import { errorEnvelope } from '../../../shared/errors/index.js';
