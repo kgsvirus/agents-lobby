@@ -153,9 +153,19 @@ export default function App() {
           ? view.name
           : `${view.name} - ${agents.find((a) => a.name === view.name)?.project ?? ''}`;
 
+  // An agent belongs to a project, so the chat breadcrumb nests like the
+  // Projects module does: Chat room > <project> > <agent>. Crumbs are plain
+  // text (no navigation).
+  const agentProject =
+    view.kind === 'agent'
+      ? agents.find((a) => a.name === view.name)?.project ?? ''
+      : '';
+
   const crumbs =
     module === 'chat'
-      ? ['Chat room', title]
+      ? view.kind === 'agent'
+        ? ['Chat room', ...(agentProject ? [agentProject] : []), view.name]
+        : ['Chat room', title]
       : module === 'projects'
         ? project === null
           ? ['Projects', 'ALL']
