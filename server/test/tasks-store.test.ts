@@ -68,6 +68,17 @@ describe('task store', () => {
     expect(counts.Elsewhere?.statuses['To do']).toBe(1);
   });
 
+  it('counts the tasks a project holds', () => {
+    const store = makeStore();
+    store.insert({ project: 'TaskFlow', phase: 0, title: 'One' });
+    store.insert({ project: 'TaskFlow', phase: 1, title: 'Two' });
+    store.insert({ project: 'Elsewhere', phase: 0, title: 'Other' });
+
+    expect(store.countByProject('TaskFlow')).toBe(2);
+    expect(store.countByProject('Elsewhere')).toBe(1);
+    expect(store.countByProject('Missing')).toBe(0);
+  });
+
   it('counts a project named __proto__ without polluting Object.prototype', () => {
     const store = makeStore();
     store.insert({ project: '__proto__', phase: 0, title: 'Prototype work' });

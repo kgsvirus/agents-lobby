@@ -183,17 +183,32 @@ export function buildApp(config: AppConfig, options: BuildAppOptions = {}): Fast
     host: config.host,
   });
   app.register(agentsRoutes, { service: agentsService });
+  // One task store per process: the tasks service and the projects routes'
+  // capability matrix read the same repository.
+  const taskStore = new TaskRepository(sqlite);
+  const roleOf = (name: string): string | null =>
+    registry.readSync().agents.find((agent) => agent.name === name)?.role ?? null;
   // Decision-2 compatibility: machine-local projects listing consumed by the
   // dashboard's Projects module (Task-1 ledger ruling).
-  app.register(
-    projectsRoutes,
-    { service: new ProjectsService({ rootDir: config.projectsDir, reader: readLocalProjects }) },
-  );
+  app.register(projectsRoutes, {
+    service: new ProjectsService({
+      rootDir: config.projectsDir,
+      lobbyRoot: config.lobbyRoot,
+      reader: readLocalProjects,
+      registry: projectRegistry,
+      taskCount: (project) => taskStore.countByProject(project),
+    }),
+    principals: config.peerAuth,
+    sessions,
+    authToken: config.authToken,
+    roleOf,
+    matrix: () => taskStore.roles(),
+  });
   // Tasks ride the same sqlite handle as the bus, so a task row, its event rows
   // and its bus event commit or roll back together. Roles come from the
   // registry, re-read per request like the rest of the app.
   const tasks = new TaskService({
-    store: new TaskRepository(sqlite),
+    store: taskStore,
     bus,
     listProjects: () => readLocalProjects(config.projectsDir),
     listAgentRoles: () => [
@@ -210,7 +225,7 @@ export function buildApp(config: AppConfig, options: BuildAppOptions = {}): Fast
     principals: config.peerAuth,
     sessions,
     authToken: config.authToken,
-    roleOf: (name) => registry.readSync().agents.find((agent) => agent.name === name)?.role ?? null,
+    roleOf,
   });
 
   // Wire-alias lookup mirroring store.mjs:17. shortcut: Phase 4's chat

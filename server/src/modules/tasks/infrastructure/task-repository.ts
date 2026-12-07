@@ -28,6 +28,7 @@ export class TaskRepository implements TaskStore {
   readonly #listStmt: Database.Statement;
   readonly #phaseCountsStmt: Database.Statement;
   readonly #statusCountsStmt: Database.Statement;
+  readonly #projectCountStmt: Database.Statement;
   readonly #setTitleStmt: Database.Statement;
   readonly #setDescriptionStmt: Database.Statement;
   readonly #setAssigneeStmt: Database.Statement;
@@ -76,6 +77,7 @@ export class TaskRepository implements TaskStore {
     this.#statusCountsStmt = db.prepare(
       'SELECT project, status, COUNT(*) AS n FROM tasks GROUP BY project, status',
     );
+    this.#projectCountStmt = db.prepare('SELECT COUNT(*) AS n FROM tasks WHERE project = ?');
     this.#setTitleStmt = db.prepare('UPDATE tasks SET title = ?, updated_at = ? WHERE id = ?');
     this.#setDescriptionStmt = db.prepare(
       'UPDATE tasks SET description = ?, updated_at = ? WHERE id = ?',
@@ -193,6 +195,10 @@ export class TaskRepository implements TaskStore {
       project(row.project).statuses[row.status] = row.n;
     }
     return out;
+  }
+
+  countByProject(project: string): number {
+    return (this.#projectCountStmt.get(project) as { n: number }).n;
   }
 
   update(id: number, patch: TaskPatch): void {
