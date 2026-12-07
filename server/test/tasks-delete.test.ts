@@ -85,6 +85,16 @@ function move(app: FastifyInstance, id: number, to: string, expected: string) {
   });
 }
 
+/** Writes on a second connection to the same temp database. */
+function runDb(dbPath: string, sql: string, ...params: unknown[]): void {
+  const { sqlite } = openDatabase(dbPath);
+  try {
+    sqlite.prepare(sql).run(...params);
+  } finally {
+    sqlite.close();
+  }
+}
+
 /** Counts rows on a second connection to the same temp database. */
 function countRows(dbPath: string, sql: string, ...params: unknown[]): number {
   const { sqlite } = openDatabase(dbPath);
@@ -190,11 +200,25 @@ describe('task delete', () => {
           commented.push({ type: event.type, payload: event.payload });
         }
       });
-      const gate = await createTask(app, 'tok-dev', { title: 'The gate' });
+      const root = await createTask(app, 'tok-boss', { title: 'Root gate' });
+      const gate = await createTask(app, 'tok-dev', {
+        title: 'The gate',
+        dependencies: [{ depends_on_task_id: root.id }],
+      });
       const dependent = await createTask(app, 'tok-boss', {
         title: 'Waiting',
         dependencies: [{ depends_on_task_id: gate.id }],
       });
+
+      // The deleted task is itself the blocked side of a dependency, so the
+      // task_id half of the delete has a row to remove.
+      expect(
+        countRows(
+          dbPath,
+          'SELECT COUNT(*) AS n FROM task_dependencies WHERE task_id = ?',
+          gate.id,
+        ),
+      ).toBe(1);
 
       const blocked = await move(app, dependent.id, 'On-going', 'To do');
       expect(blocked.statusCode).toBe(409);
@@ -233,6 +257,26 @@ describe('task delete', () => {
       const unblocked = await move(app, dependent.id, 'On-going', 'To do');
       expect(unblocked.statusCode).toBe(200);
       expect(unblocked.json()).toMatchObject({ id: dependent.id, status: 'On-going' });
+    } finally {
+      await app.close();
+    }
+  });
+
+  it('deletes a task with no created event only for the human or boss', async () => {
+    const { app, dbPath } = await setupApp();
+    try {
+      await app.ready();
+      const task = await createTask(app, 'tok-dev', { title: 'No creator row' });
+      runDb(dbPath, "DELETE FROM task_events WHERE task_id = ? AND kind = 'created'", task.id);
+
+      const refused = await deleteTask(app, task.id, 'tok-dev');
+      expect(refused.statusCode).toBe(403);
+      expect(refused.json().error).toMatchObject({ code: 'not_task_creator' });
+      expect((await detail(app, task.id)).statusCode).toBe(200);
+
+      const human = await deleteTask(app, task.id, 'tok-human');
+      expect(human.statusCode).toBe(204);
+      expect((await detail(app, task.id)).statusCode).toBe(404);
     } finally {
       await app.close();
     }

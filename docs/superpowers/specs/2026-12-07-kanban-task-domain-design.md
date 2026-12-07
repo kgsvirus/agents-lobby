@@ -193,10 +193,11 @@ A role-less agent has no capabilities. The caller's role comes from the registry
 ## 8. HTTP API
 
 Errors use the shared envelope `{ error: { code, message, details? } }`.
-Codes used by the task routes: `missing_capability`, `not_task_creator`,
-`task_not_found`, `project_not_found`, `tag_not_found`, `status_conflict`,
-`blocked_by_dependency`, `duplicate_ref`, `dependency_cycle`,
-`dependency_project_mismatch`, `tag_in_use`, `duplicate_tag`, `immutable_role`.
+Codes used by the task routes: `human_only`, `missing_capability`,
+`not_task_creator`, `validation_error`, `task_not_found`, `project_not_found`,
+`tag_not_found`, `status_conflict`, `blocked_by_dependency`, `duplicate_ref`,
+`dependency_cycle`, `dependency_project_mismatch`, `tag_in_use`, `duplicate_tag`,
+`immutable_role`.
 
 Auth follows the chat routes' three modes, so a fresh clone still shows a working board:
 
