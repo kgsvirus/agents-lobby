@@ -9,6 +9,7 @@ import { AppError } from '../../../shared/errors/index.js';
 import { CAPABILITIES, type Capability } from '../domain/capabilities.js';
 import { createsCycle, gateSatisfied, isForwardMove, unsatisfiedGates } from '../domain/gates.js';
 import { PHASES, isPhase } from '../domain/phases.js';
+import { KNOWN_ROLES } from '../domain/roles.js';
 import { STATUSES, type Status } from '../domain/statuses.js';
 import type { TaskEventRecord, TaskFilter, TaskRecord, Tag } from '../domain/task.js';
 import type { TaskCounts, TaskPatch, TaskStore } from './ports.js';
@@ -170,16 +171,18 @@ export class TaskService {
     this.#store.deleteTag(id);
   }
 
-  /** Matrix rows, plus every registry role without one so it can be granted. */
+  /** KNOWN_ROLES, stored matrix rows, and registry roles: one row per role
+   *  (capabilities `[]` for a role with no stored rows). */
   async roles(caller: Caller): Promise<RoleRow[]> {
     requireHuman(caller);
     const matrix = this.#store.roles();
-    const rows: RoleRow[] = Object.entries(matrix).map(([role, capabilities]) => ({
-      role,
-      capabilities,
-    }));
-    for (const role of this.#listAgentRoles()) {
-      if (!Object.hasOwn(matrix, role)) rows.push({ role, capabilities: [] });
+    const rows: RoleRow[] = [];
+    const seen = new Set<string>();
+    for (const role of [...KNOWN_ROLES, ...Object.keys(matrix), ...this.#listAgentRoles()]) {
+      if (seen.has(role)) continue;
+      seen.add(role);
+      const capabilities = Object.hasOwn(matrix, role) ? matrix[role] : [];
+      rows.push({ role, capabilities: capabilities ?? [] });
     }
     return rows;
   }

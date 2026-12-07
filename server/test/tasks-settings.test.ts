@@ -322,6 +322,33 @@ describe('settings', () => {
     }
   });
 
+  it('keeps an emptied role visible in the settings matrix', async () => {
+    const { app } = await setupApp();
+    try {
+      await app.ready();
+      const put = (capabilities: string[]) =>
+        app.inject({
+          method: 'PUT',
+          url: '/api/settings/roles/qa-reviewer',
+          headers: auth('tok-human'),
+          payload: { capabilities },
+        });
+
+      const cleared = await put([]);
+      expect(cleared.statusCode).toBe(200);
+      const afterClear = (await roles(app)).find((row) => row.role === 'qa-reviewer');
+      expect(afterClear).toBeDefined();
+      expect(afterClear?.capabilities).toEqual([]);
+
+      const restored = await put(['read', 'move']);
+      expect(restored.statusCode).toBe(200);
+      const afterRestore = (await roles(app)).find((row) => row.role === 'qa-reviewer');
+      expect(afterRestore?.capabilities).toEqual(['read', 'move']);
+    } finally {
+      await app.close();
+    }
+  });
+
   it('refuses every settings route for an agent token (403 human_only)', async () => {
     const { app } = await setupApp();
     try {
