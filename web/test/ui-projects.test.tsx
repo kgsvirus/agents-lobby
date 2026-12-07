@@ -197,7 +197,7 @@ describe('App projects sidebar', () => {
   it('renders registered projects from the API, not folder names', async () => {
     const fetchMock = vi.fn(async (url: string) => {
       if (url === '/api/projects') {
-        return jsonResponse(200, [{ id: 1, name: 'TaskFlow', path: 'C:/x/TaskFlow' }]);
+        return jsonResponse(200, [{ id: 1, name: 'Registry Only', path: 'C:/x/Registry Only' }]);
       }
       if (url === '/api/local-projects') {
         return jsonResponse(200, ['TaskFlow', 'TaskFlow-main-integration']);
@@ -210,8 +210,9 @@ describe('App projects sidebar', () => {
     render(<App />);
     fireEvent.click(screen.getByLabelText('Projects'));
 
-    expect(await screen.findByText('TaskFlow')).toBeTruthy();
+    expect(await screen.findByText('Registry Only')).toBeTruthy();
     expect(screen.queryByText('TaskFlow-main-integration')).toBeNull();
+    expect(fetchMock.mock.calls.map(([url]) => url)).not.toContain('/api/local-projects');
   });
 });
 

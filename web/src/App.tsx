@@ -105,7 +105,10 @@ export default function App() {
 
   const refreshProjects = () => {
     fetchProjects()
-      .then(setProjects)
+      .then((next) => {
+        setProjects(next);
+        setReadFailures((f) => ({ ...f, projects: false }));
+      })
       .catch(() => setReadFailures((f) => ({ ...f, projects: true })));
   };
 
