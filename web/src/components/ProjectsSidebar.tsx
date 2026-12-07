@@ -136,7 +136,9 @@ export function ProjectsNav({
                       // it must not renumber phases or point at the wrong one.
                       const index = phases.indexOf(label);
                       const phaseActive = active && selectedPhase === index;
-                      const count = phaseCounts?.[index];
+                      // phaseCounts is one project's array: only the selected
+                      // project may paint it on its rows.
+                      const count = active ? phaseCounts?.[index] : undefined;
                       return (
                         <button
                           key={label}

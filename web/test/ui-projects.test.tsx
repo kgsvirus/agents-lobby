@@ -115,7 +115,11 @@ describe('ProjectsNav', () => {
   });
 
   it('shows the real per-phase count in the sidebar', () => {
-    renderNav({ expanded: new Set(['TaskFlow']), phaseCounts: COUNTS.phases });
+    renderNav({
+      selected: 'TaskFlow',
+      expanded: new Set(['TaskFlow']),
+      phaseCounts: COUNTS.phases,
+    });
     const first = screen.getByText('Phase 1 · Planning').closest('button') as HTMLElement;
     const last = screen.getByText('Phase 8 · Maintenance').closest('button') as HTMLElement;
     expect(within(first).getByText('2')).toBeTruthy();
@@ -123,9 +127,27 @@ describe('ProjectsNav', () => {
   });
 
   it('shows no count for a phase when the project has none', () => {
-    renderNav({ expanded: new Set(['TaskFlow']) });
+    renderNav({ selected: 'TaskFlow', expanded: new Set(['TaskFlow']) });
     const row = screen.getByText('Phase 1 · Planning').closest('button') as HTMLElement;
     expect(row.textContent).toBe('Phase 1 · Planning');
+  });
+
+  it('paints counts only on the selected project', () => {
+    // Regression: phaseCounts is one project's array, but every expanded row
+    // read it, so a second expanded project showed the selected project's
+    // numbers.
+    renderNav({
+      selected: 'TaskFlow',
+      expanded: new Set(['TaskFlow', 'ImmigApp']),
+      phaseCounts: COUNTS.phases,
+    });
+    const [selectedRow, otherRow] = screen
+      .getAllByText('Phase 1 · Planning')
+      .map((el) => el.closest('button') as HTMLElement);
+
+    expect(within(selectedRow).getByText('2')).toBeTruthy();
+    expect(otherRow.textContent).toBe('Phase 1 · Planning');
+    expect(within(otherRow).queryByText('2')).toBeNull();
   });
 
   it('selects a phase by index', () => {
