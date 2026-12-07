@@ -15,6 +15,11 @@ import type {
 /** The fields updateTask may change (status and phase are not updatable). */
 export type TaskPatch = Partial<Pick<TaskRecord, 'title' | 'description' | 'assignee' | 'tagId'>>;
 
+export interface DependentTask {
+  id: number;
+  title: string;
+}
+
 /** Per-project totals: exactly 8 phase slots, every status present. */
 export type TaskCounts = Record<
   string,
@@ -36,6 +41,12 @@ export interface TaskStore {
   setGate(taskId: number, dependsOnTaskId: number, gateStatus: Status): void;
   removeDependency(taskId: number, dependsOnTaskId: number): void;
   insertEvent(event: NewTaskEvent): void;
+  /** The actor of the earliest `created` event, or null when there is none. */
+  creatorOf(taskId: number): string | null;
+  /** Tasks blocked by this one, ordered by id. */
+  dependentsOf(taskId: number): DependentTask[];
+  /** Removes both dependency directions, the task's events and the task row. */
+  deleteTask(taskId: number): void;
   /** Oldest first. */
   eventsOf(taskId: number): TaskEventRecord[];
   tags(): Tag[];

@@ -133,6 +133,7 @@ const TASK_EVENT_TYPES = [
   'task.dependency_changed',
   'task.dependency_removed',
   'task.commented',
+  'task.deleted',
 ] as const;
 
 /** Every task.* frame means the board may be stale; the caller refetches.

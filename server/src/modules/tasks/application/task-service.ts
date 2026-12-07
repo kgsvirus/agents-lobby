@@ -233,6 +233,38 @@ export class TaskService {
     };
   }
 
+  /** Ownership, not a capability: the task's creator, or the human/boss, may
+   *  delete it. Each dependent gets a comment recording that its gate is gone. */
+  async deleteTask(caller: Caller, id: number): Promise<void> {
+    const task = this.#taskOr404(id);
+    const creator = this.#store.creatorOf(id);
+    const mayDelete = caller.kind === 'human' || caller.kind === 'boss' || creator === caller.name;
+    if (!mayDelete) {
+      throw new AppError(403, 'not_task_creator', `task ${id} was not created by ${caller.name}`);
+    }
+
+    this.#bus.transaction((persist) => {
+      for (const dependent of this.#store.dependentsOf(id)) {
+        this.#store.insertEvent({
+          taskId: dependent.id,
+          actor: caller.name,
+          actorKind: caller.kind,
+          kind: 'commented',
+          body: `Dependency #${id} '${task.title}' deleted by ${caller.name}; this task is no longer gated by it.`,
+        });
+        persist('task.commented', { taskId: dependent.id, actor: caller.name });
+      }
+      this.#store.deleteTask(id);
+      persist('task.deleted', {
+        taskId: id,
+        project: task.project,
+        phase: task.phase,
+        title: task.title,
+        actor: caller.name,
+      });
+    });
+  }
+
   async moveTask(
     caller: Caller,
     id: number,

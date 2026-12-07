@@ -14,7 +14,7 @@ import type {
   TaskFilter,
   TaskRecord,
 } from '../domain/task.js';
-import type { TaskCounts, TaskPatch, TaskStore } from '../application/ports.js';
+import type { DependentTask, TaskCounts, TaskPatch, TaskStore } from '../application/ports.js';
 
 const TASK_COLS =
   'id, project, phase, title, description, assignee, status, tag_id AS tagId, external_ref AS externalRef, created_at AS createdAt, updated_at AS updatedAt';
@@ -39,6 +39,11 @@ export class TaskRepository implements TaskStore {
   readonly #deleteDepStmt: Database.Statement;
   readonly #insertEventStmt: Database.Statement;
   readonly #eventsStmt: Database.Statement;
+  readonly #creatorStmt: Database.Statement;
+  readonly #dependentsStmt: Database.Statement;
+  readonly #deleteTaskDepsStmt: Database.Statement;
+  readonly #deleteTaskEventsStmt: Database.Statement;
+  readonly #deleteTaskStmt: Database.Statement;
   readonly #tagsStmt: Database.Statement;
   readonly #tagByIdStmt: Database.Statement;
   readonly #insertTagStmt: Database.Statement;
@@ -101,6 +106,19 @@ export class TaskRepository implements TaskStore {
               old_value AS oldValue, new_value AS newValue, body, ts
        FROM task_events WHERE task_id = ? ORDER BY id ASC`,
     );
+    this.#creatorStmt = db.prepare(
+      `SELECT actor FROM task_events WHERE task_id = ? AND kind = 'created'
+       ORDER BY id ASC LIMIT 1`,
+    );
+    this.#dependentsStmt = db.prepare(
+      `SELECT t.id, t.title FROM task_dependencies d JOIN tasks t ON t.id = d.task_id
+       WHERE d.depends_on_task_id = ? ORDER BY t.id`,
+    );
+    this.#deleteTaskDepsStmt = db.prepare(
+      'DELETE FROM task_dependencies WHERE task_id = ? OR depends_on_task_id = ?',
+    );
+    this.#deleteTaskEventsStmt = db.prepare('DELETE FROM task_events WHERE task_id = ?');
+    this.#deleteTaskStmt = db.prepare('DELETE FROM tasks WHERE id = ?');
     this.#tagsStmt = db.prepare('SELECT id, name FROM tags ORDER BY name');
     this.#tagByIdStmt = db.prepare('SELECT id, name FROM tags WHERE id = ?');
     this.#insertTagStmt = db.prepare('INSERT INTO tags (name) VALUES (?)');
@@ -221,6 +239,21 @@ export class TaskRepository implements TaskStore {
 
   eventsOf(taskId: number): TaskEventRecord[] {
     return this.#eventsStmt.all(taskId) as TaskEventRecord[];
+  }
+
+  creatorOf(taskId: number): string | null {
+    const row = this.#creatorStmt.get(taskId) as { actor: string } | undefined;
+    return row?.actor ?? null;
+  }
+
+  dependentsOf(taskId: number): DependentTask[] {
+    return this.#dependentsStmt.all(taskId) as DependentTask[];
+  }
+
+  deleteTask(taskId: number): void {
+    this.#deleteTaskDepsStmt.run(taskId, taskId);
+    this.#deleteTaskEventsStmt.run(taskId);
+    this.#deleteTaskStmt.run(taskId);
   }
 
   tags(): Tag[] {

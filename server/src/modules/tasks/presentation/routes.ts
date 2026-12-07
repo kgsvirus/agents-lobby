@@ -156,6 +156,12 @@ export function tasksRoutes(app: FastifyInstance, opts: TasksRoutesOptions): voi
     return opts.service.updateTask(request.caller!, id, patch);
   });
 
+  app.delete('/api/tasks/:id', { preHandler }, async (request, reply) => {
+    const { id } = idParamsSchema.parse(request.params);
+    await opts.service.deleteTask(request.caller!, id);
+    return reply.status(204).send();
+  });
+
   app.post('/api/tasks/:id/comments', { preHandler }, async (request) => {
     const { id } = idParamsSchema.parse(request.params);
     const body = commentBodySchema.parse(request.body);

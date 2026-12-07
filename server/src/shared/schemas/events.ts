@@ -53,6 +53,13 @@ export const eventPayloadSchemas = {
     taskId: z.number().int(),
     actor: z.string().min(1),
   }),
+  'task.deleted': z.object({
+    taskId: z.number().int(),
+    project: z.string().min(1),
+    phase: z.number().int().min(0).max(7),
+    title: z.string().min(1),
+    actor: z.string().min(1),
+  }),
 } as const satisfies Record<string, z.ZodType>;
 
 export type EventPayloads = typeof eventPayloadSchemas;

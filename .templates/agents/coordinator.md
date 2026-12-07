@@ -68,6 +68,7 @@ Board: the lobby at http://127.0.0.1:3005. Use the same principal token as `/sen
 - `POST /api/tasks` (`project`, `phase`, `title`; optional `description`, `assignee`, `tag_id`, `external_ref`, `dependencies`)
 - `PATCH /api/tasks/:id` (`title`, `description`, `assignee`, `tag_id`), `POST /api/tasks/:id/comments` (`body`)
 - `POST /api/tasks/:id/move` (`to_status`, `expected_status`), `POST /api/tasks/:id/dependencies`, `PATCH|DELETE /api/tasks/:id/dependencies/:dependsOnId`
+- `DELETE /api/tasks/:id` deletes a task you created (the human or boss may delete any task); a task others depend on leaves each of them a comment.
 
 ```bash
 curl -X POST http://127.0.0.1:3005/api/tasks/12/move -H "Authorization: Bearer $TOKEN" -H 'content-type: application/json' -d '{"to_status":"Done","expected_status":"For approval"}'

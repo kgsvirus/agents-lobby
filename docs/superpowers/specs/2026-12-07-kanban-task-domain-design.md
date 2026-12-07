@@ -30,7 +30,7 @@ UI come later.
 - Human write actions in the UI: no drag-and-drop, no create/edit forms, no comments UI.
 - Sprints, backlog, velocity, ceremonies.
 - Per-transition permissions (role x status), task ownership scoping.
-- Manual reordering of cards, task deletion/archival, cross-project dependencies.
+- Manual reordering of cards, cross-project dependencies.
 - Project-level current phase; the aggregated ALL board.
 - The Office module.
 - Token provisioning for agents (out of scope: the same token as `/send` is assumed).
@@ -181,10 +181,22 @@ A role-less agent has no capabilities. The caller's role comes from the registry
 9. **Validation at the boundary**: unknown project, unknown task, unknown status, phase
    out of range, cycle, cross-project dependency, duplicate `external_ref` are all
    refusals with specific codes; nothing is written.
+10. **Delete** is ownership-scoped, not capability-scoped: the caller may delete a task
+    it created (the actor of the task's earliest `created` event), and the human or boss
+    may delete any task; anyone else gets `403 not_task_creator`. A task without a
+    `created` event is human/boss-only. Deleting removes both dependency directions, the
+    task's `task_events` rows and the task row in one transaction, and each task that
+    depended on it receives a `commented` event with body
+    `Dependency #<id> '<title>' deleted by <actor>; this task is no longer gated by it.`
+    plus its `task.commented` bus event.
 
 ## 8. HTTP API
 
 Errors use the shared envelope `{ error: { code, message, details? } }`.
+Codes used by the task routes: `missing_capability`, `not_task_creator`,
+`task_not_found`, `project_not_found`, `tag_not_found`, `status_conflict`,
+`blocked_by_dependency`, `duplicate_ref`, `dependency_cycle`,
+`dependency_project_mismatch`, `tag_in_use`, `duplicate_tag`, `immutable_role`.
 
 Auth follows the chat routes' three modes, so a fresh clone still shows a working board:
 
@@ -210,6 +222,7 @@ is the human by definition).
 | POST | `/api/tasks/:id/dependencies` | `{ depends_on_task_id, gate_status? }` | update |
 | PATCH | `/api/tasks/:id/dependencies/:dependsOnId` | `{ gate_status }` | update |
 | DELETE | `/api/tasks/:id/dependencies/:dependsOnId` | - | update |
+| DELETE | `/api/tasks/:id` | - | task creator, or human/boss (ownership) |
 | GET | `/api/settings/tags` | - | human principal only |
 | POST | `/api/settings/tags` | `{ name }` | human principal only |
 | PATCH | `/api/settings/tags/:id` | `{ name }` | human principal only |
@@ -248,6 +261,7 @@ New event types registered in `server/src/shared/schemas/events.ts` and derived 
 - `task.dependency_changed` `{ taskId, dependsOnTaskId, gateStatus, actor }`
 - `task.dependency_removed` `{ taskId, dependsOnTaskId, actor }`
 - `task.commented` `{ taskId, actor }`
+- `task.deleted` `{ taskId, project, phase, title, actor }`
 
 They ride the existing `events` table and SSE feed with no changes to the transport.
 The board, a future Office module and any other consumer subscribe; none of them may
@@ -340,7 +354,7 @@ read task tables directly.
 | `human` role immutable, `boss` editable | Removing the human's own capabilities is a lockout path |
 | Last-activity metric stays chat-derived | It measures project traffic, not board edits |
 | Optional `external_ref` | Cheap protection against duplicate creates on retry |
-| No task delete op | Not needed yet; deletion rules (dependencies, history) need a decision |
+| Task delete is creator-only (or human/boss); dependents are told in a comment | Preserves the record in `task.deleted` while removing the rows |
 | ALL row unchanged | Aggregated board is its own design |
 | No drag-and-drop, no human write UI | Human actions come later, by explicit decision |
 | Board updates live from the existing SSE feed, refetch only | Watching agents work is the module's purpose; patching cards locally would invent a second source of truth |
@@ -348,7 +362,7 @@ read task tables directly.
 ## 15. Deferred (recorded so it is not re-litigated)
 
 Sprints and backlog (the sprint axis); human write actions in the UI; per-transition
-permissions and ownership scoping; card reordering; task delete/archive; cross-project
+permissions and ownership scoping beyond task delete; card reordering; cross-project
 dependencies; project-level current phase; the aggregated ALL board; the Office module.
 
 ## 16. Known fragility
