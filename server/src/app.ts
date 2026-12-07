@@ -5,7 +5,7 @@
 import Fastify, { type FastifyInstance } from 'fastify';
 import { mkdirSync } from 'node:fs';
 import { existsSync } from 'node:fs';
-import { dirname } from 'node:path';
+import { basename, dirname } from 'node:path';
 import type { AppConfig } from './infrastructure/config/index.js';
 import { migrationsFolder, openDatabase, runMigrations } from './infrastructure/database/client.js';
 import { EventBus } from './infrastructure/events/bus.js';
@@ -30,6 +30,7 @@ import { chatRoutes } from './modules/chat/presentation/routes.js';
 import { AgentMirrorRepository } from './modules/agents/infrastructure/agent-mirror-repository.js';
 import { AgentsService } from './modules/agents/application/agents-service.js';
 import { agentsRoutes } from './modules/agents/presentation/routes.js';
+import { ProjectRegistryRepository } from './modules/projects/infrastructure/project-registry-repository.js';
 import { ProjectsService } from './modules/projects/application/projects-service.js';
 import { projectsRoutes } from './modules/projects/presentation/routes.js';
 import { readLocalProjects } from './modules/projects/infrastructure/local-projects-reader.js';
@@ -74,6 +75,17 @@ export function buildApp(config: AppConfig, options: BuildAppOptions = {}): Fast
   const { sqlite, db } = openDatabase(config.dbPath);
   runMigrations(db, migrationsFolder());
   seedTaskDefaults(sqlite);
+  // The lobby repo is a project on the board from the first run. Seeding only an
+  // empty table keeps a human's removal permanent while other rows exist.
+  const projectRegistry = new ProjectRegistryRepository(sqlite);
+  if (projectRegistry.count() === 0) {
+    projectRegistry.insert({
+      name: basename(config.lobbyRoot),
+      path: config.lobbyRoot,
+      createdBy: 'human',
+      createdAt: new Date().toISOString(),
+    });
+  }
   const bus = new EventBus(sqlite);
   // Ephemeral per-agent activity for the chat's typing line: no table, no
   // replay, swept so a lost end event cannot leave a permanent indicator.

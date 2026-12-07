@@ -18,7 +18,7 @@ export function makeConfig(
   peerAuthFile = join(dir, 'absent-peer-auth.json'),
 ): AppConfig {
   return loadConfig({
-    env: { ...env, LOBBY_DB_PATH: testDbPath(dir) },
+    env: { LOBBY_ROOT: dir, ...env, LOBBY_DB_PATH: testDbPath(dir) },
     authFile,
     peerAuthFile,
   });
