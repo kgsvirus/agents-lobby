@@ -156,14 +156,21 @@ export const setDisconnected = (value: boolean): void => {
   }
 };
 
-/** Headers for a write call: JSON plus the pasted token, when one exists. The
+/** Credential headers only, for a bodyless request (DELETE): Fastify parses
+ *  DELETE bodies and rejects an empty JSON body, so no Content-Type. The
  *  browser session rides on the cookie automatically (same origin). */
-export const writeHeaders = (): Record<string, string> => {
-  const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+export const authHeaders = (): Record<string, string> => {
+  const headers: Record<string, string> = {};
   const token = getHumanToken();
   if (token !== null) headers.Authorization = `Bearer ${token}`;
   return headers;
 };
+
+/** Headers for a write call: JSON plus the pasted token, when one exists. */
+export const writeHeaders = (): Record<string, string> => ({
+  'Content-Type': 'application/json',
+  ...authHeaders(),
+});
 
 export interface Principal {
   name: string;

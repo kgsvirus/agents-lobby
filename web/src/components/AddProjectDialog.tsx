@@ -11,6 +11,7 @@ import {
   type RegisteredProject,
 } from '../lib/projects';
 import { Button } from './ui/button';
+import type { TaskCounts } from '../lib/tasks';
 import {
   Dialog,
   DialogContent,
@@ -22,17 +23,21 @@ import {
 const failureText = (err: unknown, fallback: string): string =>
   err instanceof ApiError ? err.message : fallback;
 
-// Human-only project registry: add a folder the server scans under projects/,
-// and remove a project without touching its tasks. Both lists load on open; a
-// failed read keeps the last good lists on screen.
+// Human-only project registry: add a folder offered by the server (the
+// projects/ children and the lobby repository itself), and remove a project
+// without touching its tasks. Both lists load on open; a failed read keeps the
+// last good lists on screen. A project whose tasks total is non-zero cannot be
+// removed: its Remove action is disabled with the count, mirroring the server.
 export function AddProjectDialog({
   open,
   onOpenChange,
   onChanged,
+  counts,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   onChanged: () => void;
+  counts: TaskCounts;
 }) {
   const [projects, setProjects] = useState<RegisteredProject[]>([]);
   const [available, setAvailable] = useState<ProjectCandidate[]>([]);
@@ -41,9 +46,15 @@ export function AddProjectDialog({
   const [removingId, setRemovingId] = useState<number | null>(null);
   const [error, setError] = useState('');
 
+  const taskTotal = (name: string): number =>
+    (counts[name]?.phases ?? []).reduce((sum, n) => sum + n, 0);
+
   useEffect(() => {
     if (!open) return;
     let live = true;
+    // A reopened dialog starts clean: no stale confirmation or error text.
+    setConfirming(null);
+    setError('');
     Promise.all([fetchProjects(), fetchAvailableProjects()])
       .then(([nextProjects, nextAvailable]) => {
         if (!live) return;
@@ -98,8 +109,8 @@ export function AddProjectDialog({
         <DialogHeader>
           <DialogTitle>Projects</DialogTitle>
           <DialogDescription>
-            Register a folder under projects/ so agents can work in it. Removing a project keeps
-            its tasks.
+            Register a folder so agents can work in it: a folder under projects/ or this lobby
+            repository itself. Removing a project keeps its tasks.
           </DialogDescription>
         </DialogHeader>
 
@@ -137,42 +148,58 @@ export function AddProjectDialog({
             Added
           </h2>
           <ul className="flex flex-col gap-1">
-            {projects.map((project) => (
-              <li key={project.id} className="flex items-center gap-2">
-                {confirming === project.id ? (
-                  <>
-                    <span className="min-w-0 flex-1 text-sm">
-                      Remove {project.name}? Its tasks are kept.
-                    </span>
-                    <Button
-                      size="sm"
-                      disabled={removingId === project.id}
-                      onClick={() => void remove(project)}
-                    >
-                      Confirm
-                    </Button>
-                    <Button size="sm" variant="outline" onClick={() => setConfirming(null)}>
-                      Cancel
-                    </Button>
-                  </>
-                ) : (
-                  <>
-                    <div className="min-w-0 flex-1">
-                      <p className="truncate text-sm">{project.name}</p>
-                      <p className="truncate text-xs text-muted-foreground">{project.path}</p>
-                    </div>
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      aria-label={`Remove ${project.name}`}
-                      onClick={() => setConfirming(project.id)}
-                    >
-                      Remove
-                    </Button>
-                  </>
-                )}
-              </li>
-            ))}
+            {projects.map((project) => {
+              const tasks = taskTotal(project.name);
+              return (
+                <li key={project.id} className="flex items-center gap-2">
+                  {confirming === project.id ? (
+                    <>
+                      <span className="min-w-0 flex-1 text-sm">
+                        Remove {project.name}? Its tasks are kept.
+                      </span>
+                      <Button
+                        size="sm"
+                        disabled={removingId === project.id}
+                        onClick={() => void remove(project)}
+                      >
+                        Confirm
+                      </Button>
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        disabled={removingId === project.id}
+                        onClick={() => setConfirming(null)}
+                      >
+                        Cancel
+                      </Button>
+                    </>
+                  ) : (
+                    <>
+                      <div className="min-w-0 flex-1">
+                        <p className="truncate text-sm">{project.name}</p>
+                        <p className="truncate text-xs text-muted-foreground">{project.path}</p>
+                      </div>
+                      {tasks > 0 && (
+                        <span className="text-xs text-muted-foreground">
+                          {tasks} {tasks === 1 ? 'task' : 'tasks'}
+                        </span>
+                      )}
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        aria-label={`Remove ${project.name}`}
+                        // A task-bearing project is refused by the server; the
+                        // count above explains the disabled action.
+                        disabled={tasks > 0}
+                        onClick={() => setConfirming(project.id)}
+                      >
+                        Remove
+                      </Button>
+                    </>
+                  )}
+                </li>
+              );
+            })}
             {projects.length === 0 && (
               <li className="text-sm text-muted-foreground">No projects registered yet.</li>
             )}

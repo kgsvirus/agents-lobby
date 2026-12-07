@@ -61,7 +61,7 @@ const envSchema = z.object({
   LOBBY_PEER_ALLOWLIST_PATH: z.string().min(1).default('config/peer-to-peer-allowlist.json'),
   LOBBY_UI_DIR: z.string().min(1).optional(),
   LOBBY_PROJECTS_DIR: z.string().min(1).default('./projects'),
-  LOBBY_ROOT: z.string().optional(),
+  LOBBY_ROOT: z.string().min(1).optional(),
 });
 
 const authFileSchema = z.object({

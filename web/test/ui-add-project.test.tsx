@@ -37,7 +37,15 @@ const stubFetch = (
 };
 
 const renderDialog = (props: Partial<React.ComponentProps<typeof AddProjectDialog>> = {}) =>
-  render(<AddProjectDialog open onOpenChange={() => {}} onChanged={() => {}} {...props} />);
+  render(
+    <AddProjectDialog
+      open
+      onOpenChange={() => {}}
+      onChanged={() => {}}
+      counts={{}}
+      {...props}
+    />,
+  );
 
 describe('AddProjectDialog', () => {
   it('lists available folders and hides registered ones', async () => {
@@ -111,9 +119,11 @@ describe('AddProjectDialog', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Confirm' }));
 
     await waitFor(() => expect(onChanged).toHaveBeenCalledTimes(1));
-    expect(fetchMock.mock.calls.find(([, init]) => init?.method === 'DELETE')?.[0]).toBe(
-      '/api/projects/1',
-    );
+    const del = fetchMock.mock.calls.find(([, init]) => init?.method === 'DELETE');
+    expect(del?.[0]).toBe('/api/projects/1');
+    // Fastify parses DELETE bodies: a JSON Content-Type on the empty body
+    // would make the route answer 400 before the handler runs.
+    expect(del?.[1]?.headers ?? {}).not.toHaveProperty('Content-Type');
     await waitFor(() =>
       expect(screen.queryByRole('button', { name: 'Remove TaskFlow' })).toBeNull(),
     );
@@ -136,6 +146,69 @@ describe('AddProjectDialog', () => {
     // No confirmation state left behind, and the row survives.
     expect(screen.queryByText('Remove TaskFlow? Its tasks are kept.')).toBeNull();
     expect(screen.getByRole('button', { name: 'Remove TaskFlow' })).toBeTruthy();
+  });
+
+  it('disables removal and shows the count while a project has tasks', async () => {
+    stubFetch(() => null);
+    renderDialog({
+      counts: { TaskFlow: { phases: [0, 0, 3, 0, 0, 0, 0, 0], statuses: {} } },
+    });
+
+    const remove = (await screen.findByRole('button', {
+      name: 'Remove TaskFlow',
+    })) as HTMLButtonElement;
+    expect(remove.disabled).toBe(true);
+    expect(screen.getByText('3 tasks')).toBeTruthy();
+    // No confirmation state can be reached from a disabled action.
+    fireEvent.click(remove);
+    expect(screen.queryByRole('button', { name: 'Confirm' })).toBeNull();
+  });
+
+  it('leaves removal enabled when the project has no tasks', async () => {
+    stubFetch(() => null);
+    renderDialog({
+      counts: { TaskFlow: { phases: [0, 0, 0, 0, 0, 0, 0, 0], statuses: {} } },
+    });
+
+    const remove = (await screen.findByRole('button', {
+      name: 'Remove TaskFlow',
+    })) as HTMLButtonElement;
+    expect(remove.disabled).toBe(false);
+    expect(screen.queryByText(/\d+ tasks?/)).toBeNull();
+  });
+
+  it('clears a pending confirmation when the dialog reopens', async () => {
+    stubFetch(() => null);
+    const props = { onOpenChange: () => {}, onChanged: () => {}, counts: {} };
+    const { rerender } = render(<AddProjectDialog open={false} {...props} />);
+    rerender(<AddProjectDialog open {...props} />);
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Remove TaskFlow' }));
+    expect(screen.getByText('Remove TaskFlow? Its tasks are kept.')).toBeTruthy();
+
+    rerender(<AddProjectDialog open={false} {...props} />);
+    rerender(<AddProjectDialog open {...props} />);
+
+    expect(await screen.findByRole('button', { name: 'Remove TaskFlow' })).toBeTruthy();
+    expect(screen.queryByText('Remove TaskFlow? Its tasks are kept.')).toBeNull();
+  });
+
+  it('disables Cancel while the removal is in flight', async () => {
+    stubFetch((url, init) =>
+      url === '/api/projects/1' && init?.method === 'DELETE'
+        ? new Promise<Response>(() => {})
+        : null,
+    );
+    renderDialog();
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Remove TaskFlow' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Confirm' }));
+
+    await waitFor(() => {
+      expect((screen.getByRole('button', { name: 'Cancel' }) as HTMLButtonElement).disabled).toBe(
+        true,
+      );
+    });
   });
 
   it('keeps controls disabled while a request is in flight', async () => {

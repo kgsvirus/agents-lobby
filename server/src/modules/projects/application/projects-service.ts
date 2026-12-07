@@ -1,11 +1,14 @@
 // Projects application service - the registry the board reads and the human
 // curates (modules/projects/application). The legacy machine-local listing
 // (listLocalProjects) stays for the decision-2 compatibility route.
-import { basename, join } from 'node:path';
+import { basename, resolve } from 'node:path';
 import { AppError } from '../../../shared/errors/index.js';
 import { requireHuman, type Caller } from '../../tasks/application/caller.js';
-import type { ProjectRegistryRepository } from '../infrastructure/project-registry-repository.js';
-import type { ProjectCandidate, RegisteredProject } from './ports.js';
+import type {
+  ProjectCandidate,
+  ProjectRegistry,
+  RegisteredProject,
+} from './ports.js';
 
 export interface ProjectsServiceOptions {
   /** Root of the machine-local projects workspace (config.projectsDir). */
@@ -14,7 +17,7 @@ export interface ProjectsServiceOptions {
   readonly lobbyRoot: string;
   /** Injected fs port (infrastructure owns readdir; tests inject fakes). */
   readonly reader: (dir: string) => Promise<string[]>;
-  readonly registry: ProjectRegistryRepository;
+  readonly registry: ProjectRegistry;
   /** Tasks a project name holds; a non-zero count blocks removal. */
   readonly taskCount: (project: string) => number;
 }
@@ -23,7 +26,7 @@ export class ProjectsService {
   readonly #rootDir: string;
   readonly #lobbyRoot: string;
   readonly #reader: (dir: string) => Promise<string[]>;
-  readonly #registry: ProjectRegistryRepository;
+  readonly #registry: ProjectRegistry;
   readonly #taskCount: (project: string) => number;
 
   constructor(opts: ProjectsServiceOptions) {
@@ -57,7 +60,8 @@ export class ProjectsService {
     const candidates: ProjectCandidate[] = [
       ...(await this.#reader(this.#rootDir)).map((name) => ({
         name,
-        path: join(this.#rootDir, name),
+        // Absolute like the lobby root below, whatever rootDir was given.
+        path: resolve(this.#rootDir, name),
       })),
       { name: basename(this.#lobbyRoot), path: this.#lobbyRoot },
     ];

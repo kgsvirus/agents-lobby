@@ -11,3 +11,15 @@ export interface ProjectCandidate {
   name: string;
   path: string;
 }
+
+/** The registry the application depends on (implemented by the SQLite
+ *  repository); only the operations ProjectsService uses. */
+export interface ProjectRegistry {
+  all(): RegisteredProject[];
+  names(): string[];
+  byId(id: number): RegisteredProject | null;
+  byName(name: string): RegisteredProject | null;
+  byPath(path: string): RegisteredProject | null;
+  insert(row: { name: string; path: string; createdBy: string; createdAt: string }): number;
+  remove(id: number): boolean;
+}

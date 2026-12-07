@@ -55,6 +55,16 @@ describe('project registry store', () => {
     expect(store.count()).toBe(1);
   });
 
+  it('ignores a duplicate insert instead of throwing', () => {
+    const { store } = makeStore();
+
+    expect(store.insertIgnore(row('TaskFlow', 'E:/projects/TaskFlow'))).toBe(true);
+    expect(store.insertIgnore(row('TaskFlow', 'E:/projects/TaskFlow'))).toBe(false);
+
+    expect(store.count()).toBe(1);
+    expect(store.all()).toEqual([{ id: 1, name: 'TaskFlow', path: 'E:/projects/TaskFlow' }]);
+  });
+
   it('survives an agents-mirror refresh', () => {
     const { store, sqlite } = makeStore();
     store.insert(row('TaskFlow', 'E:/projects/TaskFlow'));

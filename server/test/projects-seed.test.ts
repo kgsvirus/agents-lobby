@@ -36,7 +36,9 @@ describe('lobby root seed', () => {
     const app = await boot(config);
     await app.close();
 
-    expect(registered(config)).toEqual([{ name: basename(dir), path: config.lobbyRoot }]);
+    expect(registered(config)).toEqual([
+      { name: basename(config.lobbyRoot), path: config.lobbyRoot },
+    ]);
   });
 
   it('does not reseed while another project exists', async () => {
@@ -60,7 +62,12 @@ describe('lobby root seed', () => {
 
     await (await boot(config)).close();
 
-    expect(registered(config).map((project) => project.name)).toEqual(['TaskFlow']);
+    expect(registered(config)).toEqual([
+      {
+        name: 'TaskFlow',
+        path: join(dir, 'projects', 'TaskFlow'),
+      },
+    ]);
   });
 
   it('reseeds once the table is empty again', async () => {

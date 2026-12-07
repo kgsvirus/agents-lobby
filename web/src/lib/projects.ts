@@ -1,7 +1,9 @@
 // Project registry client: the Projects sidebar's only data source. Every
 // route needs the principal credential (shared-token bearer or identity
-// cookie), so all four carry writeHeaders; reads reconnect like task reads.
-import { requestJson, withReconnect, writeHeaders } from './api';
+// cookie); reads and the add carry writeHeaders, the bodyless DELETE carries
+// authHeaders so no Content-Type reaches Fastify's JSON parser. Reads
+// reconnect like task reads.
+import { authHeaders, requestJson, withReconnect, writeHeaders } from './api';
 
 export interface RegisteredProject {
   id: number;
@@ -35,5 +37,5 @@ export const addProject = async (body: ProjectCandidate): Promise<RegisteredProj
 
 export const removeProject = async (id: number): Promise<void> =>
   withReconnect(() =>
-    requestJson<void>(`/api/projects/${id}`, { method: 'DELETE', headers: writeHeaders() }),
+    requestJson<void>(`/api/projects/${id}`, { method: 'DELETE', headers: authHeaders() }),
   );

@@ -76,10 +76,11 @@ export function buildApp(config: AppConfig, options: BuildAppOptions = {}): Fast
   runMigrations(db, migrationsFolder());
   seedTaskDefaults(sqlite);
   // The lobby repo is a project on the board from the first run. Seeding only an
-  // empty table keeps a human's removal permanent while other rows exist.
+  // empty table keeps a human's removal permanent while other rows exist;
+  // insertIgnore closes the count-then-insert race between two processes.
   const projectRegistry = new ProjectRegistryRepository(sqlite);
   if (projectRegistry.count() === 0) {
-    projectRegistry.insert({
+    projectRegistry.insertIgnore({
       name: basename(config.lobbyRoot),
       path: config.lobbyRoot,
       createdBy: 'human',

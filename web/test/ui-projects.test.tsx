@@ -291,6 +291,41 @@ describe('App projects sidebar', () => {
     await waitFor(() => expect(screen.queryByText(/Can't reach the lobby API/)).toBeNull());
     expect(reads).toBe(3);
   });
+
+  it('drops a selection that left the registry', async () => {
+    let projects = [{ id: 1, name: 'TaskFlow', path: 'C:/x/TaskFlow' }];
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string, init?: RequestInit) => {
+        const handled = appRoutes(url);
+        if (handled !== null) return handled;
+        if (url === '/api/projects') return jsonResponse(200, projects);
+        if (url === '/api/projects/available') return jsonResponse(200, []);
+        if (url === '/api/projects/1' && init?.method === 'DELETE') {
+          projects = [];
+          return jsonResponse(204, undefined);
+        }
+        if (url.startsWith('/api/tasks?')) return jsonResponse(200, []);
+        return jsonResponse(404, { error: { code: 'not_found', message: `unexpected ${url}` } });
+      }),
+    );
+    vi.stubGlobal('EventSource', vi.fn((url: string) => new FakeEventSource(url)));
+
+    render(<App />);
+    fireEvent.click(screen.getByLabelText('Projects'));
+    fireEvent.click(await screen.findByText('TaskFlow'));
+    expect(screen.queryByText('Select a project')).toBeNull();
+
+    // Two Add project controls exist once a project is selected (sidebar
+    // header and project header); either opens the same dialog.
+    fireEvent.click(screen.getAllByRole('button', { name: 'Add project' })[0]);
+    fireEvent.click(await screen.findByRole('button', { name: 'Remove TaskFlow' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Confirm' }));
+
+    // The refreshed registry dropped the project: the board returns to the
+    // placeholder instead of rendering a project that left the sidebar.
+    expect(await screen.findByText('Select a project')).toBeTruthy();
+  });
 });
 
 describe('ProjectDetail', () => {

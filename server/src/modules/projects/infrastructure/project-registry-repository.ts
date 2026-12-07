@@ -2,11 +2,11 @@
 // (modules/projects/infrastructure), mirroring TaskRepository's
 // prepared-statement style. Reads never expose created_at/created_by.
 import type Database from 'better-sqlite3';
-import type { RegisteredProject } from '../application/ports.js';
+import type { ProjectRegistry, RegisteredProject } from '../application/ports.js';
 
 const REGISTERED_COLS = 'id, name, path';
 
-export class ProjectRegistryRepository {
+export class ProjectRegistryRepository implements ProjectRegistry {
   readonly #allStmt: Database.Statement;
   readonly #namesStmt: Database.Statement;
   readonly #countStmt: Database.Statement;
@@ -14,6 +14,7 @@ export class ProjectRegistryRepository {
   readonly #byNameStmt: Database.Statement;
   readonly #byPathStmt: Database.Statement;
   readonly #insertStmt: Database.Statement;
+  readonly #insertIgnoreStmt: Database.Statement;
   readonly #removeStmt: Database.Statement;
 
   constructor(db: Database.Database) {
@@ -29,6 +30,9 @@ export class ProjectRegistryRepository {
     );
     this.#insertStmt = db.prepare(
       'INSERT INTO registered_projects (name, path, created_at, created_by) VALUES (?, ?, ?, ?)',
+    );
+    this.#insertIgnoreStmt = db.prepare(
+      'INSERT OR IGNORE INTO registered_projects (name, path, created_at, created_by) VALUES (?, ?, ?, ?)',
     );
     this.#removeStmt = db.prepare('DELETE FROM registered_projects WHERE id = ?');
   }
@@ -63,6 +67,12 @@ export class ProjectRegistryRepository {
   insert(row: { name: string; path: string; createdBy: string; createdAt: string }): number {
     const r = this.#insertStmt.run(row.name, row.path, row.createdAt, row.createdBy);
     return Number(r.lastInsertRowid);
+  }
+
+  /** Insert unless the name/path is already registered; true when a row was
+   *  written. Startup seeding uses this so two racing processes cannot crash. */
+  insertIgnore(row: { name: string; path: string; createdBy: string; createdAt: string }): boolean {
+    return this.#insertIgnoreStmt.run(row.name, row.path, row.createdAt, row.createdBy).changes > 0;
   }
 
   remove(id: number): boolean {

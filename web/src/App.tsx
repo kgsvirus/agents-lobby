@@ -113,6 +113,12 @@ export default function App() {
       .catch(() => setReadFailures((f) => ({ ...f, projects: true })));
   };
 
+  // A selection that left the registry (removed by the dialog) must not keep
+  // rendering its board; drop it as soon as the refreshed list arrives.
+  useEffect(() => {
+    if (project !== null && !projects.some((row) => row.name === project)) setProject(null);
+  }, [projects, project]);
+
   useEffect(() => {
     // Meta and counts are one read: a failure keeps the last good pair so the
     // module never guesses phase or status names. Re-runs on a task event
@@ -277,6 +283,7 @@ export default function App() {
               open={addOpen}
               onOpenChange={setAddOpen}
               onChanged={refreshProjects}
+              counts={taskCounts}
             />
           </>
         )}

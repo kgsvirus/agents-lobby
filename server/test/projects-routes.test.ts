@@ -142,8 +142,9 @@ describe('projects registry routes', () => {
       const candidate = (await available(app)).find((project) => project.name === 'TaskFlow');
       expect(candidate).toBeDefined();
 
-      // A registered candidate drops out of the offered list, so a clash is
-      // only reachable when two adds for the same folder are in flight.
+      // Both adds can pass the exists-check before either insert lands. This
+      // exercises that race; the sequential test below shows the same 409 is
+      // also answered without any concurrency.
       const results = await Promise.all([add(app, candidate), add(app, candidate)]);
 
       expect(results.map((res) => res.statusCode).sort()).toEqual([201, 409]);
@@ -223,6 +224,30 @@ describe('projects registry routes', () => {
 
       expect(res.statusCode).toBe(404);
       expect(res.json().error).toMatchObject({ code: 'project_not_found' });
+    } finally {
+      await app.close();
+    }
+  });
+
+  it('refuses a bodyless DELETE that declares a JSON body', async () => {
+    const { app } = await setupApp();
+    try {
+      await app.ready();
+      const project = await addTaskFlow(app);
+
+      // Fastify parses DELETE bodies, so the client must NOT send
+      // Content-Type on removal (web/src/lib/projects.ts uses authHeaders);
+      // this pins the parser behaviour the client avoids.
+      const res = await app.inject({
+        method: 'DELETE',
+        url: `/api/projects/${project.id}`,
+        headers: { ...auth('tok-human'), 'content-type': 'application/json' },
+      });
+
+      expect(res.statusCode).toBe(400);
+      expect(res.json().error).toMatchObject({ code: 'invalid_json' });
+      const names = (await registered(app)).json().map((row: ProjectJson) => row.name);
+      expect(names).toContain('TaskFlow');
     } finally {
       await app.close();
     }

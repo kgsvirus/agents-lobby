@@ -63,6 +63,17 @@ describe('loadConfig', () => {
     expect(cfg.lobbyRoot).toBe(resolve(dir));
   });
 
+  it('rejects an empty LOBBY_ROOT instead of resolving it to the cwd', () => {
+    const dir = tempDir();
+    expect(() =>
+      loadConfig({
+        env: { LOBBY_ROOT: '' },
+        authFile: join(dir, 'absent.json'),
+        peerAuthFile: join(dir, 'absent-peer.json'),
+      }),
+    ).toThrow();
+  });
+
   it('rejects an invalid OpenCode server URL', () => {
     expect(() => loadConfig({ env: { LOBBY_OPENCODE_SERVER_URL: 'not a url' }, authFile: join(tempDir(), 'absent.json'), peerAuthFile: join(tempDir(), 'absent-peer.json') }))
       .toThrow();
