@@ -5,10 +5,11 @@
 // Setup mirrors chat-peer-routes.test.ts: a temp registry, peer-auth file and
 // projects folder so no test depends on this machine's gitignored files.
 import { mkdirSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { buildApp } from '../src/app.js';
 import { fakeOpenCode } from './chat-fakes.js';
-import { makeConfig, tempDir } from './helpers.js';
+import { makeConfig, registerProject, tempDir } from './helpers.js';
 
 const REGISTRY = {
   serverUrl: 'http://localhost:4096',
@@ -36,6 +37,8 @@ async function setupApp(
   writeFileSync(registryPath, JSON.stringify(REGISTRY));
   const projectsDir = `${dir}/projects`;
   mkdirSync(`${projectsDir}/TaskFlow`, { recursive: true });
+  // A folder the human has on disk but never registered: create must refuse it.
+  mkdirSync(`${projectsDir}/Unregistered`, { recursive: true });
   const peerAuthFile = `${dir}/peer-auth.json`;
   if (opts.peerAuth !== undefined) writeFileSync(peerAuthFile, JSON.stringify({ tokens: opts.peerAuth }));
   const authFile = `${dir}/server.auth.json`;
@@ -47,6 +50,8 @@ async function setupApp(
     peerAuthFile,
   );
   const app = buildApp(config, { opencode: fakeOpenCode().integration });
+  // Known projects are the registry, not the folder listing.
+  await registerProject(app, 'TaskFlow', join(projectsDir, 'TaskFlow'), opts.authToken ?? 'tok-human');
   return { app };
 }
 
@@ -106,6 +111,39 @@ describe('task routes', () => {
       });
       expect(res.statusCode).toBe(404);
       expect(res.json().error.code).toBe('project_not_found');
+    } finally {
+      await app.close();
+    }
+  });
+
+  it('refuses a task in a folder that was never registered', async () => {
+    const { app } = await setupApp();
+    try {
+      await app.ready();
+      const res = await app.inject({
+        method: 'POST',
+        url: '/api/tasks',
+        headers: auth('tok-boss'),
+        payload: { project: 'Unregistered', phase: 0, title: 'x' },
+      });
+      expect(res.statusCode).toBe(404);
+      expect(res.json().error.code).toBe('project_not_found');
+    } finally {
+      await app.close();
+    }
+  });
+
+  it('accepts a task in a registered project', async () => {
+    const { app } = await setupApp();
+    try {
+      await app.ready();
+      const res = await app.inject({
+        method: 'POST',
+        url: '/api/tasks',
+        headers: auth('tok-boss'),
+        payload: { project: 'TaskFlow', phase: 0, title: 'x' },
+      });
+      expect(res.statusCode).toBe(200);
     } finally {
       await app.close();
     }

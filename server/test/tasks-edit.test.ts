@@ -3,11 +3,12 @@
 // and comments. Setup mirrors tasks-move.test.ts: a temp registry, peer-auth
 // file and projects folder.
 import { mkdirSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
 import type { FastifyInstance } from 'fastify';
 import { describe, expect, it } from 'vitest';
 import { buildApp } from '../src/app.js';
 import { fakeOpenCode } from './chat-fakes.js';
-import { makeConfig, tempDir } from './helpers.js';
+import { makeConfig, registerProject, tempDir } from './helpers.js';
 
 const REGISTRY = {
   serverUrl: 'http://localhost:4096',
@@ -39,6 +40,9 @@ async function setupApp() {
     peerAuthFile,
   );
   const app = buildApp(config, { opencode: fakeOpenCode().integration });
+  // Known projects are the registry, not the folder listing.
+  await registerProject(app, 'TaskFlow', join(projectsDir, 'TaskFlow'));
+  await registerProject(app, 'Elsewhere', join(projectsDir, 'Elsewhere'));
   return { app };
 }
 

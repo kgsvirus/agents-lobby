@@ -210,7 +210,7 @@ export function buildApp(config: AppConfig, options: BuildAppOptions = {}): Fast
   const tasks = new TaskService({
     store: taskStore,
     bus,
-    listProjects: () => readLocalProjects(config.projectsDir),
+    listProjects: async () => projectRegistry.names(),
     listAgentRoles: () => [
       ...new Set(
         registry

@@ -2,6 +2,7 @@
 import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import type { FastifyInstance } from 'fastify';
 import { loadConfig, type AppConfig } from '../src/infrastructure/config/index.js';
 
 export function tempDir(): string {
@@ -26,5 +27,24 @@ export function makeConfig(
 
 export function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+/** Registers a project folder the way a human would. `token` defaults to the
+ *  identity-mode human; shared-token mode must pass its single token. */
+export async function registerProject(
+  app: FastifyInstance,
+  name: string,
+  path: string,
+  token = 'tok-human',
+): Promise<void> {
+  const res = await app.inject({
+    method: 'POST',
+    url: '/api/projects',
+    headers: { authorization: `Bearer ${token}` },
+    payload: { name, path },
+  });
+  if (res.statusCode !== 201) {
+    throw new Error(`registerProject failed: ${res.statusCode} ${res.body}`);
+  }
 }
 
