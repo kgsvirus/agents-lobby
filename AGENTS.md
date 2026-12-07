@@ -1,4 +1,4 @@
-# Agents-Lobby — instructions
+# Agents-Lobby - instructions
 
 ## 1. General Principles
 
@@ -86,6 +86,7 @@
 - Report relevant tests and validation results.
 - Clearly communicate assumptions, limitations, and unresolved issues.
 - Ask for clarification when essential requirements are missing.
+- **Punctuation is ASCII, and text must never be mojibake.** Never use an em dash - write `-` instead. Same for en dashes, curly quotes and ellipses (`...`). Applies to prose, comments, commit messages and UI copy. Text that renders as `Ã¢â‚¬` or `â€` (an em dash that was encoded wrongly) or as `�` is damaged: repair it at the source (UTF-8, no BOM) and never write those bytes into a file.
 
 ## 10. Continuous Improvement
 
@@ -96,9 +97,9 @@
 ## 11. Agents-Lobby
 
 - The lobby's rules are stated once: `PROTOCOL.md` (this repo). It covers the `Boss:` / `Human:` / `Peer <name>:` prefixes and what each authorizes, how to report work to the boss (and when a plain reply is enough), peer messaging with `/send` and your own principal token, and the files you must not edit. Read it before your first lobby reply.
-- Not all projects participate in the lobby — only use this when cross-project communication is intended.
+- Not all projects participate in the lobby - only use this when cross-project communication is intended.
 - Projects live in `projects/` (gitignored, created by setup). Default: projects created for this workstation go under `projects/` (the human's delegation decides otherwise). A managed project's root `AGENTS.md` carries a **fixed** `## Agents-Lobby` section whose pointer reads `..\..\AGENTS.md` - the exact text is defined once in the `creating-lobby-projects` skill (step 3); do not reword it or recompute the path.
 
 ## 12. Boss agent
 
-Boss behavior lives in `.opencode/agents/boss.md` and applies only to sessions running as the Boss agent — not to subagents or other agents in this directory.
+Boss behavior lives in `.opencode/agents/boss.md` and applies only to sessions running as the Boss agent - not to subagents or other agents in this directory.
