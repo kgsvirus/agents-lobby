@@ -4,7 +4,7 @@
 // Reads are wrapped in withReconnect: the identity-mode cookie can be minted
 // after the first render (or lost on a server restart), and one silent
 // reconnect keeps the board online.
-import { API_BASE, requestJson, withReconnect, writeHeaders } from './api';
+import { API_BASE, authHeaders, requestJson, withReconnect, writeHeaders } from './api';
 
 export interface TaskListItem {
   id: number;
@@ -111,7 +111,8 @@ export const renameTag = async (id: number, name: string): Promise<Tag> =>
 export const deleteTag = async (id: number): Promise<void> => {
   await requestJson<void>(`/api/settings/tags/${id}`, {
     method: 'DELETE',
-    headers: writeHeaders(),
+    // Bodyless DELETE: no Content-Type, or Fastify's JSON parser rejects it.
+    headers: authHeaders(),
   });
 };
 

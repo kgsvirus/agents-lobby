@@ -63,7 +63,7 @@ describe('SettingsDialog', () => {
   });
 
   it('surfaces tag_in_use on delete', async () => {
-    stubFetch((url, init) => {
+    const fetchMock = stubFetch((url, init) => {
       if (url === '/api/settings/tags/1' && init?.method === 'DELETE') {
         return jsonResponse(409, {
           error: { code: 'tag_in_use', message: 'tag 1 is referenced by a task' },
@@ -79,6 +79,11 @@ describe('SettingsDialog', () => {
     expect(await screen.findByText('tag 1 is referenced by a task')).toBeTruthy();
     // A refused delete keeps the tag in the last good list.
     expect(screen.getByText('spec')).toBeTruthy();
+    // Fastify parses DELETE bodies: a JSON Content-Type on the empty body
+    // would make the route answer 400 before the handler runs.
+    const del = fetchMock.mock.calls.find(([, init]) => init?.method === 'DELETE');
+    expect(del?.[0]).toBe('/api/settings/tags/1');
+    expect(del?.[1]?.headers ?? {}).not.toHaveProperty('Content-Type');
   });
 
   it('renders one checkbox per capability for each role', async () => {
