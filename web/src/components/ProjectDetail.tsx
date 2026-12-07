@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Agent, hh } from '../lib/api';
 import { fetchTasks, type TaskCounts, type TaskListItem } from '../lib/tasks';
 import { Button } from './ui/button';
@@ -13,6 +13,7 @@ import { OfflineBanner } from './OfflineBanner';
 export function ProjectDetail({
   project,
   phaseIndex,
+  version = 0,
   phases,
   statuses,
   counts,
@@ -21,6 +22,7 @@ export function ProjectDetail({
 }: {
   project: string | null;
   phaseIndex: number;
+  version?: number;
   phases: string[];
   statuses: string[];
   counts?: TaskCounts[string];
@@ -30,12 +32,19 @@ export function ProjectDetail({
   const [items, setItems] = useState<TaskListItem[]>([]);
   const [listFailed, setListFailed] = useState(false);
   const [listKey, setListKey] = useState(0);
+  // Which (project, phase) the shown cards belong to; a switch clears them,
+  // a live-update refetch keeps them until the fresh list lands.
+  const shown = useRef<string | null>(null);
 
   useEffect(() => {
+    const selection = project === null ? null : `${project}/${phaseIndex}`;
     // Start empty so a project/phase switch never shows the previous cards
     // while the new read is in flight.
-    setItems([]);
-    setListFailed(false);
+    if (shown.current !== selection) {
+      shown.current = selection;
+      setItems([]);
+      setListFailed(false);
+    }
     if (project === null) return;
     let live = true;
     fetchTasks({ project, phase: phaseIndex })
@@ -50,7 +59,7 @@ export function ProjectDetail({
     return () => {
       live = false;
     };
-  }, [project, phaseIndex, listKey]);
+  }, [project, phaseIndex, version, listKey]);
 
   if (project === null) {
     return (

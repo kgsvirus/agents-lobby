@@ -2,6 +2,7 @@
 import { useEffect, useState } from 'react';
 import { Agent, View, fetchAgents, fetchLastActivity, fetchLocalProjects } from './lib/api';
 import { useMessages, viewKey } from './hooks/useMessages';
+import { useTaskEvents } from './hooks/useTaskEvents';
 import { useTheme } from './hooks/useTheme';
 import { ContentBar } from './components/ContentBar';
 import { OfflineBanner } from './components/OfflineBanner';
@@ -52,6 +53,8 @@ export default function App() {
   const { feed, failed: feedFailed, retry: retryFeed, loadOlder, recents, typing } = useMessages(view, agents);
   const typingEntries = typingInView(typing, view, agents);
   const [theme, selectTheme] = useTheme();
+  // Live board updates: one version bump per burst while the module is open.
+  const tasksVersion = useTaskEvents(module === 'projects');
 
   useEffect(() => {
     if (window.innerWidth < 768) return; // never auto-open the mobile sheet
@@ -96,8 +99,12 @@ export default function App() {
         setReadFailures((f) => ({ ...f, projects: false }));
       })
       .catch(() => setReadFailures((f) => ({ ...f, projects: true })));
+  }, [reloadKey]);
+
+  useEffect(() => {
     // Meta and counts are one read: a failure keeps the last good pair so the
-    // module never guesses phase or status names.
+    // module never guesses phase or status names. Re-runs on a task event
+    // burst; agents and activity above are not task-derived and stay put.
     Promise.all([fetchTaskMeta(), fetchTaskCounts()])
       .then(([nextMeta, nextCounts]) => {
         setMeta(nextMeta);
@@ -105,7 +112,7 @@ export default function App() {
         setReadFailures((f) => ({ ...f, tasks: false }));
       })
       .catch(() => setReadFailures((f) => ({ ...f, tasks: true })));
-  }, [reloadKey]);
+  }, [reloadKey, tasksVersion]);
 
   const offline =
     readFailures.agents || readFailures.projects || readFailures.activity || readFailures.tasks || feedFailed;
@@ -242,6 +249,7 @@ export default function App() {
           <ProjectDetail
             project={project}
             phaseIndex={activePhase}
+            version={tasksVersion}
             phases={phases}
             statuses={meta?.statuses ?? []}
             counts={project === null ? undefined : taskCounts[project]}
