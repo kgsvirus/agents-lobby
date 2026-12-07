@@ -77,9 +77,10 @@ node gen-peer-tokens.mjs --prune    # also drop tokens whose name is no longer r
 ```
 
 It writes `.data/peer-auth.json` (gitignored - the only place tokens live) and
-prints each new token once. The file must be readable by the server and by the
-agents that send; rotating a token immediately invalidates the old one for
-whoever holds it. Format and the identity/role rules are in "Identities" below.
+prints each new token once. The server reads that file **at startup**: a newly
+minted token, or a rotation, takes effect only after the lobby server restarts
+(until then the old token still works). Format and the identity/role rules are
+in "Identities" below.
 
 ## How it works
 

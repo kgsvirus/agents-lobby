@@ -115,6 +115,7 @@ function main(argv) {
     }
     console.log('');
     console.log('These tokens are shown once. The file is gitignored; nothing else stores them.');
+    console.log('The lobby reads this file at startup: restart it before the new or rotated tokens take effect.');
     if (result.total > result.minted.length) {
       console.log(
         `${result.total - result.minted.length} other identity token(s) kept unchanged.`,

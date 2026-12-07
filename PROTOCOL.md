@@ -130,7 +130,20 @@ exact change, and wait. The same applies to `config/agents.example.json` and
 `config/peer-to-peer-allowlist.example.json`: they show the shape, they are not
 yours to redefine either.
 
-Reading them is fine; proposing a diff in your reply is fine.
+Reading them is fine (in the token file, your own entry only - see below);
+proposing a diff in your reply is fine.
+
+**Read only your own entry in `.data/peer-auth.json`.** Every agent runs as the
+same OS user, so nothing stops you opening the whole file - but the tokens in it
+are other agents' identities. Never use another agent's token, not even to test
+whether authentication is working: that is impersonation, and anything it sends
+or changes is recorded against that agent. Note the likely cause of a 401 on a
+token you were just given: the lobby reads this file at startup, so a token
+minted afterwards is unknown to it until it restarts. Expected, not a reason to
+try someone else's identity. If your own token is refused, report it to boss or
+the human and say what you called - do not probe with another identity, and do
+not restart the lobby yourself unless the human tells you to; a restart drops
+every dashboard session.
 
 ## Token economy (mandatory)
 
