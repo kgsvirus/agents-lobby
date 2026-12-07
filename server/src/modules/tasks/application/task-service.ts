@@ -7,7 +7,7 @@
 import type { EventBus } from '../../../infrastructure/events/bus.js';
 import { AppError } from '../../../shared/errors/index.js';
 import type { Capability } from '../domain/capabilities.js';
-import { gateSatisfied } from '../domain/gates.js';
+import { gateSatisfied, isForwardMove, unsatisfiedGates } from '../domain/gates.js';
 import { isPhase } from '../domain/phases.js';
 import type { Status } from '../domain/statuses.js';
 import type { TaskFilter, TaskRecord, Tag } from '../domain/task.js';
@@ -121,6 +121,57 @@ export class TaskService {
         body: event.body ?? null,
       })),
     };
+  }
+
+  async moveTask(
+    caller: Caller,
+    id: number,
+    to: Status,
+    expected: Status,
+  ): Promise<TaskListItem> {
+    this.#require(caller, 'move');
+    const task = this.#store.findById(id);
+    if (task === null) {
+      throw new AppError(404, 'task_not_found', `task ${id} not found`);
+    }
+    if (task.status !== expected) {
+      throw new AppError(409, 'status_conflict', 'the task is no longer at the expected status', {
+        status: task.status,
+      });
+    }
+    const from = task.status;
+    if (isForwardMove(from, to)) {
+      const blockers = unsatisfiedGates(this.#store.dependenciesOf(id));
+      if (blockers.length > 0) {
+        throw new AppError(
+          409,
+          'blocked_by_dependency',
+          'an unsatisfied dependency gate blocks this move',
+          {
+            blockers: blockers.map((dep) => ({
+              task_id: dep.dependsOnTaskId,
+              status: dep.parentStatus,
+              gate_status: dep.gateStatus,
+            })),
+          },
+        );
+      }
+    }
+
+    this.#bus.transaction((persist) => {
+      this.#store.move(id, to);
+      this.#store.insertEvent({
+        taskId: id,
+        actor: caller.name,
+        actorKind: caller.kind,
+        kind: 'moved',
+        oldValue: from,
+        newValue: to,
+      });
+      persist('task.moved', { taskId: id, from, to, actor: caller.name });
+    });
+
+    return this.#toListItem(this.#store.findById(id)!, this.#tagsById());
   }
 
   async createTask(caller: Caller, input: CreateTaskInput): Promise<TaskListItem> {

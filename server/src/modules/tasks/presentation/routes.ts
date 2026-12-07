@@ -39,6 +39,11 @@ const createBodySchema = z.object({
   dependencies: z.array(dependencySchema).optional(),
 });
 
+const moveBodySchema = z.object({
+  to_status: z.enum(STATUSES),
+  expected_status: z.enum(STATUSES),
+});
+
 export interface TasksRoutesOptions extends CallerHookOptions {
   readonly service: TaskService;
 }
@@ -76,5 +81,16 @@ export function tasksRoutes(app: FastifyInstance, opts: TasksRoutesOptions): voi
         gateStatus: dependency.gate_status,
       })),
     });
+  });
+
+  app.post('/api/tasks/:id/move', { preHandler }, async (request) => {
+    const { id } = idParamsSchema.parse(request.params);
+    const body = moveBodySchema.parse(request.body);
+    return opts.service.moveTask(
+      request.caller!,
+      id,
+      body.to_status,
+      body.expected_status,
+    );
   });
 }

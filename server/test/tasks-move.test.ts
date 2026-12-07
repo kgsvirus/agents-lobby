@@ -1,0 +1,258 @@
+// Task moves: expected-status conflict, the dependency gate on forward moves,
+// backward moves, and the moved event. Setup mirrors tasks-routes.test.ts: a
+// temp registry, peer-auth file and projects folder.
+import { mkdirSync, writeFileSync } from 'node:fs';
+import type { FastifyInstance } from 'fastify';
+import { describe, expect, it } from 'vitest';
+import { buildApp } from '../src/app.js';
+import { fakeOpenCode } from './chat-fakes.js';
+import { makeConfig, tempDir } from './helpers.js';
+
+const REGISTRY = {
+  serverUrl: 'http://localhost:4096',
+  boss: { name: 'boss', project: 'Agents-Lobby', session: 'ses_boss' },
+  agents: [{ name: 'dev', project: 'TaskFlow', session: 'ses_dev', role: 'developer' }],
+};
+
+const PEER_AUTH = {
+  tokens: {
+    'tok-human': { name: 'human', kind: 'human' },
+    'tok-dev': { name: 'dev', kind: 'agent' },
+    'tok-boss': { name: 'boss', kind: 'boss' },
+  },
+};
+
+async function setupApp() {
+  const dir = tempDir();
+  const registryPath = `${dir}/agents.json`;
+  writeFileSync(registryPath, JSON.stringify(REGISTRY));
+  const projectsDir = `${dir}/projects`;
+  mkdirSync(`${projectsDir}/TaskFlow`, { recursive: true });
+  const peerAuthFile = `${dir}/peer-auth.json`;
+  writeFileSync(peerAuthFile, JSON.stringify({ tokens: PEER_AUTH.tokens }));
+  const config = makeConfig(
+    dir,
+    { LOBBY_REGISTRY_PATH: registryPath, LOBBY_PROJECTS_DIR: projectsDir },
+    `${dir}/server.auth.json`,
+    peerAuthFile,
+  );
+  const app = buildApp(config, { opencode: fakeOpenCode().integration });
+  return { app };
+}
+
+const auth = (token: string) => ({ authorization: `Bearer ${token}` });
+
+interface CreatedTask {
+  id: number;
+  status: string;
+}
+
+async function createTask(
+  app: FastifyInstance,
+  payload: Record<string, unknown>,
+): Promise<CreatedTask> {
+  const res = await app.inject({
+    method: 'POST',
+    url: '/api/tasks',
+    headers: auth('tok-boss'),
+    payload: { project: 'TaskFlow', phase: 3, ...payload },
+  });
+  expect(res.statusCode).toBe(200);
+  return res.json();
+}
+
+function move(
+  app: FastifyInstance,
+  id: number,
+  to: string,
+  expected: string,
+  token = 'tok-boss',
+) {
+  return app.inject({
+    method: 'POST',
+    url: `/api/tasks/${id}/move`,
+    headers: auth(token),
+    payload: { to_status: to, expected_status: expected },
+  });
+}
+
+async function detail(app: FastifyInstance, id: number) {
+  const res = await app.inject({ method: 'GET', url: `/api/tasks/${id}`, headers: auth('tok-boss') });
+  expect(res.statusCode).toBe(200);
+  return res.json();
+}
+
+describe('task moves', () => {
+  it('moves a task forward and records a moved event', async () => {
+    const { app } = await setupApp();
+    try {
+      await app.ready();
+      const busEvents: Array<{ type: string; payload: unknown }> = [];
+      app.bus.subscribe((event) => {
+        if (event.type === 'task.moved') busEvents.push({ type: event.type, payload: event.payload });
+      });
+      const task = await createTask(app, { title: 'Move me' });
+
+      const res = await move(app, task.id, 'On-going', 'To do');
+
+      expect(res.statusCode).toBe(200);
+      expect(res.json()).toMatchObject({ id: task.id, status: 'On-going' });
+      const events = (await detail(app, task.id)).events;
+      expect(events.map((e: { kind: string }) => e.kind)).toEqual(['created', 'moved']);
+      expect(events[1]).toMatchObject({
+        kind: 'moved',
+        old_value: 'To do',
+        new_value: 'On-going',
+        actor: 'boss',
+      });
+      expect(busEvents).toContainEqual({
+        type: 'task.moved',
+        payload: { taskId: task.id, from: 'To do', to: 'On-going', actor: 'boss' },
+      });
+    } finally {
+      await app.close();
+    }
+  });
+
+  it('refuses a stale expected_status with 409 status_conflict and the current status in details', async () => {
+    const { app } = await setupApp();
+    try {
+      await app.ready();
+      const task = await createTask(app, { title: 'Contended' });
+      expect((await move(app, task.id, 'On-going', 'To do')).statusCode).toBe(200);
+
+      const res = await move(app, task.id, 'Ready for testing', 'To do');
+
+      expect(res.statusCode).toBe(409);
+      expect(res.json().error.code).toBe('status_conflict');
+      expect(res.json().error.details).toEqual({ status: 'On-going' });
+      expect((await detail(app, task.id)).status).toBe('On-going');
+    } finally {
+      await app.close();
+    }
+  });
+
+  it('allows a backward move without a gate check', async () => {
+    const { app } = await setupApp();
+    try {
+      await app.ready();
+      const parent = await createTask(app, { title: 'Gate parent' });
+      expect((await move(app, parent.id, 'Done', 'To do')).statusCode).toBe(200);
+      const child = await createTask(app, {
+        title: 'Gated child',
+        dependencies: [{ depends_on_task_id: parent.id, gate_status: 'Testing' }],
+      });
+      expect((await move(app, child.id, 'Testing', 'To do')).statusCode).toBe(200);
+      // Break the gate: the parent drops below Testing.
+      expect((await move(app, parent.id, 'On-going', 'Done')).statusCode).toBe(200);
+      // The gate now blocks a forward move ...
+      expect((await move(app, child.id, 'For approval', 'Testing')).statusCode).toBe(409);
+      // ... but a backward move skips the gate entirely.
+      const backward = await move(app, child.id, 'On-going', 'Testing');
+
+      expect(backward.statusCode).toBe(200);
+      expect(backward.json()).toMatchObject({ status: 'On-going' });
+    } finally {
+      await app.close();
+    }
+  });
+
+  it('blocks a forward move while a gate is unsatisfied (409 blocked_by_dependency, all blockers listed)', async () => {
+    const { app } = await setupApp();
+    try {
+      await app.ready();
+      const first = await createTask(app, { title: 'Parent one' });
+      const second = await createTask(app, { title: 'Parent two' });
+      const child = await createTask(app, {
+        title: 'Blocked child',
+        dependencies: [
+          { depends_on_task_id: first.id, gate_status: 'Done' },
+          { depends_on_task_id: second.id, gate_status: 'On-going' },
+        ],
+      });
+
+      const res = await move(app, child.id, 'On-going', 'To do');
+
+      expect(res.statusCode).toBe(409);
+      expect(res.json().error.code).toBe('blocked_by_dependency');
+      expect(res.json().error.details).toEqual({
+        blockers: [
+          { task_id: first.id, status: 'To do', gate_status: 'Done' },
+          { task_id: second.id, status: 'To do', gate_status: 'On-going' },
+        ],
+      });
+      expect((await detail(app, child.id)).status).toBe('To do');
+    } finally {
+      await app.close();
+    }
+  });
+
+  it('unblocks once the gate task reaches the gate status', async () => {
+    const { app } = await setupApp();
+    try {
+      await app.ready();
+      const parent = await createTask(app, { title: 'Parent' });
+      const child = await createTask(app, {
+        title: 'Waiting child',
+        dependencies: [{ depends_on_task_id: parent.id, gate_status: 'On-going' }],
+      });
+      expect((await move(app, child.id, 'On-going', 'To do')).statusCode).toBe(409);
+
+      expect((await move(app, parent.id, 'On-going', 'To do')).statusCode).toBe(200);
+      const res = await move(app, child.id, 'On-going', 'To do');
+
+      expect(res.statusCode).toBe(200);
+      expect(res.json()).toMatchObject({ status: 'On-going' });
+    } finally {
+      await app.close();
+    }
+  });
+
+  it('still blocks a jump to Done against a Testing gate when the parent sits at On-going', async () => {
+    const { app } = await setupApp();
+    try {
+      await app.ready();
+      const parent = await createTask(app, { title: 'Parent at On-going' });
+      expect((await move(app, parent.id, 'On-going', 'To do')).statusCode).toBe(200);
+      const child = await createTask(app, {
+        title: 'Jumper',
+        dependencies: [{ depends_on_task_id: parent.id, gate_status: 'Testing' }],
+      });
+
+      const res = await move(app, child.id, 'Done', 'To do');
+
+      expect(res.statusCode).toBe(409);
+      expect(res.json().error.code).toBe('blocked_by_dependency');
+      expect(res.json().error.details).toEqual({
+        blockers: [{ task_id: parent.id, status: 'On-going', gate_status: 'Testing' }],
+      });
+      expect((await detail(app, child.id)).status).toBe('To do');
+    } finally {
+      await app.close();
+    }
+  });
+
+  it('does not re-block a dependent when the gate task moves back out of Done', async () => {
+    const { app } = await setupApp();
+    try {
+      await app.ready();
+      const parent = await createTask(app, { title: 'Gate owner' });
+      expect((await move(app, parent.id, 'Done', 'To do')).statusCode).toBe(200);
+      const child = await createTask(app, {
+        title: 'Advanced child',
+        dependencies: [{ depends_on_task_id: parent.id, gate_status: 'Done' }],
+      });
+      expect((await move(app, child.id, 'On-going', 'To do')).statusCode).toBe(200);
+
+      // A backward move of the gate task is allowed, and nothing rewrites the
+      // dependent that already passed the gate.
+      const res = await move(app, parent.id, 'Testing', 'Done');
+
+      expect(res.statusCode).toBe(200);
+      expect(res.json()).toMatchObject({ status: 'Testing' });
+      expect((await detail(app, child.id)).status).toBe('On-going');
+    } finally {
+      await app.close();
+    }
+  });
+});
