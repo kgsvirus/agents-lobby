@@ -3,7 +3,6 @@ description: Product Owner & Systems Architect. Handles Requirements, System Des
 mode: all
 model: opencode-go/deepseek-v4.1-flash
 permissions:
-  permissions:
   - action: edit
     resource: "*"
     effect: deny
