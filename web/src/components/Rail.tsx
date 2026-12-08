@@ -65,7 +65,7 @@ export function Rail({
   onTheme: (t: Theme) => void;
 }) {
   const [connectionOpen, setConnectionOpen] = useState(false);
-  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [settingsSection, setSettingsSection] = useState<'tags' | 'roles' | null>(null);
   const [mode, setMode] = useState<AuthMode | null>(null);
   const [tokenDraft, setTokenDraft] = useState('');
   const [identity, setIdentity] = useState<string | null>(null);
@@ -122,9 +122,9 @@ export function Rail({
     }
   };
 
-  // The settings menu offers Tags & roles to a known human principal; in open
-  // mode there is no principal and the local operator is the human by
-  // definition (the server's 403 human_only stays the real guard).
+  // The settings menu offers the board settings (Tags, Roles) to a known human
+  // principal; in open mode there is no principal and the local operator is the
+  // human by definition (the server's 403 human_only stays the real guard).
   const human = mode === 'open' || (identity !== null && identity.endsWith(' (human)'));
 
   const disconnect = async () => {
@@ -169,9 +169,8 @@ export function Rail({
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end" side="right" className="w-52">
           <DropdownMenuGroup>
-            <DropdownMenuLabel>Settings</DropdownMenuLabel>
+            <DropdownMenuLabel>Appearance</DropdownMenuLabel>
           </DropdownMenuGroup>
-          <DropdownMenuSeparator />
           <DropdownMenuCheckboxItem
             checked={theme === 'dark'}
             onCheckedChange={(checked) => onTheme(checked ? 'dark' : 'light')}
@@ -179,11 +178,19 @@ export function Rail({
             Dark mode
           </DropdownMenuCheckboxItem>
           <DropdownMenuSeparator />
-          <DropdownMenuItem onClick={() => setConnectionOpen(true)}>Connection...</DropdownMenuItem>
+          <DropdownMenuGroup>
+            <DropdownMenuLabel>Server</DropdownMenuLabel>
+          </DropdownMenuGroup>
+          <DropdownMenuItem onClick={() => setConnectionOpen(true)}>Connection</DropdownMenuItem>
           {human && (
-            <DropdownMenuItem onClick={() => setSettingsOpen(true)}>
-              Tags &amp; roles...
-            </DropdownMenuItem>
+            <>
+              <DropdownMenuSeparator />
+              <DropdownMenuGroup>
+                <DropdownMenuLabel>Board</DropdownMenuLabel>
+              </DropdownMenuGroup>
+              <DropdownMenuItem onClick={() => setSettingsSection('tags')}>Tags</DropdownMenuItem>
+              <DropdownMenuItem onClick={() => setSettingsSection('roles')}>Roles</DropdownMenuItem>
+            </>
           )}
         </DropdownMenuContent>
       </DropdownMenu>
@@ -244,7 +251,15 @@ export function Rail({
         </DialogContent>
       </Dialog>
 
-      {human && <SettingsDialog open={settingsOpen} onOpenChange={setSettingsOpen} />}
+      {human && (
+        <SettingsDialog
+          open={settingsSection !== null}
+          section={settingsSection ?? 'tags'}
+          onOpenChange={(next) => {
+            if (!next) setSettingsSection(null);
+          }}
+        />
+      )}
     </nav>
   );
 }

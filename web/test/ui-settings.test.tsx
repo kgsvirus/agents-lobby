@@ -29,7 +29,9 @@ describe('Rail', () => {
     renderRail();
     fireEvent.click(screen.getByRole('button', { name: 'Settings' }));
 
-    const item = await screen.findByText('Connection...');
+    const item = await screen.findByText('Connection');
+    expect(screen.getByText('Appearance')).toBeTruthy();
+    expect(screen.getByText('Server')).toBeTruthy();
     fireEvent.click(item);
 
     await waitFor(() => expect(screen.getByRole('dialog')).toBeTruthy());

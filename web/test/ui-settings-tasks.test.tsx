@@ -39,7 +39,8 @@ const stubFetch = (
   return fetchMock;
 };
 
-const renderDialog = () => render(<SettingsDialog open onOpenChange={() => {}} />);
+const renderDialog = (section: 'tags' | 'roles' = 'tags') =>
+  render(<SettingsDialog open section={section} onOpenChange={() => {}} />);
 
 describe('SettingsDialog', () => {
   it('lists tags and creates a new one', async () => {
@@ -86,9 +87,24 @@ describe('SettingsDialog', () => {
     expect(del?.[1]?.headers ?? {}).not.toHaveProperty('Content-Type');
   });
 
+  it('shows only the requested section', async () => {
+    stubFetch(() => null);
+    const tags = renderDialog('tags');
+
+    expect(await screen.findByText('spec')).toBeTruthy();
+    expect(screen.getByRole('heading', { name: 'Tags' })).toBeTruthy();
+    expect(screen.queryByRole('group', { name: 'developer' })).toBeNull();
+    tags.unmount();
+
+    renderDialog('roles');
+    expect(await screen.findByRole('group', { name: 'developer' })).toBeTruthy();
+    expect(screen.getByRole('heading', { name: 'Roles' })).toBeTruthy();
+    expect(screen.queryByLabelText('New tag name')).toBeNull();
+  });
+
   it('renders one checkbox per capability for each role', async () => {
     stubFetch(() => null);
-    renderDialog();
+    renderDialog('roles');
 
     const developer = await screen.findByRole('group', { name: 'developer' });
     expect(within(developer).getAllByRole('checkbox')).toHaveLength(6);
@@ -106,11 +122,14 @@ describe('SettingsDialog', () => {
         ? jsonResponse(200, { role: 'developer', capabilities: ['read', 'create', 'assign'] })
         : null,
     );
-    renderDialog();
+    renderDialog('roles');
 
     const developer = await screen.findByRole('group', { name: 'developer' });
+    expect((screen.getByRole('button', { name: 'Save' }) as HTMLButtonElement).disabled).toBe(true);
+
     fireEvent.click(within(developer).getByRole('checkbox', { name: 'assign' }));
-    fireEvent.click(within(developer).getByRole('button', { name: 'Save' }));
+    expect(screen.getByText('1 changed')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
 
     await waitFor(() => {
       expect(fetchMock.mock.calls.some(([, init]) => init?.method === 'PUT')).toBe(true);
@@ -120,6 +139,36 @@ describe('SettingsDialog', () => {
     expect(JSON.parse(String(put?.[1]?.body))).toEqual({
       capabilities: ['read', 'create', 'assign'],
     });
+  });
+
+  it('saves every changed role from the single Save button', async () => {
+    const fetchMock = stubFetch((url, init) => {
+      if (init?.method === 'PUT' && url.startsWith('/api/settings/roles/')) {
+        const role = url.slice('/api/settings/roles/'.length);
+        return jsonResponse(200, {
+          role,
+          capabilities: JSON.parse(String(init.body)).capabilities,
+        });
+      }
+      return null;
+    });
+    renderDialog('roles');
+
+    const developer = await screen.findByRole('group', { name: 'developer' });
+    const qa = screen.getByRole('group', { name: 'qa-reviewer' });
+    fireEvent.click(within(developer).getByRole('checkbox', { name: 'move' }));
+    fireEvent.click(within(qa).getByRole('checkbox', { name: 'read' }));
+    expect(screen.getByText('2 changed')).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+
+    await waitFor(() => {
+      expect(fetchMock.mock.calls.filter(([, init]) => init?.method === 'PUT')).toHaveLength(2);
+    });
+    const urls = fetchMock.mock.calls
+      .filter(([, init]) => init?.method === 'PUT')
+      .map(([url]) => url);
+    expect(urls).toEqual(['/api/settings/roles/developer', '/api/settings/roles/qa-reviewer']);
   });
 });
 
@@ -142,17 +191,20 @@ describe('Rail settings entry', () => {
       <Rail module="chat" onModule={() => {}} theme="dark" onTheme={() => {}} />,
     );
     fireEvent.click(screen.getByRole('button', { name: 'Settings' }));
-    await screen.findByText('Connection...');
+    await screen.findByText('Connection');
     await waitFor(() => {
       expect(agentFetch.mock.calls.some(([url]) => url === '/api/principal')).toBe(true);
     });
-    expect(screen.queryByText('Tags & roles...')).toBeNull();
+    expect(screen.queryByText('Tags')).toBeNull();
+    expect(screen.queryByText('Board')).toBeNull();
     first.unmount();
 
     stubPrincipal('human');
     render(<Rail module="chat" onModule={() => {}} theme="dark" onTheme={() => {}} />);
     fireEvent.click(screen.getByRole('button', { name: 'Settings' }));
-    expect(await screen.findByText('Tags & roles...')).toBeTruthy();
+    expect(await screen.findByText('Tags')).toBeTruthy();
+    expect(screen.getByText('Roles')).toBeTruthy();
+    expect(screen.getByText('Board')).toBeTruthy();
   });
 
   it('shows the menu entry in open mode', async () => {
@@ -166,6 +218,7 @@ describe('Rail settings entry', () => {
     );
     render(<Rail module="chat" onModule={() => {}} theme="dark" onTheme={() => {}} />);
     fireEvent.click(screen.getByRole('button', { name: 'Settings' }));
-    expect(await screen.findByText('Tags & roles...')).toBeTruthy();
+    expect(await screen.findByText('Tags')).toBeTruthy();
+    expect(screen.getByText('Roles')).toBeTruthy();
   });
 });

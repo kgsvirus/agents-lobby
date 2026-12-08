@@ -28,13 +28,16 @@ import { Input } from './ui/input';
 const failureText = (err: unknown, fallback: string): string =>
   err instanceof ApiError ? err.message : fallback;
 
-// Human-only settings: the tag list and the role capability matrix. Both
-// sections load on open; a failed read keeps the last good lists on screen.
+// Human-only settings, split in two dialogs' worth of content: the tag list and
+// the role capability matrix. Each opens on its own section and loads only that
+// section's data; a failed read keeps the last good list on screen.
 export function SettingsDialog({
   open,
+  section,
   onOpenChange,
 }: {
   open: boolean;
+  section: 'tags' | 'roles';
   onOpenChange: (open: boolean) => void;
 }) {
   const [tags, setTags] = useState<Tag[]>([]);
@@ -46,26 +49,36 @@ export function SettingsDialog({
   const [adding, setAdding] = useState(false);
   const [renaming, setRenaming] = useState(false);
   const [deletingId, setDeletingId] = useState<number | null>(null);
-  const [savingRole, setSavingRole] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
 
   useEffect(() => {
     if (!open) return;
     let live = true;
-    Promise.all([fetchTags(), fetchRoles()])
-      .then(([nextTags, nextRoles]) => {
-        if (!live) return;
-        setTags(nextTags);
-        setRoles(nextRoles);
-        setDrafts(Object.fromEntries(nextRoles.map((row) => [row.role, row.capabilities])));
-        setError('');
-      })
-      .catch((err) => {
-        if (live) setError(failureText(err, 'Could not load settings'));
-      });
+    const fail = (err: unknown) => {
+      if (live) setError(failureText(err, `Could not load the ${section}`));
+    };
+    if (section === 'tags') {
+      fetchTags()
+        .then((next) => {
+          if (!live) return;
+          setTags(next);
+          setError('');
+        })
+        .catch(fail);
+    } else {
+      fetchRoles()
+        .then((next) => {
+          if (!live) return;
+          setRoles(next);
+          setDrafts(Object.fromEntries(next.map((row) => [row.role, row.capabilities])));
+          setError('');
+        })
+        .catch(fail);
+    }
     return () => {
       live = false;
     };
-  }, [open]);
+  }, [open, section]);
 
   const addTag = async () => {
     const name = newTag.trim();
@@ -121,39 +134,51 @@ export function SettingsDialog({
     setDrafts((prev) => ({ ...prev, [row.role]: next }));
   };
 
-  const persistRole = async (row: RoleRow) => {
-    setSavingRole(row.role);
+  // One Save for the whole matrix: every role whose draft differs from what the
+  // server holds is PUT in turn. Roles are separate rows server-side, so a
+  // refusal stops the rest and leaves the earlier saves standing.
+  const dirty = roles.filter((row) => {
+    const draft = [...(drafts[row.role] ?? row.capabilities)].sort().join(',');
+    return draft !== [...row.capabilities].sort().join(',');
+  });
+
+  const saveAll = async () => {
+    if (dirty.length === 0 || saving) return;
+    setSaving(true);
     setError('');
-    const draft = drafts[row.role] ?? row.capabilities;
-    try {
-      const saved = await saveRole(
-        row.role,
-        CAPABILITIES.filter((capability) => draft.includes(capability)),
-      );
-      setRoles((prev) => prev.map((item) => (item.role === saved.role ? saved : item)));
-      setDrafts((prev) => ({ ...prev, [saved.role]: saved.capabilities }));
-    } catch (err) {
-      setError(failureText(err, 'Could not save the role'));
-    } finally {
-      setSavingRole(null);
+    for (const row of dirty) {
+      const draft = drafts[row.role] ?? row.capabilities;
+      try {
+        const saved = await saveRole(
+          row.role,
+          CAPABILITIES.filter((capability) => draft.includes(capability)),
+        );
+        setRoles((prev) => prev.map((item) => (item.role === saved.role ? saved : item)));
+        setDrafts((prev) => ({ ...prev, [saved.role]: saved.capabilities }));
+      } catch (err) {
+        setError(failureText(err, `Could not save the ${row.role} role`));
+        break;
+      }
     }
+    setSaving(false);
   };
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-h-[85vh] overflow-y-auto sm:max-w-lg">
         <DialogHeader>
-          <DialogTitle>Tags &amp; roles</DialogTitle>
+          <DialogTitle>{section === 'tags' ? 'Tags' : 'Roles'}</DialogTitle>
           <DialogDescription>
-            Tags are shared across every project; capabilities decide what each role may do on
-            the task board.
+            {section === 'tags'
+              ? 'Tags are shared across every project and label tasks.'
+              : 'Capabilities decide what each role may do on the task board.'}
           </DialogDescription>
         </DialogHeader>
 
         {error !== '' && <p className="text-sm text-destructive">{error}</p>}
 
-        <section className="flex flex-col gap-2">
-          <h2 className="text-sm font-medium">Tags</h2>
+        {section === 'tags' && (
+          <section className="flex flex-col gap-2">
           <ul className="flex flex-col gap-1">
             {tags.map((tag) => (
               <li key={tag.id} className="flex items-center gap-1.5">
@@ -225,46 +250,50 @@ export function SettingsDialog({
               Add
             </Button>
           </form>
-        </section>
+          </section>
+        )}
 
-        <section className="flex flex-col gap-3">
-          <h2 className="text-sm font-medium">Roles</h2>
-          {roles.map((row) => {
-            const checked = drafts[row.role] ?? row.capabilities;
-            const saving = savingRole === row.role;
-            return (
-              <div key={row.role} role="group" aria-label={row.role} className="flex flex-col gap-1.5">
-                <div className="flex items-center justify-between gap-2">
+        {section === 'roles' && (
+          <section className="flex flex-col gap-3">
+            {roles.map((row) => {
+              const checked = drafts[row.role] ?? row.capabilities;
+              return (
+                <div
+                  key={row.role}
+                  role="group"
+                  aria-label={row.role}
+                  className="flex flex-col gap-1.5"
+                >
                   <span className="text-sm font-medium">{row.role}</span>
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    disabled={saving}
-                    onClick={() => void persistRole(row)}
-                  >
-                    Save
-                  </Button>
+                  <div className="flex flex-wrap gap-x-4 gap-y-1.5 pl-4">
+                    {CAPABILITIES.map((capability) => (
+                      <label key={capability} className="flex items-center gap-1.5 text-xs">
+                        <Checkbox
+                          aria-label={capability}
+                          checked={checked.includes(capability)}
+                          disabled={saving}
+                          onCheckedChange={() => toggleCapability(row, capability)}
+                        />
+                        {capability}
+                      </label>
+                    ))}
+                  </div>
                 </div>
-                <div className="flex flex-wrap gap-x-4 gap-y-1.5">
-                  {CAPABILITIES.map((capability) => (
-                    <label key={capability} className="flex items-center gap-1.5 text-xs">
-                      <Checkbox
-                        aria-label={capability}
-                        checked={checked.includes(capability)}
-                        disabled={saving}
-                        onCheckedChange={() => toggleCapability(row, capability)}
-                      />
-                      {capability}
-                    </label>
-                  ))}
-                </div>
-              </div>
-            );
-          })}
-          {roles.length === 0 && (
-            <p className="text-sm text-muted-foreground">No roles yet.</p>
-          )}
-        </section>
+              );
+            })}
+            {roles.length === 0 && (
+              <p className="text-sm text-muted-foreground">No roles yet.</p>
+            )}
+            <div className="flex items-center justify-end gap-2">
+              <span className="text-xs text-muted-foreground">
+                {dirty.length > 0 ? `${dirty.length} changed` : ''}
+              </span>
+              <Button size="sm" disabled={dirty.length === 0 || saving} onClick={() => void saveAll()}>
+                Save
+              </Button>
+            </div>
+          </section>
+        )}
       </DialogContent>
     </Dialog>
   );
