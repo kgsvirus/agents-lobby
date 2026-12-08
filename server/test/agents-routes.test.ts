@@ -99,4 +99,24 @@ describe('GET /api/agents', () => {
       await ctx.app.close();
     }
   });
+
+  it('serves a role when the entry has one, and omits the key when it does not', async () => {
+    const ctx = setup({
+      boss: { name: 'boss', project: 'Agents-Lobby', session: 'ses_boss' },
+      agents: [
+        { name: 'Sumit', project: 'Agents-Lobby', session: 'ses_s', role: 'scrum-master' },
+        { name: 'plain', project: 'Agents-Lobby', session: 'ses_p' },
+      ],
+    });
+    try {
+      const res = await ctx.app.inject({ method: 'GET', url: '/api/agents' });
+      expect(res.statusCode).toBe(200);
+      expect(res.json()).toEqual([
+        { name: 'Sumit', project: 'Agents-Lobby', role: 'scrum-master' },
+        { name: 'plain', project: 'Agents-Lobby' },
+      ]);
+    } finally {
+      await ctx.app.close();
+    }
+  });
 });

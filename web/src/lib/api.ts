@@ -21,6 +21,8 @@ export const API_BASE = process.env.NEXT_PUBLIC_LOBBY_API_BASE ?? '';
 export interface Agent {
   name: string;
   project: string;
+  /** Peer-messaging role; absent when the registry entry has none. */
+  role?: string;
 }
 
 export interface Message {

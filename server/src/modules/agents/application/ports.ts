@@ -20,9 +20,6 @@ export interface RegistrySource {
  *  state; no incremental merge, no CRUD). */
 export interface AgentMirrorStore {
   replaceAll(agents: readonly Agent[]): void;
-  /** Agents in registry file order (bridge.mjs:258 - the bridge's map
-   *  preserves array order; the mirror reproduces it via `ordinal`). */
-  listAgents(): Agent[];
 }
 
 export interface AgentsDeps {

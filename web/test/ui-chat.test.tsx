@@ -39,6 +39,19 @@ describe('ChatNav', () => {
     expect(screen.getByText('marvin')).toBeTruthy();
   });
 
+  it('shows the agent role beside its name, and the plain name when it has none', () => {
+    renderNav({
+      agents: [
+        { name: 'Sumit', project: 'Agents-Lobby', role: 'scrum-master' },
+        { name: 'Nia', project: 'Agents-Lobby', role: 'qa-reviewer' },
+        { name: 'plain', project: 'Agents-Lobby' },
+      ],
+    });
+    expect(screen.getByText('Sumit - Scrum-Master')).toBeTruthy();
+    expect(screen.getByText('Nia - QA-Reviewer')).toBeTruthy();
+    expect(screen.getByText('plain')).toBeTruthy();
+  });
+
   it('selects a project with the project view', () => {
     const onSelect = vi.fn();
     renderNav({ onSelect });

@@ -12,6 +12,18 @@ interface Props {
   onSelect: (view: View) => void;
 }
 
+// Roles are registry tokens (`scrum-master`, `qa-reviewer`, ...). Only the
+// acronyms need spelling out; anything else shows as written.
+const ROLE_LABELS: Record<string, string> = {
+  'scrum-master': 'Scrum-Master',
+  'product-architect': 'Product-Architect',
+  'qa-reviewer': 'QA-Reviewer',
+  'devops-maintainer': 'DevOps-Maintainer',
+  developer: 'Developer',
+  coordinator: 'Coordinator',
+};
+const roleLabel = (role: string): string => ROLE_LABELS[role] ?? role;
+
 // Two-line rows: name + time, then the last message as a preview. This is the
 // list column of the approved layout; the rail next to it carries the modules.
 export function ChatNav({
@@ -182,7 +194,10 @@ export function ChatNav({
                           : 'text-muted-foreground'
                       }`}
                     >
-                      <span className="truncate">{a.name}</span>
+                      <span className="truncate">
+                        {a.name}
+                        {a.role ? ` - ${roleLabel(a.role)}` : ''}
+                      </span>
                       <span className="ml-auto shrink-0 text-[11px]">
                         {stampOf(`agent:${a.name}`, [a.name])}
                       </span>
