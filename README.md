@@ -170,6 +170,18 @@ It backs up `.data/messages.db` automatically, runs `npm install`, builds the
 dashboard, and re-checks everything. The database migrates on the first
 server start - see "Running" below to start it.
 
+**Upgrading across migration 0009 (tasks.project -> project_id):** 0009 refuses
+to start if a task names a project that is not in `registered_projects`; it does
+not silently drop rows. Check before upgrading (stop the server first):
+
+```sh
+sqlite3 .data/dev.db "SELECT DISTINCT project FROM tasks WHERE project NOT IN (SELECT name FROM registered_projects);"
+```
+
+If it returns rows, register those projects (or fix the task) before starting the
+new version. Always copy `.data/dev.db` first; `npm run backup` does it with the
+SQLite backup API and verifies the copy.
+
 **Filesystem note (historical):** `npm install` (workspace symlinks) and
 `next build` fail on drives without symlink support (exFAT). This only matters
 if you keep a copy on such a drive - install and build on an NTFS drive and
@@ -196,17 +208,39 @@ The server hot-reloads the registry - no restart needed. Manual registration
 
 ```powershell
 # from the repo folder - cwd matters (see below)
-$env:LOBBY_PORT='3005'; $env:LOBBY_DB_PATH='.data/messages.db'
+$env:LOBBY_PORT='3005'; $env:LOBBY_DB_PATH='.data/dev.db'
 npx tsx server/src/server.ts     # serves the API and the dashboard on :3005
 ```
 
 `npm start` runs the same command without the exports, so it uses the defaults:
 port **3005** (the only port this project uses) and `.data/dev.db`.
 
-**One server at a time:** run only a single lobby server against a database.
-A second instance pointed at the same `.data/messages.db` (e.g. a forgotten
-dev server started with the same `LOBBY_DB_PATH`) double-captures
-OpenCode events and duplicates the boss's chat rows.
+**One server at a time - enforced.** A second instance pointed at the same
+database is refused at startup by a lock file (`<database>.lock`, next to the
+database): it double-captures OpenCode events and duplicates the boss's chat
+rows. A lock left behind by a killed process is taken over automatically when
+its pid is no longer alive. On Windows pids are recycled; if a live pid blocks
+you and you are certain it is not a lobby, `LOBBY_LOCK_FORCE=1` takes the lock
+over and logs a warning. Never use it with a lobby actually running.
+
+### Supervision and readiness
+
+- `GET /api/health` is a liveness probe: it does not touch the database.
+- `GET /api/ready` runs a database read and answers `503 {status:error,
+  check:database}` when the handle is unusable. Watch this one.
+- `npm run supervise` runs the server as a child of a supervisor: it probes
+  `/api/ready` every 10 s, restarts after two failed probes, backs off 1 s, 2 s,
+  5 s, 10 s, 30 s, resets after 60 s healthy, and stops the child on
+  SIGINT/SIGTERM. It gives up (exit 1) after five consecutive exits within 10 s
+  instead of looping forever on a permanent failure such as a lock refusal or a
+  port in use; the log names the give-up. Register it to start at logon (from
+  the repo folder):
+  `schtasks /Create /SC ONLOGON /TN AgentsLobby /TR "cmd /c cd /d <repo> && npm run supervise"`.
+  The lock means only one supervisor/server pair can run against a database.
+- `npm run backup` writes a verified copy through SQLite's backup API into
+  `.data/backups` (default keep 7) and verifies `integrity_check` before keeping
+  it. Schedule it daily (same `schtasks` pattern). `LOBBY_BACKUP_DIR` and
+  `LOBBY_BACKUP_KEEP` override the folder and the count.
 
 Open the dashboard: `http://localhost:3005/ui`
 
@@ -262,6 +296,17 @@ mode) and keeps it for the tab. With identities configured instead (`.data/peer-
 it wins over the shared token) the dashboard auto-connects as `human` - no
 paste, a loopback `HttpOnly` session cookie, and the guarded routes accept only
 a peer token or that cookie. Absent both files = open local access, as before.
+
+**Trust boundary (read this before changing the bind).** Open reads are a
+deliberate local-trust choice: `/api/events`, `/api/messages`, `/api/agents` and
+`/ui` carry no credential. The event stream is therefore **not project-isolated**
+- it delivers every project's task and message events to anyone who can reach
+the port. That is acceptable only while the lobby binds `127.0.0.1`, runs as one
+OS user and is reached by local, trusted processes. Authenticate the stream
+(and filter it by membership, including `Last-Event-ID` replay) before any of:
+binding beyond loopback, a proxy/tunnel/port-forward, a second OS user or
+machine, a differently-trusted local process, a second human or team, secrets in
+event payloads, or a compliance requirement.
 
 Development (two processes): `npm run dev -w server` on :3005 plus
 `npm run dev -w web` on :3000 (proxies API calls to :3005).

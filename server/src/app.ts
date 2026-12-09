@@ -10,6 +10,7 @@ import type { AppConfig } from './infrastructure/config/index.js';
 import { migrationsFolder, openDatabase, runMigrations } from './infrastructure/database/client.js';
 import { EventBus } from './infrastructure/events/bus.js';
 import { JsonRegistryReader, registryFallbackServerUrl } from './infrastructure/registry/reader.js';
+import { assertDatabaseReadable } from './infrastructure/database/probe.js';
 import { wireMessageSchema, type WireMessage } from './shared/schemas/wire.js';
 import { registerErrorHandler } from './api/plugins/error-handler.js';
 import { healthRoutes } from './api/routes/health.js';
@@ -176,7 +177,11 @@ export function buildApp(config: AppConfig, options: BuildAppOptions = {}): Fast
   app.decorate('bus', bus);
   app.decorate('chat', chat);
   app.decorate('agents', agentsService);
-  app.register(healthRoutes);
+  app.register(healthRoutes, {
+    ping: () => {
+      assertDatabaseReadable(sqlite);
+    },
+  });
   app.register(chatRoutes, {
     service: chat,
     authToken: config.authToken,

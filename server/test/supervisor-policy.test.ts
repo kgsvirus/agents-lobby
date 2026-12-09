@@ -1,0 +1,43 @@
+// Supervisor policy.
+import { describe, expect, it } from 'vitest';
+import {
+  backoffMs,
+  HEALTHY_RESET_MS,
+  isShortExit,
+  readinessFailed,
+  READINESS_FAILURE_LIMIT,
+  shouldGiveUp,
+  shouldResetBackoff,
+  SHORT_EXIT_LIMIT,
+} from '../src/supervisor/policy.js';
+
+describe('supervisor policy', () => {
+  it('restarts only after the configured readiness failure streak', () => {
+    expect(readinessFailed(0)).toBe(false);
+    for (let n = 1; n < READINESS_FAILURE_LIMIT; n += 1) expect(readinessFailed(n)).toBe(false);
+    expect(readinessFailed(READINESS_FAILURE_LIMIT)).toBe(true);
+    expect(readinessFailed(READINESS_FAILURE_LIMIT + 3)).toBe(true);
+  });
+
+  it('backs off from 1 s to a 30 s cap', () => {
+    expect(backoffMs(0)).toBe(1_000);
+    expect(backoffMs(1)).toBe(2_000);
+    expect(backoffMs(2)).toBe(5_000);
+    expect(backoffMs(3)).toBe(10_000);
+    expect(backoffMs(4)).toBe(30_000);
+    expect(backoffMs(50)).toBe(30_000);
+    expect(backoffMs(-1)).toBe(1_000);
+  });
+
+  it('resets the backoff only after sustained health', () => {
+    expect(shouldResetBackoff(HEALTHY_RESET_MS - 1)).toBe(false);
+    expect(shouldResetBackoff(HEALTHY_RESET_MS)).toBe(true);
+  });
+
+  it('gives up after repeated short-lived exits instead of spinning forever', () => {
+    expect(isShortExit(9_999)).toBe(true);
+    expect(isShortExit(10_000)).toBe(false);
+    for (let n = 0; n < SHORT_EXIT_LIMIT; n += 1) expect(shouldGiveUp(n)).toBe(false);
+    expect(shouldGiveUp(SHORT_EXIT_LIMIT)).toBe(true);
+  });
+});

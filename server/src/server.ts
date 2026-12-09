@@ -1,15 +1,29 @@
-// Server entry point: load config (zod-validated), build the app, listen.
-// Binds 127.0.0.1:3005 by default (decisions 4-5) - the single port the whole
-// project uses.
+// Server entry point: load config (zod-validated), acquire the single-instance
+// lock, build the app, listen. Binds 127.0.0.1:3005 by default (decisions 4-5)
+// - the single port the whole project uses.
+import { resolve } from 'node:path';
 import { buildApp, LOG_REDACTION } from './app.js';
 import { loadConfig } from './infrastructure/config/index.js';
+import { acquireSingleInstanceLock } from './infrastructure/lock/single-instance.js';
 
 const config = loadConfig();
-const app = buildApp(config, {
-  logger: true,
-  // Bearer tokens and browser session cookies must never reach the log.
-  loggerRedact: LOG_REDACTION,
-});
+// Two processes on one database double-capture OpenCode events; refuse second.
+const lock = acquireSingleInstanceLock(resolve(config.dbPath));
+// A hard exit must not leave a lock behind; a killed process leaves one, and
+// the next start takes it over when the pid is dead.
+process.on('exit', () => lock.release());
+
+let app: ReturnType<typeof buildApp>;
+try {
+  app = buildApp(config, {
+    logger: true,
+    // Bearer tokens and browser session cookies must never reach the log.
+    loggerRedact: LOG_REDACTION,
+  });
+} catch (err) {
+  lock.release();
+  throw err;
+}
 
 /** One close per process: a second signal while closing must not re-enter. */
 let closing = false;
@@ -17,6 +31,7 @@ const shutdown = async (signal: string): Promise<void> => {
   if (closing) {
     // A signal while already closing means the close is wedged: force it.
     app.log.warn(`[server] ${signal} received during shutdown; forcing exit`);
+    lock.release();
     process.exit(1);
   }
   closing = true;
@@ -29,6 +44,7 @@ const shutdown = async (signal: string): Promise<void> => {
     app.log.error(err);
     code = 1; // a failed shutdown (e.g. a lost flush) must not report success
   }
+  lock.release();
   process.exit(code);
 };
 process.on('SIGINT', () => void shutdown('SIGINT'));
@@ -44,4 +60,5 @@ try {
   closing = true; // no second close from a signal racing startup
   process.exitCode = 1;
   await app.close().catch(() => {});
+  lock.release();
 }

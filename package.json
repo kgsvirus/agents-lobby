@@ -12,6 +12,8 @@
   },
   "scripts": {
     "start": "tsx server/src/server.ts",
+    "supervise": "tsx server/src/supervisor/main.ts",
+    "backup": "tsx server/src/backup/main.ts",
     "test": "vitest run"
   }
 }
