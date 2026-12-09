@@ -164,6 +164,15 @@ export interface DeliveryRepository {
     state: string,
     confidence: 'observed' | 'estimated',
   ): DeliveryRow | null;
+  /**
+   * D13: writes one ambiguity group atomically. Every member must satisfy its
+   * own conditional write or the group writes nothing at all.
+   */
+  markCorrelationGroup(
+    members: readonly { id: number; generation: number }[],
+    state: string,
+    confidence: 'observed' | 'estimated',
+  ): DeliveryRow[];
   markInbox(id: number, generation: number, evidenceRef: string, now: string): DeliveryRow | null;
   setCorrelationKey(id: number, generation: number, key: string): DeliveryRow | null;
   pendingForSession(sessionId: string): DeliveryRow[];

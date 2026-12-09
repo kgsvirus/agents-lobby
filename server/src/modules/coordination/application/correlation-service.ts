@@ -99,10 +99,7 @@ export class CoordinationCorrelationService {
       return;
     }
     if (eligible.length > 1) {
-      for (const candidate of eligible) {
-        const changed = this.#repo.markCorrelation(candidate.id, candidate.attemptGeneration, 'ambiguous', 'observed');
-        if (changed !== null) this.#publish(changed);
-      }
+      this.#markAmbiguous(eligible, 'observed');
       console.warn(
         `[coordination] inbox event ambiguous (session=${input.sessionId}, candidates=${eligible.length})`,
       );
@@ -236,10 +233,7 @@ export class CoordinationCorrelationService {
     }
     for (const [key, group] of groups) {
       if (group.length > 1) {
-        for (const candidate of group) {
-          const changed = this.#repo.markCorrelation(candidate.id, candidate.attemptGeneration, 'ambiguous', 'observed');
-          if (changed !== null) this.#publish(changed);
-        }
+        this.#markAmbiguous(group, 'observed');
         continue;
       }
       const candidate = group[0]!;
@@ -254,13 +248,31 @@ export class CoordinationCorrelationService {
         .filter((row) => row.text === promptText);
       if (rows.length === 0) continue;
       if (rows.length > 1) {
-        const changed = this.#repo.markCorrelation(candidate.id, candidate.attemptGeneration, 'ambiguous', 'estimated');
-        if (changed !== null) this.#publish(changed);
+        this.#markAmbiguous([candidate], 'estimated');
+        continue;
+      }
+      // D13-07: a sibling already recorded ambiguous means an older version left
+      // this group partial; the survivor must not be matched on that evidence.
+      if (
+        this.#repo
+          .findByCorrelationKey(key)
+          .some((sibling) => sibling.id !== candidate.id && sibling.correlationState === 'ambiguous')
+      ) {
         continue;
       }
       const changed = this.#repo.markCorrelation(candidate.id, candidate.attemptGeneration, 'matched', 'estimated');
       if (changed !== null) this.#publish(changed);
     }
+  }
+
+  /** D13: the whole group commits or nothing does; events follow the commit. */
+  #markAmbiguous(members: readonly DeliveryRow[], confidence: 'observed' | 'estimated'): void {
+    const changed = this.#repo.markCorrelationGroup(
+      members.map((member) => ({ id: member.id, generation: member.attemptGeneration })),
+      'ambiguous',
+      confidence,
+    );
+    for (const row of changed) this.#publish(row);
   }
 
   #publish(row: DeliveryRow): void {

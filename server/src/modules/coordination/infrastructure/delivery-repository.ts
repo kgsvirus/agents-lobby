@@ -107,6 +107,9 @@ function addMs(iso: string, ms: number): string {
   return new Date(Date.parse(iso) + ms).toISOString();
 }
 
+/** One group member refused its conditional write, so the group writes nothing. */
+class GroupRefused extends Error {}
+
 export class CoordinationDeliveryRepository implements DeliveryRepository {
   readonly #db: Database.Database;
 
@@ -487,6 +490,34 @@ export class CoordinationDeliveryRepository implements DeliveryRepository {
       )
       .run(state, confidence, new Date().toISOString(), id, generation, state, confidence);
     return info.changes === 0 ? null : this.findById(id);
+  }
+
+  /**
+   * D13: one transaction per ambiguity group. A member that no longer satisfies
+   * its conditional write refuses the whole group, so no partial group is ever
+   * left behind for a later sweep to match on incomplete evidence.
+   */
+  markCorrelationGroup(
+    members: readonly { id: number; generation: number }[],
+    state: string,
+    confidence: 'observed' | 'estimated',
+  ): DeliveryRow[] {
+    try {
+      return this.#db
+        .transaction(() => {
+          const changed: DeliveryRow[] = [];
+          for (const member of members) {
+            const row = this.markCorrelation(member.id, member.generation, state, confidence);
+            if (row === null) throw new GroupRefused();
+            changed.push(row);
+          }
+          return changed;
+        })
+        .immediate();
+    } catch (err) {
+      if (err instanceof GroupRefused) return [];
+      throw err;
+    }
   }
 
   markInbox(id: number, generation: number, evidenceRef: string, now: string): DeliveryRow | null {
