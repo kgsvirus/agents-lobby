@@ -91,14 +91,28 @@ describe('task counts and meta', () => {
       await createTask(app, { project: 'Elsewhere', phase: 0, title: 'D' });
       expect((await move(app, moved.id, 'On-going')).statusCode).toBe(200);
 
-      const res = await app.inject({
+      const agent = await app.inject({
         method: 'GET',
         url: '/api/tasks/counts',
         headers: auth('tok-dev'),
       });
 
-      expect(res.statusCode).toBe(200);
-      expect(res.json()).toEqual({
+      // An agent sees its own membership only (0009 phase: project isolation).
+      expect(agent.statusCode).toBe(200);
+      expect(agent.json()).toEqual({
+        TaskFlow: {
+          phases: [0, 0, 0, 2, 0, 1, 0, 0],
+          statuses: { ...emptyStatuses, 'To do': 2, 'On-going': 1 },
+        },
+      });
+
+      const human = await app.inject({
+        method: 'GET',
+        url: '/api/tasks/counts',
+        headers: auth('tok-human'),
+      });
+      expect(human.statusCode).toBe(200);
+      expect(human.json()).toEqual({
         TaskFlow: {
           phases: [0, 0, 0, 2, 0, 1, 0, 0],
           statuses: { ...emptyStatuses, 'To do': 2, 'On-going': 1 },

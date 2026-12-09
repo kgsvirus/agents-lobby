@@ -69,6 +69,9 @@ export interface RegistryEntry {
   readonly project: string;
   readonly session: string;
   readonly role?: string;
+  /** Extra projects the agent may act in (multi-project membership). The home
+   *  project above is always included. Authorization only; never served. */
+  readonly projects?: readonly string[];
 }
 
 /** A validated registry snapshot. The boss is null only in the documented

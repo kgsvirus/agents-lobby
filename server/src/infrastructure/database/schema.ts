@@ -103,7 +103,12 @@ export const tasks = sqliteTable(
   'tasks',
   {
     id: integer('id').primaryKey({ autoIncrement: true }),
-    project: text('project').notNull(),
+    // Storage identity is the registry row (0009). The wire still carries the
+    // project NAME; the repository joins registered_projects for it. New
+    // planning tables link to this same id.
+    projectId: integer('project_id')
+      .notNull()
+      .references(() => registeredProjects.id, { onDelete: 'restrict' }),
     phase: integer('phase').notNull(),
     title: text('title').notNull(),
     description: text('description'),
@@ -114,7 +119,9 @@ export const tasks = sqliteTable(
     createdAt: text('created_at').notNull(),
     updatedAt: text('updated_at').notNull(),
   },
-  (table) => [uniqueIndex('idx_tasks_project_external_ref').on(table.project, table.externalRef)],
+  (table) => [
+    uniqueIndex('idx_tasks_project_external_ref').on(table.projectId, table.externalRef),
+  ],
 );
 
 export const taskDependencies = sqliteTable(

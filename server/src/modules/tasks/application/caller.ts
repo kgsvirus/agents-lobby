@@ -11,6 +11,9 @@ export interface Caller {
   name: string;
   kind: 'human' | 'boss' | 'agent';
   role: string | null;
+  /** Agent membership (registered project names). Null = unrestricted
+   *  (human/boss). An agent with an empty set is refused everywhere. */
+  projects?: readonly string[] | null;
 }
 
 /** The matrix row a caller resolves through. Agents resolve only through the
@@ -47,4 +50,19 @@ export function requireHuman(caller: Caller): void {
   if (caller.kind !== 'human') {
     throw new AppError(403, 'human_only', 'only the human may change settings');
   }
+}
+
+/** Project membership is a second gate, independent of capabilities. Human and
+ *  boss are global; an agent acts only inside its resolved membership. A
+ *  missing or empty membership fails closed. */
+export function requireProjectAccess(caller: Caller, project: string): void {
+  if (caller.kind !== 'agent') return;
+  const membership = caller.projects ?? [];
+  if (membership.includes(project)) return;
+  throw new AppError(
+    403,
+    'project_forbidden',
+    `the ${caller.name} agent is not a member of project ${project}`,
+    { membership },
+  );
 }

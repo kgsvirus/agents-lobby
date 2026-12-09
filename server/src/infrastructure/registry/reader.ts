@@ -31,11 +31,13 @@ const registryFileSchema = z.object({
     .array(
       z.object({
         name: z.string().min(1),
-        project: z.string(),
+        project: z.string().trim().min(1),
         session: z.string().min(1),
         // Peer-messaging role (coordinator, developer, ...). Absent = the
         // agent can neither send nor be addressed as a peer role.
         role: z.string().min(1).optional(),
+        // Extra registered projects this agent may act in (membership).
+        projects: z.array(z.string().trim().min(1)).optional(),
       }),
     )
     .default([]),
@@ -106,6 +108,15 @@ export class JsonRegistryReader implements ChatRegistry {
       raw = this.loadSync();
     } catch (err) {
       if ((err as NodeJS.ErrnoException).code === 'ENOENT') return EMPTY; // absent = empty registry
+      // A syntactically broken file must answer the same named code as a
+      // schema-invalid one, not a generic internal_error.
+      if (err instanceof SyntaxError) {
+        throw new AppError(
+          500,
+          'registry_unavailable',
+          `Registry file ${this.#filePath} is not valid JSON`,
+        );
+      }
       throw err;
     }
     return this.#parse(raw);
@@ -178,6 +189,7 @@ export class JsonRegistryReader implements ChatRegistry {
         project: a.project,
         session: a.session,
         ...(a.role === undefined ? {} : { role: a.role }),
+        ...(a.projects === undefined ? {} : { projects: a.projects }),
       })),
     };
   }

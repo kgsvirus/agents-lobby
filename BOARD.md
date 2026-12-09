@@ -8,6 +8,10 @@ the events the board reacts to.
 - **Auth:** the same principal token as `/send`, sent as
   `Authorization: Bearer <token>`. In identity mode the browser cookie is
   equivalent. Every `/api/tasks*` route is guarded, **reads included**.
+- **Membership:** an agent may act only in the registered projects its registry
+  entry names (`project` plus the optional `projects` list). A read, list,
+  create or write outside that set answers `403 project_forbidden`; the human
+  and the boss are global.
 - **Server version of this file:** `GET /board.md` returns this document, so an
   agent that cannot see the repository can still fetch it.
 
@@ -45,6 +49,10 @@ folder from the dashboard (`Projects` -> `Manage`). Creating a task in a folder
 that merely exists on disk answers `404 project_not_found`. The registered list
 is what `GET /api/projects` returns, and a task's `project` is that name.
 
+**Membership is separate from capability.** Your role decides what you may do;
+your registry projects decide where. Being able to `create` does not let you
+create work in a project you are not a member of.
+
 ## Tasks
 
 ### List
@@ -77,7 +85,8 @@ POST /api/tasks
   "dependencies": [{ "depends_on_task_id": 7, "gate_status": "Done" }] }
 ```
 
-- `project` must be registered; `phase` is the integer index, not the name.
+- `project` must be registered and in your membership; `phase` is the integer
+  index, not the name.
 - `assignee` needs the `assign` capability; creating needs `create`.
 - `tag_id` must exist (`404 tag_not_found`).
 - `dependencies` is optional; `gate_status` defaults to `Done`, and both tasks
@@ -94,14 +103,14 @@ POST /api/tasks
 
 ```
 PATCH /api/tasks/:id
-{ "title": "...", "description": "...", "assignee": "...", "tag_id": 3 }
+{ "title": "...", "description": "...", "assignee": "...", "tag_id": 3, "phase": 4 }
 ```
 
 Any subset. `assignee` (including `null` to unassign) needs `assign`; the other
-fields need `update`. `status` is **not** updatable here - use `move`. `phase` is
-fixed at create: no route changes it, so a task in the wrong phase has to be
-recreated. An unknown field is refused rather than ignored. One `task.updated`
-event per changed field (`assigned` for the assignee).
+fields need `update`. `status` is **not** updatable here - use `move`. `phase`
+may be changed (0-7) to re-lane a task; it does not change the project. An
+unknown field is refused rather than ignored. One `task.updated` event per
+changed field (`assigned` for the assignee).
 
 ### Move
 
@@ -188,7 +197,7 @@ the boss (see `PROTOCOL.md`, "Policy and credentials are not yours to edit").
 
 | Route | Behaviour |
 |---|---|
-| `GET /api/projects` | `[{id, name, path}]`, the registered projects - readable |
+| `GET /api/projects` | `[{id, name, path}]`, the registered projects; requires `read` |
 | `GET /api/projects/available` | folders that could be added (human only) |
 | `POST /api/projects` | `{"name", "path"}` from that list; `409 duplicate_project`; `404 project_not_found` |
 | `DELETE /api/projects/:id` | no body; `409 project_has_tasks` while tasks exist |
@@ -201,6 +210,7 @@ Envelope: `{ "error": { "code": "...", "message": "...", "details"?: {...} } }`.
 |---|---|---|
 | `missing_capability` | 403 | your role lacks the capability (`details.capability`) |
 | `human_only` | 403 | a settings or project write attempted by an agent |
+| `project_forbidden` | 403 | the task, list or create is outside your membership (`details.membership`) |
 | `not_task_creator` | 403 | deleting a task you did not create |
 | `validation_error` | 400 | malformed body, unknown status, phase out of range |
 | `task_not_found` / `project_not_found` / `tag_not_found` | 404 | unknown id, unregistered project, unknown tag |

@@ -503,3 +503,43 @@ describe('task edits', () => {
     }
   });
 });
+
+describe('phase edits', () => {
+  it('allows a phase change and records one event', async () => {
+    const { app } = await setupApp();
+    try {
+      await app.ready();
+      const task = await createTask(app, { title: 'Mis-phased' });
+
+      const res = await patchTask(app, task.id, { phase: 5 });
+      expect(res.statusCode).toBe(200);
+      expect(res.json()).toMatchObject({ phase: 5, title: 'Mis-phased' });
+
+      const after = await detail(app, task.id);
+      const event = (after.events as TaskEventJson[]).at(-1)!;
+      expect(event).toMatchObject({
+        kind: 'updated',
+        field: 'phase',
+        old_value: '3',
+        new_value: '5',
+      });
+    } finally {
+      await app.close();
+    }
+  });
+
+  it('rejects an out-of-range phase in the same shape as create', async () => {
+    const { app } = await setupApp();
+    try {
+      await app.ready();
+      const task = await createTask(app, { title: 'Keep my phase' });
+
+      const res = await patchTask(app, task.id, { phase: 8 });
+      expect(res.statusCode).toBe(400);
+      expect(res.json().error.code).toBe('validation_error');
+      expect((await detail(app, task.id)).phase).toBe(3);
+    } finally {
+      await app.close();
+    }
+  });
+});

@@ -2,6 +2,9 @@ import type { Status } from './statuses.js';
 
 export interface TaskRecord {
   id: number;
+  /** Storage identity (registered_projects.id) - added in 0009. */
+  projectId: number;
+  /** Wire identity: the registered project NAME, joined for every read. */
   project: string;
   phase: number;
   title: string;
@@ -15,7 +18,7 @@ export interface TaskRecord {
 }
 
 export interface NewTask {
-  project: string;
+  projectId: number;
   phase: number;
   title: string;
   description?: string | null;

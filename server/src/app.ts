@@ -10,6 +10,7 @@ import type { AppConfig } from './infrastructure/config/index.js';
 import { migrationsFolder, openDatabase, runMigrations } from './infrastructure/database/client.js';
 import { EventBus } from './infrastructure/events/bus.js';
 import { JsonRegistryReader, registryFallbackServerUrl } from './infrastructure/registry/reader.js';
+import { MembershipResolver } from './infrastructure/registry/membership.js';
 import { assertDatabaseReadable } from './infrastructure/database/probe.js';
 import { wireMessageSchema, type WireMessage } from './shared/schemas/wire.js';
 import { registerErrorHandler } from './api/plugins/error-handler.js';
@@ -193,8 +194,18 @@ export function buildApp(config: AppConfig, options: BuildAppOptions = {}): Fast
   // One task store per process: the tasks service and the projects routes'
   // capability matrix read the same repository.
   const taskStore = new TaskRepository(sqlite);
-  const roleOf = (name: string): string | null =>
-    registry.readSync().agents.find((agent) => agent.name === name)?.role ?? null;
+  // Membership is resolved per request from the registry (like the role), so a
+  // projects[] edit applies on the next request. The startup scan logs one
+  // warning per bad association instead of one per request.
+  const membership = new MembershipResolver(registry, () => projectRegistry.names());
+  const agentAccess = (name: string) => membership.resolve(name);
+  // Startup scan is best-effort: a malformed registry already boots with an
+  // empty mirror (the per-request read fails loud); it must not abort startup.
+  try {
+    membership.warnUnregistered();
+  } catch (err) {
+    console.error('[registry] membership startup scan failed:', err);
+  }
   // Decision-2 compatibility: machine-local projects listing consumed by the
   // dashboard's Projects module (Task-1 ledger ruling).
   app.register(projectsRoutes, {
@@ -208,7 +219,7 @@ export function buildApp(config: AppConfig, options: BuildAppOptions = {}): Fast
     principals: config.peerAuth,
     sessions,
     authToken: config.authToken,
-    roleOf,
+    agentAccess,
     matrix: () => taskStore.roles(),
   });
   // Tasks ride the same sqlite handle as the bus, so a task row, its event rows
@@ -217,7 +228,7 @@ export function buildApp(config: AppConfig, options: BuildAppOptions = {}): Fast
   const tasks = new TaskService({
     store: taskStore,
     bus,
-    listProjects: async () => projectRegistry.names(),
+    listProjects: async () => projectRegistry.all(),
     listAgentRoles: () => [
       ...new Set(
         registry
@@ -232,7 +243,7 @@ export function buildApp(config: AppConfig, options: BuildAppOptions = {}): Fast
     principals: config.peerAuth,
     sessions,
     authToken: config.authToken,
-    roleOf,
+    agentAccess,
   });
 
   // Wire-alias lookup mirroring store.mjs:17. shortcut: Phase 4's chat

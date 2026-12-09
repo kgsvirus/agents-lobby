@@ -46,6 +46,9 @@ Three rules from it that bite most often:
 
 - Your board capabilities come from your role. `GET /api/tasks/meta` lists them;
   a role-less agent has none.
+- You act only in your membership: the `project` on your registry entry plus its
+  optional `projects` list. `403 project_forbidden` is a refusal like any other -
+  stop and report it; do not try another project.
 - A task's `project` must already be registered by the human. A folder that
   merely exists on disk answers `404 project_not_found`; report it, do not
   create work elsewhere.
@@ -110,6 +113,14 @@ applies to a recipient that cannot be addressed at all (an agent without a
   backward compatibility; its rows are archived for the dashboard and prompt
   nobody.
 - To put something in front of the human, `/send` it to `human`.
+
+## Reads and the event stream
+
+The lobby is a loopback, single-user service. Chat and agent reads, `/ui`,
+`/board.md` and `/api/events` carry no credential. The event stream carries
+events from every project, so it is not a way to learn what you may see -
+authorization is enforced on the task and message routes. Never widen
+`LOBBY_HOST`; that is the human's decision.
 
 ## Policy and credentials are not yours to edit
 

@@ -52,6 +52,7 @@ const patchBodySchema = z
     description: z.string().nullable().optional(),
     assignee: z.string().trim().min(1).nullable().optional(),
     tag_id: z.number().int().positive().nullable().optional(),
+    phase: z.number().int().optional(),
   })
   .strict();
 
@@ -153,6 +154,7 @@ export function tasksRoutes(app: FastifyInstance, opts: TasksRoutesOptions): voi
     if (body.description !== undefined) patch.description = body.description;
     if (body.assignee !== undefined) patch.assignee = body.assignee;
     if (body.tag_id !== undefined) patch.tagId = body.tag_id;
+    if (body.phase !== undefined) patch.phase = body.phase;
     return opts.service.updateTask(request.caller!, id, patch);
   });
 

@@ -26,15 +26,27 @@ export interface CallerHookOptions {
   readonly sessions?: SessionStore;
   /** The shared token. Undefined = the server is not in shared-token mode. */
   readonly authToken?: string;
-  /** Agent role from the registry (first entry with that name). */
-  readonly roleOf: (name: string) => string | null;
+  /** Agent role and project membership from the registry, resolved once per
+   *  request. Null for an unknown agent (fail closed in the caller). */
+  readonly agentAccess: (name: string) => {
+    readonly role: string | null;
+    readonly projects: readonly string[];
+  } | null;
 }
 
-function toCaller(principal: Principal, roleOf: (name: string) => string | null): Caller {
+function toCaller(
+  principal: Principal,
+  agentAccess: CallerHookOptions['agentAccess'],
+): Caller {
+  if (principal.kind !== 'agent') {
+    return { name: principal.name, kind: principal.kind, role: principal.name, projects: null };
+  }
+  const access = agentAccess(principal.name);
   return {
     name: principal.name,
-    kind: principal.kind,
-    role: principal.kind === 'agent' ? roleOf(principal.name) : principal.name,
+    kind: 'agent',
+    role: access?.role ?? null,
+    projects: access?.projects ?? [],
   };
 }
 
@@ -50,17 +62,17 @@ export function callerHook(
     const credential = requireCredential(opts.principals, sessions);
     return async (request, reply) => {
       await credential(request, reply);
-      request.caller = toCaller(request.principal as Principal, opts.roleOf);
+      request.caller = toCaller(request.principal as Principal, opts.agentAccess);
     };
   }
   if (opts.authToken !== undefined) {
     const sharedToken = bearerCheck(opts.authToken);
     return async (request, reply) => {
       await sharedToken(request, reply);
-      request.caller = { name: 'human', kind: 'human', role: 'human' };
+      request.caller = { name: 'human', kind: 'human', role: 'human', projects: null };
     };
   }
   return async (request) => {
-    request.caller = { name: 'local', kind: 'human', role: 'human' };
+    request.caller = { name: 'local', kind: 'human', role: 'human', projects: null };
   };
 }

@@ -17,7 +17,9 @@ import type {
 import type { DependentTask, TaskCounts, TaskPatch, TaskStore } from '../application/ports.js';
 
 const TASK_COLS =
-  'id, project, phase, title, description, assignee, status, tag_id AS tagId, external_ref AS externalRef, created_at AS createdAt, updated_at AS updatedAt';
+  't.id, t.project_id AS projectId, rp.name AS project, t.phase, t.title, t.description, t.assignee, t.status, t.tag_id AS tagId, t.external_ref AS externalRef, t.created_at AS createdAt, t.updated_at AS updatedAt';
+
+const TASK_FROM = 'tasks t JOIN registered_projects rp ON rp.id = t.project_id';
 
 const now = (): string => new Date().toISOString();
 
@@ -33,6 +35,7 @@ export class TaskRepository implements TaskStore {
   readonly #setDescriptionStmt: Database.Statement;
   readonly #setAssigneeStmt: Database.Statement;
   readonly #setTagStmt: Database.Statement;
+  readonly #setPhaseStmt: Database.Statement;
   readonly #moveStmt: Database.Statement;
   readonly #depsStmt: Database.Statement;
   readonly #insertDepStmt: Database.Statement;
@@ -58,32 +61,35 @@ export class TaskRepository implements TaskStore {
   constructor(db: Database.Database) {
     this.#db = db;
     this.#insertStmt = db.prepare(
-      `INSERT INTO tasks (project, phase, title, description, assignee, status, tag_id, external_ref, created_at, updated_at)
+      `INSERT INTO tasks (project_id, phase, title, description, assignee, status, tag_id, external_ref, created_at, updated_at)
        VALUES (?, ?, ?, ?, ?, 'To do', ?, ?, ?, ?)`,
     );
-    this.#byIdStmt = db.prepare(`SELECT ${TASK_COLS} FROM tasks WHERE id = ?`);
+    this.#byIdStmt = db.prepare(`SELECT ${TASK_COLS} FROM ${TASK_FROM} WHERE t.id = ?`);
     this.#listStmt = db.prepare(
-      `SELECT ${TASK_COLS} FROM tasks
-       WHERE project = ?
-         AND (? IS NULL OR phase = ?)
-         AND (? IS NULL OR status = ?)
-         AND (? IS NULL OR assignee = ?)
-         AND (? IS NULL OR tag_id = ?)
-       ORDER BY created_at ASC, id ASC`,
+      `SELECT ${TASK_COLS} FROM ${TASK_FROM}
+       WHERE rp.name = ?
+         AND (? IS NULL OR t.phase = ?)
+         AND (? IS NULL OR t.status = ?)
+         AND (? IS NULL OR t.assignee = ?)
+         AND (? IS NULL OR t.tag_id = ?)
+       ORDER BY t.created_at ASC, t.id ASC`,
     );
     this.#phaseCountsStmt = db.prepare(
-      'SELECT project, phase, COUNT(*) AS n FROM tasks GROUP BY project, phase',
+      `SELECT rp.name AS project, t.phase, COUNT(*) AS n FROM ${TASK_FROM} GROUP BY rp.name, t.phase`,
     );
     this.#statusCountsStmt = db.prepare(
-      'SELECT project, status, COUNT(*) AS n FROM tasks GROUP BY project, status',
+      `SELECT rp.name AS project, t.status, COUNT(*) AS n FROM ${TASK_FROM} GROUP BY rp.name, t.status`,
     );
-    this.#projectCountStmt = db.prepare('SELECT COUNT(*) AS n FROM tasks WHERE project = ?');
+    this.#projectCountStmt = db.prepare(
+      `SELECT COUNT(*) AS n FROM ${TASK_FROM} WHERE rp.name = ?`,
+    );
     this.#setTitleStmt = db.prepare('UPDATE tasks SET title = ?, updated_at = ? WHERE id = ?');
     this.#setDescriptionStmt = db.prepare(
       'UPDATE tasks SET description = ?, updated_at = ? WHERE id = ?',
     );
     this.#setAssigneeStmt = db.prepare('UPDATE tasks SET assignee = ?, updated_at = ? WHERE id = ?');
     this.#setTagStmt = db.prepare('UPDATE tasks SET tag_id = ?, updated_at = ? WHERE id = ?');
+    this.#setPhaseStmt = db.prepare('UPDATE tasks SET phase = ?, updated_at = ? WHERE id = ?');
     this.#moveStmt = db.prepare('UPDATE tasks SET status = ?, updated_at = ? WHERE id = ?');
     this.#depsStmt = db.prepare(
       `SELECT d.depends_on_task_id AS dependsOnTaskId, d.gate_status AS gateStatus, t.status AS parentStatus
@@ -137,7 +143,7 @@ export class TaskRepository implements TaskStore {
   insert(task: NewTask): TaskRecord {
     const ts = now();
     const r = this.#insertStmt.run(
-      task.project,
+      task.projectId,
       task.phase,
       task.title,
       task.description ?? null,
@@ -207,6 +213,7 @@ export class TaskRepository implements TaskStore {
     if (patch.description !== undefined) this.#setDescriptionStmt.run(patch.description, ts, id);
     if (patch.assignee !== undefined) this.#setAssigneeStmt.run(patch.assignee, ts, id);
     if (patch.tagId !== undefined) this.#setTagStmt.run(patch.tagId, ts, id);
+    if (patch.phase !== undefined) this.#setPhaseStmt.run(patch.phase, ts, id);
   }
 
   move(id: number, status: Status): void {

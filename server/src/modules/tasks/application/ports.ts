@@ -13,7 +13,7 @@ import type {
 } from '../domain/task.js';
 
 /** The fields updateTask may change (status and phase are not updatable). */
-export type TaskPatch = Partial<Pick<TaskRecord, 'title' | 'description' | 'assignee' | 'tagId'>>;
+export type TaskPatch = Partial<Pick<TaskRecord, 'title' | 'description' | 'assignee' | 'tagId' | 'phase'>>;
 
 export interface DependentTask {
   id: number;

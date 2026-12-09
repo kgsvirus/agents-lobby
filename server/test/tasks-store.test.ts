@@ -7,51 +7,77 @@ import { seedTaskDefaults } from '../src/modules/tasks/infrastructure/seed.js';
 import { TaskRepository } from '../src/modules/tasks/infrastructure/task-repository.js';
 import { tempDir } from './helpers.js';
 
-const makeStore = (): TaskRepository => {
+interface StoreFixture {
+  store: TaskRepository;
+  /** Registered project id, inserting the row on first use (0009 FK). */
+  projectId: (name: string) => number;
+}
+
+const makeStore = (): StoreFixture => {
   const { sqlite, db } = openDatabase(join(tempDir(), 't.db'));
   runMigrations(db, migrationsFolder());
   seedTaskDefaults(sqlite);
-  return new TaskRepository(sqlite);
+  const byName = sqlite.prepare('SELECT id FROM registered_projects WHERE name = ?');
+  const insertProject = sqlite.prepare(
+    'INSERT INTO registered_projects (name, path, created_at, created_by) VALUES (?, ?, ?, ?)',
+  );
+  const projectId = (name: string): number => {
+    const row = byName.get(name) as { id: number } | undefined;
+    if (row !== undefined) return row.id;
+    const result = insertProject.run(name, `/projects/${name}`, new Date().toISOString(), 'human');
+    return Number(result.lastInsertRowid);
+  };
+  return { store: new TaskRepository(sqlite), projectId };
 };
 
 describe('task store', () => {
   it('inserts a task in To do and reads it back', () => {
-    const store = makeStore();
-    const task = store.insert({ project: 'TaskFlow', phase: 3, title: 'Spec the board' });
+    const { store, projectId } = makeStore();
+    const task = store.insert({ projectId: projectId('TaskFlow'), phase: 3, title: 'Spec the board' });
     expect(task.status).toBe('To do');
     expect(task.id).toBeGreaterThan(0);
+    expect(task.project).toBe('TaskFlow');
     expect(store.findById(task.id)?.title).toBe('Spec the board');
   });
 
   it('lists by project and phase, newest last', () => {
-    const store = makeStore();
-    store.insert({ project: 'TaskFlow', phase: 3, title: 'First' });
-    store.insert({ project: 'TaskFlow', phase: 4, title: 'Other phase' });
-    store.insert({ project: 'TaskFlow', phase: 3, title: 'Second' });
-    store.insert({ project: 'Elsewhere', phase: 3, title: 'Other project' });
+    const { store, projectId } = makeStore();
+    const taskflow = projectId('TaskFlow');
+    const elsewhere = projectId('Elsewhere');
+    store.insert({ projectId: taskflow, phase: 3, title: 'First' });
+    store.insert({ projectId: taskflow, phase: 4, title: 'Other phase' });
+    store.insert({ projectId: taskflow, phase: 3, title: 'Second' });
+    store.insert({ projectId: elsewhere, phase: 3, title: 'Other project' });
 
     const rows = store.list({ project: 'TaskFlow', phase: 3 });
     expect(rows.map((r) => r.title)).toEqual(['First', 'Second']);
   });
 
   it('refuses a duplicate external_ref per project', () => {
-    const store = makeStore();
-    store.insert({ project: 'TaskFlow', phase: 0, title: 'Original', externalRef: 'ref-1' });
+    const { store, projectId } = makeStore();
+    const taskflow = projectId('TaskFlow');
+    store.insert({ projectId: taskflow, phase: 0, title: 'Original', externalRef: 'ref-1' });
     expect(() =>
-      store.insert({ project: 'TaskFlow', phase: 0, title: 'Retry', externalRef: 'ref-1' }),
+      store.insert({ projectId: taskflow, phase: 0, title: 'Retry', externalRef: 'ref-1' }),
     ).toThrow(/UNIQUE constraint failed/);
     // The same ref is fine in another project.
     expect(() =>
-      store.insert({ project: 'Elsewhere', phase: 0, title: 'Other', externalRef: 'ref-1' }),
+      store.insert({
+        projectId: projectId('Elsewhere'),
+        phase: 0,
+        title: 'Other',
+        externalRef: 'ref-1',
+      }),
     ).not.toThrow();
   });
 
   it('counts per project per phase and per status', () => {
-    const store = makeStore();
-    const first = store.insert({ project: 'TaskFlow', phase: 3, title: 'One' });
-    store.insert({ project: 'TaskFlow', phase: 3, title: 'Two' });
-    store.insert({ project: 'TaskFlow', phase: 5, title: 'Three' });
-    store.insert({ project: 'Elsewhere', phase: 4, title: 'Four' });
+    const { store, projectId } = makeStore();
+    const taskflow = projectId('TaskFlow');
+    const first = store.insert({ projectId: taskflow, phase: 3, title: 'One' });
+    store.insert({ projectId: taskflow, phase: 3, title: 'Two' });
+    store.insert({ projectId: taskflow, phase: 5, title: 'Three' });
+    store.insert({ projectId: projectId('Elsewhere'), phase: 4, title: 'Four' });
     store.move(first.id, 'Done');
 
     const counts = store.counts();
@@ -69,10 +95,11 @@ describe('task store', () => {
   });
 
   it('counts the tasks a project holds', () => {
-    const store = makeStore();
-    store.insert({ project: 'TaskFlow', phase: 0, title: 'One' });
-    store.insert({ project: 'TaskFlow', phase: 1, title: 'Two' });
-    store.insert({ project: 'Elsewhere', phase: 0, title: 'Other' });
+    const { store, projectId } = makeStore();
+    const taskflow = projectId('TaskFlow');
+    store.insert({ projectId: taskflow, phase: 0, title: 'One' });
+    store.insert({ projectId: taskflow, phase: 1, title: 'Two' });
+    store.insert({ projectId: projectId('Elsewhere'), phase: 0, title: 'Other' });
 
     expect(store.countByProject('TaskFlow')).toBe(2);
     expect(store.countByProject('Elsewhere')).toBe(1);
@@ -80,8 +107,8 @@ describe('task store', () => {
   });
 
   it('counts a project named __proto__ without polluting Object.prototype', () => {
-    const store = makeStore();
-    store.insert({ project: '__proto__', phase: 0, title: 'Prototype work' });
+    const { store, projectId } = makeStore();
+    store.insert({ projectId: projectId('__proto__'), phase: 0, title: 'Prototype work' });
 
     const counts = store.counts();
     expect(Object.getPrototypeOf(counts)).toBeNull();
@@ -90,9 +117,10 @@ describe('task store', () => {
   });
 
   it('stores dependencies with the parent status joined', () => {
-    const store = makeStore();
-    const parent = store.insert({ project: 'TaskFlow', phase: 0, title: 'Parent' });
-    const child = store.insert({ project: 'TaskFlow', phase: 0, title: 'Child' });
+    const { store, projectId } = makeStore();
+    const taskflow = projectId('TaskFlow');
+    const parent = store.insert({ projectId: taskflow, phase: 0, title: 'Parent' });
+    const child = store.insert({ projectId: taskflow, phase: 0, title: 'Child' });
 
     store.addDependency(child.id, parent.id, 'Testing');
     expect(store.dependenciesOf(child.id)).toEqual([
@@ -104,7 +132,7 @@ describe('task store', () => {
   });
 
   it('replaces a role matrix row set', () => {
-    const store = makeStore();
+    const { store } = makeStore();
     expect(store.roles().developer).toEqual(['read', 'update', 'move', 'comment']);
 
     store.setRoleCapabilities('developer', ['read']);
@@ -114,7 +142,7 @@ describe('task store', () => {
   });
 
   it('lists a registry role named toString as an empty capability set', async () => {
-    const store = makeStore();
+    const { store } = makeStore();
     const service = new TaskService({
       store,
       bus: {} as unknown as EventBus,

@@ -13,7 +13,7 @@ import { KNOWN_ROLES } from '../domain/roles.js';
 import { STATUSES, type Status } from '../domain/statuses.js';
 import type { TaskEventRecord, TaskFilter, TaskRecord, Tag } from '../domain/task.js';
 import type { TaskCounts, TaskPatch, TaskStore } from './ports.js';
-import { capabilitiesOf, requireCapability, requireHuman, type Caller } from './caller.js';
+import { capabilitiesOf, requireCapability, requireHuman, requireProjectAccess, type Caller } from './caller.js';
 
 /** Roles are persisted as-is, so only a safe slug is accepted: the pattern
  *  rejects __proto__, and Object.hasOwn rejects prototype keys such as
@@ -102,7 +102,8 @@ export interface CreateTaskInput {
 export interface TaskServiceDeps {
   readonly store: TaskStore;
   readonly bus: EventBus;
-  readonly listProjects: () => Promise<string[]>;
+  /** Registered projects, for name -> id resolution at create. */
+  readonly listProjects: () => Promise<ReadonlyArray<{ id: number; name: string }>>;
   /** Unique non-empty roles the registry carries, so a new one can be granted. */
   readonly listAgentRoles: () => string[];
 }
@@ -110,7 +111,7 @@ export interface TaskServiceDeps {
 export class TaskService {
   readonly #store: TaskStore;
   readonly #bus: EventBus;
-  readonly #listProjects: () => Promise<string[]>;
+  readonly #listProjects: () => Promise<ReadonlyArray<{ id: number; name: string }>>;
   readonly #listAgentRoles: () => string[];
 
   constructor(deps: TaskServiceDeps) {
@@ -122,13 +123,27 @@ export class TaskService {
 
   async listTasks(caller: Caller, filter: TaskFilter): Promise<TaskListItem[]> {
     this.#require(caller, 'read');
+    requireProjectAccess(caller, filter.project);
     const tags = this.#tagsById();
     return this.#store.list(filter).map((task) => this.#toListItem(task, tags));
   }
 
   async counts(caller: Caller): Promise<TaskCounts> {
     this.#require(caller, 'read');
-    return this.#store.counts();
+    const counts = this.#store.counts();
+    if (caller.kind !== 'agent') return counts;
+    // An agent sees its own membership only; the response shape is unchanged.
+    // A membership project with no tasks still gets a zero entry, so the
+    // client can tell "no work yet" from "not a member".
+    const membership = new Set(caller.projects ?? []);
+    const scoped = Object.create(null) as TaskCounts;
+    for (const project of membership) {
+      scoped[project] = counts[project] ?? {
+        phases: PHASES.map(() => 0),
+        statuses: Object.fromEntries(STATUSES.map((status) => [status, 0])) as Record<Status, number>,
+      };
+    }
+    return scoped;
   }
 
   async meta(caller: Caller): Promise<TaskMeta> {
@@ -222,6 +237,7 @@ export class TaskService {
     if (task === null) {
       throw new AppError(404, 'task_not_found', `task ${id} not found`);
     }
+    requireProjectAccess(caller, task.project);
     return {
       ...this.#toListItem(task, this.#tagsById()),
       dependencies: this.#store.dependenciesOf(id).map((dep) => ({
@@ -237,6 +253,7 @@ export class TaskService {
    *  delete it. Each dependent gets a comment recording that its gate is gone. */
   async deleteTask(caller: Caller, id: number): Promise<void> {
     const task = this.#taskOr404(id);
+    requireProjectAccess(caller, task.project);
     const creator = this.#store.creatorOf(id);
     const mayDelete = caller.kind === 'human' || caller.kind === 'boss' || creator === caller.name;
     if (!mayDelete) {
@@ -276,6 +293,7 @@ export class TaskService {
     if (task === null) {
       throw new AppError(404, 'task_not_found', `task ${id} not found`);
     }
+    requireProjectAccess(caller, task.project);
     if (task.status !== expected) {
       throw new AppError(409, 'status_conflict', 'the task is no longer at the expected status', {
         status: task.status,
@@ -316,17 +334,24 @@ export class TaskService {
     return this.#toListItem(this.#store.findById(id)!, this.#tagsById());
   }
 
-  /** Accepts title, description, assignee and tag_id only (status and phase
-   *  are not updatable). One event and one bus event per field that changed. */
+  /** Accepts title, description, assignee, tag_id and phase (status is not
+   *  updatable here; use move). One event and one bus event per changed field. */
   async updateTask(caller: Caller, id: number, patch: TaskPatch): Promise<TaskListItem> {
     const touchesOther =
-      patch.title !== undefined || patch.description !== undefined || patch.tagId !== undefined;
+      patch.title !== undefined ||
+      patch.description !== undefined ||
+      patch.tagId !== undefined ||
+      patch.phase !== undefined;
     if (patch.assignee !== undefined) this.#require(caller, 'assign');
     if (touchesOther || patch.assignee === undefined) this.#require(caller, 'update');
     if (patch.title !== undefined && (patch.title.length < 1 || patch.title.length > 200)) {
       throw new AppError(400, 'validation_error', 'title must be 1 to 200 characters');
     }
+    if (patch.phase !== undefined && !isPhase(patch.phase)) {
+      throw new AppError(400, 'validation_error', 'phase must be an integer from 0 to 7');
+    }
     const task = this.#taskOr404(id);
+    requireProjectAccess(caller, task.project);
     this.#assertTagExists(patch.tagId);
 
     const changes: FieldChange[] = [];
@@ -362,6 +387,15 @@ export class TaskService {
         newValue: patch.tagId === null ? null : String(patch.tagId),
       });
     }
+    if (patch.phase !== undefined && patch.phase !== task.phase) {
+      applied.phase = patch.phase;
+      changes.push({
+        kind: 'updated',
+        field: 'phase',
+        oldValue: String(task.phase),
+        newValue: String(patch.phase),
+      });
+    }
 
     if (changes.length === 0) return this.#toListItem(task, this.#tagsById());
 
@@ -386,7 +420,8 @@ export class TaskService {
 
   async addComment(caller: Caller, id: number, body: string): Promise<TaskEvent> {
     this.#require(caller, 'comment');
-    this.#taskOr404(id);
+    const task = this.#taskOr404(id);
+    requireProjectAccess(caller, task.project);
     if (body.length < 1 || body.length > 2000) {
       throw new AppError(400, 'validation_error', 'comment body must be 1 to 2000 characters');
     }
@@ -413,6 +448,7 @@ export class TaskService {
   ): Promise<TaskDependency> {
     this.#require(caller, 'update');
     const task = this.#taskOr404(taskId);
+    requireProjectAccess(caller, task.project);
     const parent = this.#store.findById(dependsOnTaskId);
     if (parent === null) {
       throw new AppError(404, 'task_not_found', `task ${dependsOnTaskId} not found`);
@@ -462,7 +498,8 @@ export class TaskService {
     gateStatus: Status,
   ): Promise<TaskDependency> {
     this.#require(caller, 'update');
-    this.#taskOr404(taskId);
+    const task = this.#taskOr404(taskId);
+    requireProjectAccess(caller, task.project);
     const dependency = this.#dependencyOf(taskId, dependsOnTaskId);
     if (dependency.gate_status !== gateStatus) {
       this.#bus.transaction((persist) => {
@@ -489,7 +526,8 @@ export class TaskService {
 
   async removeDependency(caller: Caller, taskId: number, dependsOnTaskId: number): Promise<void> {
     this.#require(caller, 'update');
-    this.#taskOr404(taskId);
+    const task = this.#taskOr404(taskId);
+    requireProjectAccess(caller, task.project);
     this.#dependencyOf(taskId, dependsOnTaskId);
 
     this.#bus.transaction((persist) => {
@@ -512,11 +550,13 @@ export class TaskService {
 
   async createTask(caller: Caller, input: CreateTaskInput): Promise<TaskListItem> {
     this.#require(caller, 'create');
+    requireProjectAccess(caller, input.project);
     if (input.assignee !== undefined && input.assignee !== null) {
       this.#require(caller, 'assign');
     }
     const projects = await this.#listProjects();
-    if (!projects.includes(input.project)) {
+    const project = projects.find((entry) => entry.name === input.project);
+    if (project === undefined) {
       throw new AppError(404, 'project_not_found', `project ${input.project} not found`);
     }
     if (!isPhase(input.phase)) {
@@ -532,7 +572,7 @@ export class TaskService {
     try {
       task = this.#bus.transaction((persist) => {
         const created = this.#store.insert({
-          project: input.project,
+          projectId: project.id,
           phase: input.phase,
           title: input.title,
           description: input.description ?? null,
