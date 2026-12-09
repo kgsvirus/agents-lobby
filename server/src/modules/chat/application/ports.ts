@@ -106,10 +106,49 @@ export interface ChatPorts {
  *  An empty object means no peer may send (fail closed). */
 export type { PeerAllowlist };
 
+/** One persisted delivery handle returned to the chat send path. */
+export interface ChatDeliveryHandle {
+  readonly id: number;
+  readonly recipient: string;
+  readonly session: string;
+  readonly generation: number;
+}
+
+export interface ChatDeliveryRecordInput {
+  readonly messageId: number;
+  readonly sender: string;
+  readonly recipients: readonly { readonly name: string; readonly session: string }[];
+  /** Create an archive-only delivery for `to: human` (peer path). */
+  readonly human: boolean;
+  readonly text: string;
+  /** Composed prompt text used for exact correlation. */
+  readonly promptText?: string;
+}
+
+export interface ChatDeliverySummary {
+  readonly sent: string[];
+  readonly skipped: string[];
+  readonly pending: string[];
+  /** False when no coordination rows exist (legacy message/fallback). */
+  readonly hasRows: boolean;
+}
+
+export interface ChatDeliveryPort {
+  record(input: ChatDeliveryRecordInput): ChatDeliveryHandle[];
+  dispatch(
+    handle: ChatDeliveryHandle,
+    promptText: string,
+  ): Promise<{ readonly state: string; readonly errorCode?: string }>;
+  summary(messageId: number): ChatDeliverySummary;
+  refreshProjection(messageId: number, options?: { readonly noIntended?: boolean }): void;
+}
+
 export interface ChatDeps {
   readonly store: ChatMessageStore;
   readonly registry: ChatRegistry;
   readonly ports: ChatPorts;
+  /** Optional coordination delivery recorder; absent = legacy send behavior. */
+  readonly delivery?: ChatDeliveryPort;
   /** Reads the allowlist fresh per send (the composition root passes
    *  readPeerAllowlist). Undefined = the feature is off: peers are rejected. */
   readonly readAllowlist?: () => Promise<PeerAllowlist>;

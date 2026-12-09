@@ -1,6 +1,7 @@
 // Chat-module test support: a fake Phase 3 OpenCode integration (no live
 // server, no canonical db) and a ChatService assembler over a temp db.
 import { join } from 'node:path';
+import type Database from 'better-sqlite3';
 import type { OpenCodeIntegration } from '../src/integrations/opencode/index.js';
 import type { NormalizedEvent, SessionResolver } from '../src/integrations/opencode/events.js';
 import type { PortErrorCode } from '../src/integrations/opencode/errors.js';
@@ -9,7 +10,9 @@ import { openDatabase, runMigrations, migrationsFolder } from '../src/infrastruc
 import { EventBus } from '../src/infrastructure/events/bus.js';
 import { ChatMessageRepository } from '../src/modules/chat/infrastructure/message-repository.js';
 import { ChatService } from '../src/modules/chat/application/chat-service.js';
-import type { ChatRegistry, RegistrySnapshot } from '../src/modules/chat/application/ports.js';
+import type { ChatRegistry, RegistrySnapshot, ChatDeliveryPort } from '../src/modules/chat/application/ports.js';
+import { createCoordinationModule, type CoordinationModule } from '../src/modules/coordination/coordination-module.js';
+import { CoordinationDeliveryService } from '../src/modules/coordination/application/delivery-service.js';
 import { tempDir } from './helpers.js';
 
 export interface FakeOpenCode {
@@ -18,6 +21,10 @@ export interface FakeOpenCode {
   readonly promptCalls: Array<{ sessionId: string; text: string }>;
   /** Configure prompt outcomes per session id: undefined = resolve; a code = reject. */
   readonly promptOutcome: Map<string, PortErrorCode>;
+  /** Optional hook fired when a prompt starts (before it settles). */
+  onPrompt?: (sessionId: string, text: string) => void;
+  /** Optional gate the prompt waits on before settling. */
+  promptGate?: Promise<void>;
   /** Neutral availability (default true). Set false to simulate "no effective
    *  server URL" (bridge !SERVER_URL - finding 3 semantics). */
   available: boolean;
@@ -33,6 +40,8 @@ export function fakeOpenCode(): FakeOpenCode {
   let available = true;
   let handler: ((event: NormalizedEvent) => void | Promise<void>) | null = null;
   let resolver: SessionResolver | null = null;
+  let onPrompt: FakeOpenCode['onPrompt'];
+  let promptGate: Promise<void> | undefined;
   const integration: OpenCodeIntegration = {
     events: {
       subscribe(h, r) {
@@ -43,11 +52,12 @@ export function fakeOpenCode(): FakeOpenCode {
     },
     prompts: {
       isAvailable: () => available,
-      prompt(sessionId, text) {
+      async prompt(sessionId, text) {
         promptCalls.push({ sessionId, text });
+        onPrompt?.(sessionId, text);
+        if (promptGate !== undefined) await promptGate;
         const code = promptOutcome.get(sessionId);
-        if (code !== undefined) return Promise.reject(new PortError(code, 'fake failure'));
-        return Promise.resolve();
+        if (code !== undefined) throw new PortError(code, 'fake failure');
       },
     },
   };
@@ -55,6 +65,18 @@ export function fakeOpenCode(): FakeOpenCode {
     integration,
     promptCalls,
     promptOutcome,
+    get onPrompt() {
+      return onPrompt;
+    },
+    set onPrompt(value) {
+      onPrompt = value;
+    },
+    get promptGate() {
+      return promptGate;
+    },
+    set promptGate(value) {
+      promptGate = value;
+    },
     get available() {
       return available;
     },
@@ -80,6 +102,7 @@ export function fakeRegistry(snapshot: RegistrySnapshot): ChatRegistry {
 export interface ChatFixture {
   readonly dir: string;
   readonly dbPath: string;
+  readonly sqlite: Database.Database;
   readonly bus: EventBus;
   readonly store: ChatMessageRepository;
   readonly service: ChatService;
@@ -92,20 +115,41 @@ export function makeChatFixture(
   registry: ChatRegistry,
   opencode = fakeOpenCode(),
   allowlist?: Readonly<Record<string, readonly string[]>>,
-): ChatFixture & { opencode: FakeOpenCode } {
+  withDelivery = false,
+  deliveryOverride?: ChatDeliveryPort,
+): ChatFixture & {
+  opencode: FakeOpenCode;
+  delivery?: CoordinationDeliveryService | ChatDeliveryPort;
+  deliveries?: CoordinationModule['deliveries'];
+} {
   const dir = tempDir();
   const dbPath = join(dir, 'chat.db');
   const { sqlite, db } = openDatabase(dbPath);
   runMigrations(db, migrationsFolder());
   const bus = new EventBus(sqlite);
   const store = new ChatMessageRepository(sqlite);
+  const coordination = withDelivery ? createCoordinationModule(sqlite) : undefined;
+  const delivery = deliveryOverride ?? (coordination === undefined
+    ? undefined
+    : new CoordinationDeliveryService(coordination.deliveries, opencode.integration.prompts, bus));
   const service = new ChatService({
     store,
     registry,
     ports: { prompts: opencode.integration.prompts, bus },
+    ...(delivery === undefined ? {} : { delivery }),
     ...(allowlist === undefined ? {} : { readAllowlist: async () => allowlist }),
   });
-  return { dir, dbPath, bus, store, service, opencode };
+  return {
+    dir,
+    dbPath,
+    sqlite,
+    bus,
+    store,
+    service,
+    opencode,
+    ...(delivery === undefined ? {} : { delivery }),
+    ...(coordination === undefined ? {} : { deliveries: coordination.deliveries }),
+  };
 }
 
 /** Registry snapshot matching agents.example.json's real-world shape. */

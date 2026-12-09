@@ -41,6 +41,10 @@ import { TaskRepository } from './modules/tasks/infrastructure/task-repository.j
 import { TaskService } from './modules/tasks/application/task-service.js';
 import { tasksRoutes } from './modules/tasks/presentation/routes.js';
 import { seedTaskDefaults } from './modules/tasks/infrastructure/seed.js';
+import { createCoordinationModule, type CoordinationModule } from './modules/coordination/coordination-module.js';
+import { CoordinationDeliveryService } from './modules/coordination/application/delivery-service.js';
+import { CoordinationCorrelationService } from './modules/coordination/application/correlation-service.js';
+import { OpenCodeSessionRowReader } from './modules/coordination/infrastructure/opencode-session-rows.js';
 
 declare module 'fastify' {
   interface FastifyInstance {
@@ -50,6 +54,8 @@ declare module 'fastify' {
     chat: ChatService;
     /** The assembled agents application service (wired by this composition root). */
     agents: AgentsService;
+    /** P0.1/P0.2 coordination repositories and persistence composition. */
+    coordination: CoordinationModule;
   }
 }
 
@@ -143,10 +149,19 @@ export function buildApp(config: AppConfig, options: BuildAppOptions = {}): Fast
       fallbackServerUrl: config.opencodeServerUrl ?? registryFallback,
       timeoutMs: config.opencodeTimeoutMs,
     });
+  const coordination = createCoordinationModule(sqlite);
+  const correlation = new CoordinationCorrelationService(
+    coordination.deliveries,
+    store,
+    registry,
+    new OpenCodeSessionRowReader(config.opencodeDbPath),
+    bus,
+  );
   const chat = new ChatService({
     store,
     registry,
     ports: { prompts: opencode.prompts, bus },
+    delivery: new CoordinationDeliveryService(coordination.deliveries, opencode.prompts, bus),
     readAllowlist: () => readPeerAllowlist(config.peerAllowlistPath),
   });
   // Stranded-answer sweep: a lost turn-end event (or text arriving after it)
@@ -177,6 +192,7 @@ export function buildApp(config: AppConfig, options: BuildAppOptions = {}): Fast
   registerErrorHandler(app);
   app.decorate('bus', bus);
   app.decorate('chat', chat);
+  app.decorate('coordination', coordination);
   app.decorate('agents', agentsService);
   app.register(healthRoutes, {
     ping: () => {
@@ -276,8 +292,14 @@ export function buildApp(config: AppConfig, options: BuildAppOptions = {}): Fast
   // event line (bridge-faithful).
   const unsubscribeEvents = opencode.events.subscribe(
     async (event) => {
-      if (event.kind === 'activity') {
-        typing.note(event.name, event.phase);
+      if (event.kind === 'inbox') {
+        try {
+          correlation.correlateInbox(event);
+        } catch (err) {
+          console.error('[coordination] inbox correlation failed', err);
+        }
+      }
+      if (event.kind === 'activity') {        typing.note(event.name, event.phase);
         if (event.turn === 'end' || event.phase === 'done') {
           try {
             await chat.flushTurn(
@@ -299,22 +321,33 @@ export function buildApp(config: AppConfig, options: BuildAppOptions = {}): Fast
     createSessionResolver(() => registry.loadSync()),
   );
 
+  // P0.3: reconstruct missing rows and correlate exact session-row evidence.
+  // Never prompts; no retry owner here.
+  void correlation.reconcile().catch((err: unknown) => {
+    console.error('[coordination] startup reconciliation failed:', err);
+  });
+  const reconcileSweep = setInterval(() => {
+    void correlation.reconcile().catch((err: unknown) => {
+      console.error('[coordination] periodic reconciliation failed:', err);
+    });
+  }, 60_000);
+  if (typeof reconcileSweep.unref === 'function') reconcileSweep.unref();
+
   app.addHook('onClose', async () => {
     unsubscribeEvents();
     clearInterval(typingSweep);
     clearInterval(replySweep);
+    clearInterval(reconcileSweep);
     // A restart mid-turn must not lose the answer: the buffer is process memory.
     await chat.flushAll();
     bus.close();
     sqlite.close();
   });
 
-  // Peer delivery reconciliation: one attempt per row that was archived but
-  // never confirmed. Fire-and-forget - startup must not wait on OpenCode, and
-  // a failure is logged, never thrown.
-  void chat.reconcileDeliveries().catch((err: unknown) => {
-    console.error('[chat] delivery reconciliation failed:', err);
-  });
+  // P0.3: coordination correlation is the single reconciliation owner. The
+  // legacy chat startup reconcile prompts unconfirmed rows and must not run
+  // beside it; P0.4 owns automatic retry. The method stays for its unit tests
+  // and legacy callers, but the app does not start it.
 
   return app;
 }

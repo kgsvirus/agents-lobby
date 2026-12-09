@@ -2,6 +2,7 @@
 // file behavior (absent = open local access, malformed = loud error).
 import { describe, expect, it } from 'vitest';
 import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
+import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { defaultLobbyRoot, loadConfig } from '../src/infrastructure/config/index.js';
 import { tempDir } from './helpers.js';
@@ -15,6 +16,7 @@ describe('loadConfig', () => {
       bodyLimit: 1_048_576,
       dbPath: '.data/dev.db',
       opencodeTimeoutMs: 30_000,
+      opencodeDbPath: join(homedir(), '.local', 'share', 'opencode', 'opencode.db'),
       registryPath: 'config/agents.json',
       peerAllowlistPath: 'config/peer-to-peer-allowlist.json',
       projectsDir: './projects',
@@ -33,6 +35,7 @@ describe('loadConfig', () => {
         LOBBY_DB_PATH: 'X:/tmp/lobby.db',
         LOBBY_OPENCODE_TIMEOUT_MS: '5000',
         LOBBY_OPENCODE_SERVER_URL: 'http://127.0.0.1:9999',
+        LOBBY_OPENCODE_DB_PATH: 'X:/tmp/opencode.db',
       },
       authFile: join(tempDir(), 'absent.json'), peerAuthFile: join(tempDir(), 'absent-peer.json'),
     });
@@ -43,6 +46,7 @@ describe('loadConfig', () => {
       dbPath: 'X:/tmp/lobby.db',
       opencodeTimeoutMs: 5000,
       opencodeServerUrl: 'http://127.0.0.1:9999',
+      opencodeDbPath: 'X:/tmp/opencode.db',
       registryPath: 'config/agents.json',
       peerAllowlistPath: 'config/peer-to-peer-allowlist.json',
       projectsDir: './projects',

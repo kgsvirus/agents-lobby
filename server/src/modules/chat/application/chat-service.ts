@@ -17,7 +17,7 @@ import type {
 import { isPairAllowed } from '../domain/allowlist.js';
 import { agentsWithRole, roleOfPrincipal } from '../domain/roles.js';
 import { composePrompt, isComposablePeerName, parsePromptSender, type PromptSender } from '../domain/prefix.js';
-import type { ChatDeps, PeerAllowlist, RegistryEntry, RegistrySnapshot } from './ports.js';
+import type { ChatDeliverySummary, ChatDeps, PeerAllowlist, RegistryEntry, RegistrySnapshot } from './ports.js';
 
 /** Total ingest busy-retry budget (review round 3, final-review fix 2). The
  *  driver busy_timeout (openDatabase, 5 s) is the FIRST line: BEGIN IMMEDIATE
@@ -89,6 +89,10 @@ export interface SendResult {
   readonly skipped: string[];
   /** Echo of the archived idempotency key (absent in legacy mode). */
   readonly messageId?: string;
+  /** Authority D3: true when the response is the existing logical message. */
+  readonly duplicate?: boolean;
+  /** Recipients whose delivery is created, sending, unknown or expired. */
+  readonly pending?: string[];
 }
 
 /** Peer idempotency keys: `msg_` + url-safe characters, so the same value can
@@ -133,6 +137,8 @@ export class ChatService {
   readonly #store: ChatDeps['store'];
   readonly #registry: ChatDeps['registry'];
   readonly #ports: ChatDeps['ports'];
+  /** Optional coordination recorder; absent = legacy send behavior. */
+  readonly #delivery: ChatDeps['delivery'];
   readonly #busyRetryBudgetMs: number;
   /** Allowlist reader (fresh per send). Undefined = peer messaging is off. */
   readonly #readAllowlist: ChatDeps['readAllowlist'];
@@ -141,6 +147,7 @@ export class ChatService {
     this.#store = deps.store;
     this.#registry = deps.registry;
     this.#ports = deps.ports;
+    this.#delivery = deps.delivery;
     this.#busyRetryBudgetMs = deps.busyRetryBudgetMs ?? BUSY_RETRY_BUDGET_MS;
     this.#readAllowlist = deps.readAllowlist;
   }
@@ -482,7 +489,7 @@ export class ChatService {
     if (sender.kind === 'peer') {
       return this.#sendPeer(sender, input.to, text, registry, input.messageId);
     }
-    return this.#sendFromAuthority(senderName, sender, input.to, text, registry, authenticated);
+    return this.#sendFromAuthority(senderName, sender, input.to, text, registry, authenticated, input.messageId);
   }
 
   /** Human | Boss send: existing fan-out, plus the role policy when the sender
@@ -494,6 +501,7 @@ export class ChatService {
     text: string,
     registry: RegistrySnapshot,
     authenticated: boolean,
+    messageId: string | undefined,
   ): Promise<SendResult> {
     const senderRole = authenticated ? senderName : null;
     const { entries: targets, human } = await this.#resolveRecipients(
@@ -508,9 +516,130 @@ export class ChatService {
       throw new AppError(404, 'no_targets', `no matching agents for: ${JSON.stringify(to)}`);
     }
     const promptText = composePrompt(sender, text);
-    // Attribution is NOT recorded here: it is set when this prompt is observed
-    // arriving on the target session's inbox, so a queued prompt cannot be
-    // overwritten by a later send before it is answered.
+
+    if (this.#delivery === undefined) {
+      // Legacy behavior, kept for callers that have not wired the recorder.
+      const results = await Promise.allSettled(
+        targets.map((a) => {
+          this.#recordEcho(a.session, promptText);
+          return this.#ports.prompts.prompt(a.session, promptText);
+        }),
+      );
+      const sent: string[] = [];
+      const skipped: string[] = [];
+      results.forEach((r, i) => {
+        const name = targets[i]?.name;
+        if (name === undefined) return;
+        (r.status === 'fulfilled' ? sent : skipped).push(name);
+      });
+      if (sent.length > 0) {
+        await this.#save({
+          ts: new Date().toISOString(),
+          from: senderName,
+          to: sent.join(', '),
+          body: text,
+          sessionId: null,
+        });
+      }
+      return { sent, skipped };
+    }
+
+    const delivery = this.#delivery;
+    const labels = targets.map((a) => a.name);
+    const toLabel = labels.join(', ');
+    const duplicateResult = async (existing: { message: { id: number; text: string; to: string | null }; deliveryState: number }): Promise<SendResult> => {
+      const summary = await this.#awaitSummary(existing.message.id);
+      if (summary.hasRows) {
+        return {
+          sent: summary.sent,
+          skipped: summary.skipped,
+          ...(summary.pending.length === 0 ? {} : { pending: summary.pending }),
+          ...(messageId === undefined ? {} : { messageId, duplicate: true }),
+        };
+      }
+      if (existing.deliveryState === 0) {
+        return {
+          sent: [],
+          skipped: [],
+          pending: labels,
+          ...(messageId === undefined ? {} : { messageId, duplicate: true }),
+        };
+      }
+      return existing.deliveryState === 1
+        ? { sent: labels, skipped: [], ...(messageId === undefined ? {} : { messageId, duplicate: true }) }
+        : { sent: [], skipped: labels, ...(messageId === undefined ? {} : { messageId, duplicate: true }) };
+    };
+
+    if (messageId !== undefined) {
+      const existing = this.#store.findOwnMessage(messageId, senderName);
+      if (existing !== null) {
+        if (existing.message.text !== text || existing.message.to !== toLabel) {
+          throw new AppError(409, 'idempotency_conflict', 'the client messageId was reused with different content');
+        }
+        return duplicateResult(existing);
+      }
+    }
+
+    let saved: { id: number };
+    try {
+      saved = await this.#save({
+        ts: new Date().toISOString(),
+        from: senderName,
+        to: toLabel,
+        body: text,
+        sessionId: null,
+        deliveryState: 0,
+        ...(messageId === undefined ? {} : { messageId }),
+      });
+    } catch (err) {
+      if (messageId !== undefined && this.#store.isMessageIdConflict(err)) {
+        const raced = this.#store.findOwnMessage(messageId, senderName);
+        if (raced !== null) {
+          if (raced.message.text !== text || raced.message.to !== toLabel) {
+            throw new AppError(409, 'idempotency_conflict', 'the client messageId was reused with different content');
+          }
+          return duplicateResult(raced);
+        }
+      }
+      throw err;
+    }
+
+    const handles = delivery.record({
+      messageId: saved.id,
+      sender: senderName,
+      recipients: targets.map((a) => ({ name: a.name, session: a.session })),
+      human: false,
+      text,
+      promptText,
+    });
+    if (handles.length > 0) {
+      const results = await Promise.all(
+        handles.map((handle) => {
+          this.#recordEcho(handle.session, promptText);
+          return delivery.dispatch(handle, promptText);
+        }),
+      );
+      const sent: string[] = [];
+      const skipped: string[] = [];
+      const pending: string[] = [];
+      results.forEach((result, i) => {
+        const handle = handles[i];
+        if (handle === undefined) return;
+        if (result.state === 'accepted') sent.push(handle.recipient);
+        else if (result.state === 'failed') skipped.push(handle.recipient);
+        else pending.push(handle.recipient);
+      });
+      delivery.refreshProjection(saved.id, { noIntended: labels.length === 0 });
+      return {
+        sent,
+        skipped,
+        ...(pending.length === 0 ? {} : { pending }),
+        ...(messageId === undefined ? {} : { messageId, duplicate: false }),
+      };
+    }
+
+    // Recorder insert failed best-effort: keep the message and prompt directly.
+    // P0.3 reconciliation owns the missing delivery rows.
     const results = await Promise.allSettled(
       targets.map((a) => {
         this.#recordEcho(a.session, promptText);
@@ -521,19 +650,11 @@ export class ChatService {
     const skipped: string[] = [];
     results.forEach((r, i) => {
       const name = targets[i]?.name;
-      if (name === undefined) return; // unreachable: results map 1:1 to targets
+      if (name === undefined) return;
       (r.status === 'fulfilled' ? sent : skipped).push(name);
     });
-    if (sent.length > 0) {
-      await this.#save({
-        ts: new Date().toISOString(),
-        from: senderName,
-        to: sent.join(', '),
-        body: text,
-        sessionId: null,
-      });
-    }
-    return { sent, skipped };
+    if (sent.length === targets.length) this.#store.markDeliverySent(saved.id);
+    return { sent, skipped, ...(messageId === undefined ? {} : { messageId, duplicate: false }) };
   }
 
   /** Resolve a `to` value into recipients, applying the ROLE policy.
@@ -674,6 +795,20 @@ export class ChatService {
     const existing = this.#store.findOwnMessage(messageId, sender.name);
     if (existing !== null) {
       const targets = existing.message.to === null ? [] : existing.message.to.split(', ');
+      if (this.#delivery !== undefined) {
+        const summary = await this.#awaitSummary(existing.message.id);
+        if (summary.hasRows) {
+          return {
+            sent: summary.sent,
+            skipped: summary.skipped,
+            ...(summary.pending.length === 0 ? {} : { pending: summary.pending }),
+            messageId,
+          };
+        }
+        if (existing.deliveryState === 0) {
+          return { sent: [], skipped: [], pending: targets, messageId };
+        }
+      }
       // `sent` means DELIVERED: a row still pending is honestly skipped (the
       // startup reconciliation owns the one retry).
       return existing.deliveryState === 1
@@ -692,7 +827,7 @@ export class ChatService {
         body: text,
         sessionId: senderEntry.session,
         messageId,
-        deliveryState: delivered ? 0 : 1,
+        deliveryState: this.#delivery !== undefined ? 0 : delivered ? 0 : 1,
       });
     } catch (err) {
       // A concurrent instance may have won the unique-index race with the
@@ -701,10 +836,69 @@ export class ChatService {
       const raced = this.#store.findOwnMessage(messageId, sender.name);
       if (raced === null) throw err;
       const targets = raced.message.to === null ? [] : raced.message.to.split(', ');
+      if (this.#delivery !== undefined) {
+        const summary = await this.#awaitSummary(raced.message.id);
+        if (summary.hasRows) {
+          return {
+            sent: summary.sent,
+            skipped: summary.skipped,
+            ...(summary.pending.length === 0 ? {} : { pending: summary.pending }),
+            messageId,
+          };
+        }
+        if (raced.deliveryState === 0) return { sent: [], skipped: [], pending: targets, messageId };
+      }
       return raced.deliveryState === 1
         ? { sent: targets, skipped: [], messageId }
         : { sent: [], skipped: targets, messageId };
     }
+
+    if (this.#delivery !== undefined) {
+      const delivery = this.#delivery;
+      const promptText = composePrompt(sender, text);
+      const handles = delivery.record({
+        messageId: row.id,
+        sender: sender.name,
+        recipients: entries.map((entry) => ({ name: entry.name, session: entry.session })),
+        human,
+        text,
+        promptText,
+      });
+      if (handles.length > 0) {
+        const results = await Promise.all(
+          handles.map((handle) => {
+            this.#recordEcho(handle.session, promptText);
+            return delivery.dispatch(handle, promptText);
+          }),
+        );
+        const sent: string[] = [];
+        const skipped: string[] = [];
+        const pending: string[] = [];
+        results.forEach((result, i) => {
+          const handle = handles[i];
+          if (handle === undefined) return;
+          if (result.state === 'accepted') sent.push(handle.recipient);
+          else if (result.state === 'failed') skipped.push(handle.recipient);
+          else pending.push(handle.recipient);
+        });
+        delivery.refreshProjection(row.id, { noIntended: labels.length === 0 });
+        return { sent, skipped, ...(pending.length === 0 ? {} : { pending }), messageId };
+      }
+      if (human) {
+        delivery.refreshProjection(row.id, { noIntended: false });
+        const summary = delivery.summary(row.id);
+        return summary.hasRows
+          ? {
+              sent: summary.sent,
+              skipped: summary.skipped,
+              ...(summary.pending.length === 0 ? {} : { pending: summary.pending }),
+              messageId,
+            }
+          : { sent: ['human'], skipped: [], messageId };
+      }
+      // Recorder insert failed best-effort: prompt directly; P0.3 reconciles.
+    }
+
     if (!delivered) return { sent: ['human'], skipped: [], messageId };
     const promptText = composePrompt(sender, text);
     const results = await Promise.allSettled(
@@ -733,6 +927,21 @@ export class ChatService {
 
   async #allowlist(): Promise<PeerAllowlist> {
     return this.#readAllowlist === undefined ? {} : this.#readAllowlist();
+  }
+
+  /** Wait briefly for the winning duplicate to persist its delivery rows. */
+  async #awaitSummary(messageId: number): Promise<ChatDeliverySummary> {
+    const delivery = this.#delivery;
+    if (delivery === undefined) return { sent: [], skipped: [], pending: [], hasRows: false };
+    const first = delivery.summary(messageId);
+    if (first.hasRows) return first;
+    const deadline = Date.now() + 1_000;
+    while (Date.now() < deadline) {
+      await sleep(10);
+      const next = delivery.summary(messageId);
+      if (next.hasRows) return next;
+    }
+    return delivery.summary(messageId);
   }
 
   /** Remember a prompt this service just delivered, so its inbox echo is not

@@ -7,6 +7,29 @@ import { wireMessageSchema } from './wire.js';
 export const eventPayloadSchemas = {
   /** Payload = the wire message row; the messages table stays the content source of truth. */
   'message.created': wireMessageSchema,
+  /** One prompt attempt for one session/notice delivery. */
+  'message.delivery': z.object({
+    messageId: z.number().int().nullable(),
+    recipient: z.string().min(1),
+    session: z.string().min(1).nullable(),
+    channel: z.enum(['session', 'notice', 'archive']),
+    accepted: z.boolean(),
+    errorCode: z.string().min(1).optional(),
+  }),
+  /** A coordination delivery moved; the feed/dashboard refetches. */
+  'coordination.delivery_changed': z.object({
+    deliveryId: z.number().int(),
+    recipient: z.string().min(1),
+    channel: z.enum(['session', 'notice', 'archive']),
+    transportState: z.string().min(1),
+    processingState: z.string().min(1),
+    ackState: z.string().min(1),
+    correlationState: z.string().min(1),
+    transportConfidence: z.string().min(1),
+    processingConfidence: z.string().min(1).nullable(),
+    ackConfidence: z.string().min(1).nullable(),
+    taskId: z.number().int().nullable().optional(),
+  }),
   'agent.status_changed': z.object({
     name: z.string().min(1),
     status: z.string().min(1),

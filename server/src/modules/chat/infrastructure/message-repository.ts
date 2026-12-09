@@ -131,6 +131,44 @@ export class ChatMessageRepository implements ChatMessageStore {
     return raw === undefined ? null : { message: toWire(raw), deliveryState: raw.delivery_state };
   }
 
+  findById(id: number): { message: WireMessageRow; deliveryState: number } | null {
+    const raw = this.#db
+      .prepare(`SELECT ${ROW_COLS}, delivery_state FROM messages WHERE id = ?`)
+      .get(id) as (RawWireRow & { delivery_state: number }) | undefined;
+    return raw === undefined ? null : { message: toWire(raw), deliveryState: raw.delivery_state };
+  }
+
+  listForCoordination(): Array<{
+    id: number;
+    time: string;
+    from: string;
+    to: string;
+    text: string;
+    deliveryState: number;
+  }> {
+    const rows = this.#db
+      .prepare(
+        `SELECT id, ts AS time, sender AS "from", receiver AS "to", body AS text, delivery_state
+         FROM messages WHERE receiver IS NOT NULL ORDER BY id`,
+      )
+      .all() as Array<{
+      id: number;
+      time: string;
+      from: string;
+      to: string;
+      text: string;
+      delivery_state: number;
+    }>;
+    return rows.map((r) => ({
+      id: r.id,
+      time: r.time,
+      from: r.from,
+      to: r.to,
+      text: r.text,
+      deliveryState: r.delivery_state,
+    }));
+  }
+
   /** The unique index is the cross-instance idempotency guarantee; losing the
    *  race is a duplicate, not a failure. */
   isMessageIdConflict(err: unknown): boolean {

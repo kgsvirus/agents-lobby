@@ -47,6 +47,7 @@
 // malformed file, or an empty-token file is a startup error (fail loud -
 // the operator created the file to protect something).
 import { existsSync, readFileSync } from 'node:fs';
+import { homedir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { z } from 'zod';
@@ -58,6 +59,7 @@ const envSchema = z.object({
   LOBBY_DB_PATH: z.string().min(1).default('.data/dev.db'),
   LOBBY_OPENCODE_TIMEOUT_MS: z.coerce.number().int().positive().default(30_000),
   LOBBY_OPENCODE_SERVER_URL: z.url().optional(),
+  LOBBY_OPENCODE_DB_PATH: z.string().min(1).default(join(homedir(), '.local', 'share', 'opencode', 'opencode.db')),
   LOBBY_REGISTRY_PATH: z.string().min(1).default('config/agents.json'),
   LOBBY_PEER_ALLOWLIST_PATH: z.string().min(1).default('config/peer-to-peer-allowlist.json'),
   LOBBY_UI_DIR: z.string().min(1).optional(),
@@ -95,6 +97,8 @@ export interface AppConfig {
   readonly authToken?: string;
   readonly opencodeTimeoutMs: number;
   readonly opencodeServerUrl?: string;
+  /** Read-only OpenCode SQLite database for session-row correlation. */
+  readonly opencodeDbPath: string;
   /** config/agents.json path (re-read per request; absent file = empty registry). */
   readonly registryPath: string;
   /** Role policy file (relative to the run directory, like the registry).
@@ -179,6 +183,7 @@ export function loadConfig(
     bodyLimit: env.LOBBY_BODY_LIMIT,
     dbPath: env.LOBBY_DB_PATH,
     opencodeTimeoutMs: env.LOBBY_OPENCODE_TIMEOUT_MS,
+    opencodeDbPath: env.LOBBY_OPENCODE_DB_PATH,
     registryPath: env.LOBBY_REGISTRY_PATH,
     peerAllowlistPath: env.LOBBY_PEER_ALLOWLIST_PATH,
     projectsDir: env.LOBBY_PROJECTS_DIR,
