@@ -219,6 +219,8 @@ export const coordinationDeliveries = sqliteTable(
     processingEndedAt: text('processing_ended_at'),
     ackedAt: text('acked_at'),
     expiresAt: text('expires_at'),
+    cancelledBy: text('cancelled_by'),
+    cancelReason: text('cancel_reason'),
     createdAt: text('created_at').notNull(),
     updatedAt: text('updated_at').notNull(),
   },

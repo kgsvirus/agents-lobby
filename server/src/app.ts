@@ -45,6 +45,7 @@ import { createCoordinationModule, type CoordinationModule } from './modules/coo
 import { CoordinationDeliveryService } from './modules/coordination/application/delivery-service.js';
 import { CoordinationCorrelationService } from './modules/coordination/application/correlation-service.js';
 import { OpenCodeSessionRowReader } from './modules/coordination/infrastructure/opencode-session-rows.js';
+import { coordinationRoutes } from './api/routes/coordination.js';
 
 declare module 'fastify' {
   interface FastifyInstance {
@@ -271,6 +272,21 @@ export function buildApp(config: AppConfig, options: BuildAppOptions = {}): Fast
     const row: unknown = messageById.get(id);
     return row === undefined ? null : wireMessageSchema.parse(row);
   };
+  // P0.4 D10: human cancellation and the bounded read. Same three auth modes as
+  // the task routes; `messageFor` feeds the read's `needsAttention`.
+  app.register(coordinationRoutes, {
+    deliveries: coordination.deliveries,
+    bus,
+    principals: config.peerAuth,
+    sessions,
+    authToken: config.authToken,
+    agentAccess,
+    messageFor: (id) => {
+      const message = messageFor(id);
+      return message === null ? null : { from: message.from, text: message.text };
+    },
+  });
+
   app.register(eventsRoutes, {
     messageFor,
     heartbeatMs: options.eventsHeartbeatMs,
@@ -278,7 +294,7 @@ export function buildApp(config: AppConfig, options: BuildAppOptions = {}): Fast
   });
 
   // /ui static serving (decision 2): the web/ Next.js export, bridge cache
-  // semantics. Missing export dir → per-file 404s (bridge's failed readFile).
+  // semantics. Missing export dir â†’ per-file 404s (bridge's failed readFile).
   app.register(uiRoutes, { rootDir: config.uiDir ?? defaultUiRoot() });
   // The task board contract, served so an agent in another worktree can fetch it.
   app.register(boardRoutes, { rootDir: config.lobbyRoot });
@@ -287,7 +303,7 @@ export function buildApp(config: AppConfig, options: BuildAppOptions = {}): Fast
   // application (boss-only capture, echo suppression, per-turn reply archive).
   // The promise is RETURNED, not voided: an ingest failure (db write /
   // event-persistence error) rejects into the adapter's handler-error path
-  // (pumpSseStream catch → logged, stream keeps running) instead of becoming
+  // (pumpSseStream catch â†’ logged, stream keeps running) instead of becoming
   // an unhandled rejection. Session resolution re-reads the registry per
   // event line (bridge-faithful).
   const unsubscribeEvents = opencode.events.subscribe(

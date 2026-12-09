@@ -36,7 +36,7 @@ export interface CoordinationRegistryReader {
   read(): Promise<CoordinationRegistrySnapshot>;
 }
 
-function senderOf(name: string): PromptSender {
+export function senderOf(name: string): PromptSender {
   if (name === 'human') return { kind: 'human' };
   if (name === 'boss') return { kind: 'boss' };
   return { kind: 'peer', name };

@@ -47,6 +47,8 @@ export interface DeliveryRow {
   processingEndedAt: string | null;
   ackedAt: string | null;
   expiresAt: string | null;
+  cancelledBy: string | null;
+  cancelReason: string | null;
   createdAt: string;
   updatedAt: string;
 }
@@ -112,6 +114,30 @@ export interface ClaimOptions {
   now: string;
 }
 
+/** One recoverable claim: the sweeper's read of a lease that has run out. */
+export interface ExpiredLease {
+  id: number;
+  attemptGeneration: number;
+  attemptNo: number;
+  claimedBy: string;
+  leaseExpiresAt: string;
+}
+
+export interface RecoverExpiredLeaseInput {
+  id: number;
+  generation: number;
+  attemptNo: number;
+  claimedBy: string;
+  now: string;
+}
+
+export interface CancelCreatedInput {
+  generation: number;
+  actor: string;
+  reason: string;
+  now: string;
+}
+
 export interface ResolveInput {
   resolution: Resolution;
   evidenceSource: EvidenceSource;
@@ -141,6 +167,13 @@ export interface DeliveryRepository {
     options: { error?: string | null; now: string },
   ): DeliveryRow | null;
   expireLeases(now: string, generation: number): number;
+  listExpiredLeases(now: string, limit: number): ExpiredLease[];
+  /**
+   * D9: recovers one expired claim under a six-part fence, in one transaction
+   * with the stale-attempt mark. Zero affected rows returns null and writes
+   * nothing.
+   */
+  recoverExpiredLease(input: RecoverExpiredLeaseInput): DeliveryRow | null;
   resolve(id: number, input: ResolveInput): DeliveryRow;
   requeue(id: number, input: RequeueInput): DeliveryRow;
   recordStaleAttempt(
@@ -173,8 +206,14 @@ export interface DeliveryRepository {
     state: string,
     confidence: 'observed' | 'estimated',
   ): DeliveryRow[];
-  markInbox(id: number, generation: number, evidenceRef: string, now: string): DeliveryRow | null;
-  setCorrelationKey(id: number, generation: number, key: string): DeliveryRow | null;
+  /**
+   * D10: cancels one delivery only while it is `created` and the generation
+   * matches. Zero affected rows returns null and writes nothing.
+   */
+  cancelCreated(id: number, input: CancelCreatedInput): DeliveryRow | null;
+  /** Ascending-id cursor read for the bounded read surface (ST-01). */
+  listByState(state: string, afterId: number, limit: number): DeliveryRow[];
+  markInbox(id: number, generation: number, evidenceRef: string, now: string): DeliveryRow | null;  setCorrelationKey(id: number, generation: number, key: string): DeliveryRow | null;
   pendingForSession(sessionId: string): DeliveryRow[];
 }
 

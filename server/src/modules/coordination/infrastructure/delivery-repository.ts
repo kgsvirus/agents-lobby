@@ -13,10 +13,13 @@ import {
 } from '../domain/delivery.js';
 import type {
   AttemptRow,
+  CancelCreatedInput,
   ClaimOptions,
   DeliveryRepository,
   DeliveryRow,
+  ExpiredLease,
   NewDelivery,
+  RecoverExpiredLeaseInput,
   RequeueInput,
   ResolveInput,
   ResolutionRow,
@@ -65,6 +68,8 @@ function mapDelivery(row: Raw): DeliveryRow {
     processingEndedAt: (row.processing_ended_at as string | null) ?? null,
     ackedAt: (row.acked_at as string | null) ?? null,
     expiresAt: (row.expires_at as string | null) ?? null,
+    cancelledBy: (row.cancelled_by as string | null) ?? null,
+    cancelReason: (row.cancel_reason as string | null) ?? null,
     createdAt: String(row.created_at),
     updatedAt: String(row.updated_at),
   };
@@ -249,8 +254,7 @@ export class CoordinationDeliveryRepository implements DeliveryRepository {
     })();
   }
 
-  expireLeases(now: string, generation: number): number {
-    const info = this.#db
+  expireLeases(now: string, generation: number): number {    const info = this.#db
       .prepare(
         `UPDATE coordination_deliveries
          SET transport_state = 'outcome_unknown', transport_confidence = 'estimated',
@@ -260,6 +264,58 @@ export class CoordinationDeliveryRepository implements DeliveryRepository {
       )
       .run(now, now, now, generation);
     return info.changes;
+  }
+
+  listExpiredLeases(now: string, limit: number): ExpiredLease[] {
+    return (
+      this.#db
+        .prepare(
+          `SELECT id, attempt_generation AS attemptGeneration, attempts AS attemptNo,
+                  claimed_by AS claimedBy, lease_expires_at AS leaseExpiresAt
+           FROM coordination_deliveries
+           WHERE transport_state = 'sending' AND lease_expires_at <= ? AND claimed_by IS NOT NULL
+           ORDER BY lease_expires_at, id
+           LIMIT ?`,
+        )
+        .all(now, limit) as ExpiredLease[]
+    );
+  }
+
+  /**
+   * D9: one transaction for the delivery update and the stale-attempt mark. The
+   * fence names the exact claim read by listExpiredLeases, so a row re-claimed or
+   * requeued in between matches nothing.
+   */
+  recoverExpiredLease(input: RecoverExpiredLeaseInput): DeliveryRow | null {
+    return this.#db.transaction(() => {
+      const info = this.#db
+        .prepare(
+          `UPDATE coordination_deliveries
+           SET transport_state = 'outcome_unknown', transport_confidence = 'estimated',
+               unknown_since = ?, updated_at = ?
+           WHERE id = ? AND attempt_generation = ? AND attempts = ? AND claimed_by = ?
+             AND transport_state = 'sending' AND lease_expires_at <= ?`,
+        )
+        .run(
+          input.now,
+          input.now,
+          input.id,
+          input.generation,
+          input.attemptNo,
+          input.claimedBy,
+          input.now,
+        );
+      if (info.changes === 0) return null;
+      this.recordStaleAttempt(
+        input.id,
+        input.generation,
+        input.attemptNo,
+        input.claimedBy,
+        'lease_expired',
+        input.now,
+      );
+      return this.findById(input.id);
+    })();
   }
 
   resolve(id: number, input: ResolveInput): DeliveryRow {
@@ -520,8 +576,32 @@ export class CoordinationDeliveryRepository implements DeliveryRepository {
     }
   }
 
-  markInbox(id: number, generation: number, evidenceRef: string, now: string): DeliveryRow | null {
-    void evidenceRef;
+  cancelCreated(id: number, input: CancelCreatedInput): DeliveryRow | null {    // One conditional update: `created` and the generation are the whole fence,
+    // so a claim that wins first leaves this matching zero rows (CN-05, CN-08).
+    const info = this.#db
+      .prepare(
+        `UPDATE coordination_deliveries
+         SET transport_state = 'cancelled', cancelled_by = ?, cancel_reason = ?, updated_at = ?
+         WHERE id = ? AND transport_state = 'created' AND attempt_generation = ?`,
+      )
+      .run(input.actor, input.reason, input.now, id, input.generation);
+    return info.changes === 0 ? null : this.findById(id);
+  }
+
+  listByState(state: string, afterId: number, limit: number): DeliveryRow[] {
+    return (
+      this.#db
+        .prepare(
+          `SELECT * FROM coordination_deliveries
+           WHERE transport_state = ? AND id > ?
+           ORDER BY id
+           LIMIT ?`,
+        )
+        .all(state, afterId, limit) as Raw[]
+    ).map(mapDelivery);
+  }
+
+  markInbox(id: number, generation: number, evidenceRef: string, now: string): DeliveryRow | null {    void evidenceRef;
     const info = this.#db
       .prepare(
         `UPDATE coordination_deliveries
