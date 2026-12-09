@@ -25,7 +25,7 @@ afterEach(() => {
 
 describe('fetchTasks', () => {
   it('builds the list query from project and phase', async () => {
-    const fetchMock = vi.fn(async () => jsonResponse(200, []));
+    const fetchMock = vi.fn(async (_url: string, _init?: RequestInit) => jsonResponse(200, []));
     vi.stubGlobal('fetch', fetchMock);
     await fetchTasks({ project: 'TaskFlow', phase: 3 });
     expect(fetchMock.mock.calls[0]?.[0]).toBe('/api/tasks?project=TaskFlow&phase=3');
@@ -45,13 +45,13 @@ describe('fetchTasks', () => {
       updated_at: '2026-12-07T10:00:00.000Z',
       blocked_by: [],
     };
-    vi.stubGlobal('fetch', vi.fn(async () => jsonResponse(200, [item])));
+    vi.stubGlobal('fetch', vi.fn(async (_url: string, _init?: RequestInit) => jsonResponse(200, [item])));
     await expect(fetchTasks({ project: 'TaskFlow', phase: 0 })).resolves.toEqual([item]);
   });
 
   it('sends the human bearer token on every task read', async () => {
     setHumanToken('tok-human');
-    const fetchMock = vi.fn(async () => jsonResponse(200, {}));
+    const fetchMock = vi.fn(async (_url: string, _init?: RequestInit) => jsonResponse(200, {}));
     vi.stubGlobal('fetch', fetchMock);
 
     await fetchTaskMeta();
@@ -70,7 +70,7 @@ describe('fetchTasks', () => {
 
 describe('fetchTaskMeta / fetchTaskCounts', () => {
   it('reads the fixed paths', async () => {
-    const fetchMock = vi.fn(async () => jsonResponse(200, {}));
+    const fetchMock = vi.fn(async (_url: string, _init?: RequestInit) => jsonResponse(200, {}));
     vi.stubGlobal('fetch', fetchMock);
     await fetchTaskMeta();
     await fetchTaskCounts();

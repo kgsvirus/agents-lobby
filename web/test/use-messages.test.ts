@@ -222,8 +222,16 @@ describe('initial load failure', () => {
     handler = () => ({ body: page([row(1)]) });
     act(() => result.current.retry());
 
-    await waitFor(() => expect(result.current.failed).toBe(false), { timeout: 5000 });
-    expect(result.current.feed.ready).toBe(true);
+    // Wait for the recovered state, not for the intermediate flag: retry()
+    // clears `failed` before the request settles, so asserting it alone races
+    // the fetch (the flake). `ready` is the real recovery signal.
+    await waitFor(
+      () => {
+        expect(result.current.failed).toBe(false);
+        expect(result.current.feed.ready).toBe(true);
+      },
+      { timeout: 5000 },
+    );
     expect(result.current.feed.messages.map((m) => m.id)).toEqual([1]);
   });
 });
