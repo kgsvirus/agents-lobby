@@ -216,6 +216,9 @@ export class TaskService {
     if (role === 'human') {
       throw new AppError(409, 'immutable_role', 'the human role always carries every capability');
     }
+    if (role === 'system') {
+      throw new AppError(409, 'immutable_role', 'the system role is fixed at read and comment');
+    }
     if (!ROLE_PATTERN.test(role) || Object.hasOwn(Object.prototype, role)) {
       throw new AppError(400, 'validation_error', `role ${role} is not a valid role name`);
     }

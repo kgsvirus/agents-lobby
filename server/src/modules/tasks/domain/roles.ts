@@ -5,6 +5,7 @@
 export const KNOWN_ROLES = [
   'human',
   'boss',
+  'system',
   'coordinator',
   'scrum-master',
   'product-architect',

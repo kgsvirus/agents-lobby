@@ -257,6 +257,7 @@ export function SettingsDialog({
           <section className="flex flex-col gap-3">
             {roles.map((row) => {
               const checked = drafts[row.role] ?? row.capabilities;
+              const locked = row.role === 'human' || row.role === 'system';
               return (
                 <div
                   key={row.role}
@@ -264,14 +265,17 @@ export function SettingsDialog({
                   aria-label={row.role}
                   className="flex flex-col gap-1.5"
                 >
-                  <span className="text-sm font-medium">{row.role}</span>
+                  <span className="text-sm font-medium">
+                    {row.role}
+                    {locked ? ' (immutable)' : ''}
+                  </span>
                   <div className="flex flex-wrap gap-x-4 gap-y-1.5 pl-4">
                     {CAPABILITIES.map((capability) => (
                       <label key={capability} className="flex items-center gap-1.5 text-xs">
                         <Checkbox
                           aria-label={capability}
                           checked={checked.includes(capability)}
-                          disabled={saving}
+                          disabled={saving || locked}
                           onCheckedChange={() => toggleCapability(row, capability)}
                         />
                         {capability}

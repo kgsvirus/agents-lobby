@@ -9,18 +9,20 @@ import type { Capability } from '../domain/capabilities.js';
 
 export interface Caller {
   name: string;
-  kind: 'human' | 'boss' | 'agent';
+  kind: 'human' | 'boss' | 'agent' | 'system';
   role: string | null;
   /** Agent membership (registered project names). Null = unrestricted
-   *  (human/boss). An agent with an empty set is refused everywhere. */
+   *  (human/boss/system). An agent with an empty set is refused everywhere. */
   projects?: readonly string[] | null;
 }
 
 /** The matrix row a caller resolves through. Agents resolve only through the
  *  registry role (a role-less agent gets null, so it fails closed); humans and
  *  the boss carry their role on the identity (the open caller is named
- *  `local` but acts as the seeded `human` role). */
+ *  `local` but acts as the seeded `human` role). The system actor always
+ *  resolves through its fixed `system` role. */
 export function roleOfCaller(caller: Caller): string | null {
+  if (caller.kind === 'system') return 'system';
   return caller.kind === 'agent' ? caller.role : caller.role ?? caller.name;
 }
 

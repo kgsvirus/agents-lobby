@@ -54,7 +54,7 @@ export type TaskEventKind =
 export interface NewTaskEvent {
   taskId: number;
   actor: string;
-  actorKind: 'human' | 'boss' | 'agent';
+  actorKind: 'human' | 'boss' | 'agent' | 'system';
   kind: TaskEventKind;
   field?: string | null;
   oldValue?: string | null;

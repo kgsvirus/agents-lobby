@@ -16,7 +16,11 @@ describe('task schema and seeds', () => {
     expect(tags.map((t) => t.name)).toEqual(['api', 'docs', 'infra', 'qa', 'spec', 'ui']);
 
     const count = sqlite.prepare('SELECT COUNT(*) AS n FROM role_permissions').get() as { n: number };
-    expect(count.n).toBe(6 + 6 + 6 + 6 + 4 + 4 + 4 + 3);
+    expect(count.n).toBe(6 + 6 + 6 + 6 + 4 + 4 + 4 + 3 + 2);
+    const system = sqlite
+      .prepare("SELECT capability FROM role_permissions WHERE role = 'system' ORDER BY capability")
+      .all() as Array<{ capability: string }>;
+    expect(system.map((r) => r.capability)).toEqual(['comment', 'read']);
   });
 
   it('does not re-seed a role the human has emptied', () => {

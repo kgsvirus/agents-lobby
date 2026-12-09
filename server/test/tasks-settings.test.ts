@@ -238,6 +238,7 @@ describe('settings', () => {
       expect(rows.map((row) => row.role)).toEqual([
         'human',
         'boss',
+        'system',
         'coordinator',
         'scrum-master',
         'product-architect',
@@ -248,6 +249,7 @@ describe('settings', () => {
       ]);
       const byRole = Object.fromEntries(rows.map((row) => [row.role, row.capabilities]));
       expect(byRole.human).toEqual(['read', 'create', 'update', 'assign', 'move', 'comment']);
+      expect(byRole.system).toEqual(['read', 'comment']);
       expect(byRole.developer).toEqual(['read', 'update', 'move', 'comment']);
       expect(byRole['devops-maintainer']).toEqual(['read', 'move', 'comment']);
       expect(byRole.designer).toEqual([]);
@@ -320,6 +322,26 @@ describe('settings', () => {
         'move',
         'comment',
       ]);
+    } finally {
+      await app.close();
+    }
+  });
+
+  it('lists the system role as read and comment only, and refuses to edit it', async () => {
+    const { app } = await setupApp();
+    try {
+      await app.ready();
+      const system = (await roles(app)).find((row) => row.role === 'system');
+      expect(system?.capabilities).toEqual(['read', 'comment']);
+
+      const refused = await app.inject({
+        method: 'PUT',
+        url: '/api/settings/roles/system',
+        headers: auth('tok-human'),
+        payload: { capabilities: ['read', 'assign'] },
+      });
+      expect(refused.statusCode).toBe(409);
+      expect(refused.json().error.code).toBe('immutable_role');
     } finally {
       await app.close();
     }
