@@ -122,6 +122,9 @@ an agents sync wipe every registered project. The registry is its own table.
 - No foreign key from `tasks.project`: the column already stores a name string,
   and this change does not rewrite task rows. Integrity is enforced by the
   service (create refuses unregistered projects).
+  **Superseded 2026-12-09 by migration 0009:** `tasks` now stores `project_id`
+  with a foreign key to `registered_projects`; the API still serves `project`
+  as the name.
 - No rename in this version, so `name` is written once.
 
 ## 8. Seed and the lobby root path
@@ -267,7 +270,7 @@ Web (existing render + fetch-stub harness):
 - Heuristic worktree detection (` .git` file vs directory) - unnecessary once
   registration is manual.
 - Registering a folder outside `projects/` other than the lobby root.
-- `tasks.project` as an id with a foreign key.
+- `tasks.project` as an id with a foreign key. (Delivered in migration 0009, 2026-12-09.)
 
 ## 16. Decisions taken while writing this (mine, not the human's)
 
