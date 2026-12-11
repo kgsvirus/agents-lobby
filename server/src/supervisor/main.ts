@@ -17,6 +17,7 @@ import { fileURLToPath } from 'node:url';
 import {
   backoffMs,
   isShortExit,
+  PROBE_TIMEOUT_MS,
   readinessFailed,
   READINESS_FAILURE_LIMIT,
   shouldGiveUp,
@@ -33,7 +34,6 @@ if (!Number.isInteger(PORT) || PORT < 1 || PORT > 65_535) {
   process.exit(1);
 }
 const PROBE_MS = 10_000;
-const PROBE_TIMEOUT_MS = 2_000;
 const KILL_GRACE_MS = 5_000;
 const READY_URL = `http://${HOST}:${PORT}/api/ready`;
 const repoRoot = fileURLToPath(new URL('../../../', import.meta.url));

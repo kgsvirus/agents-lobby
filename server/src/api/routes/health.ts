@@ -21,8 +21,8 @@ export function healthRoutes(app: FastifyInstance, opts: HealthRoutesOptions): v
     try {
       // Synchronous on purpose: better-sqlite3 is synchronous, and the probe
       // either returns or throws. A wedged native call blocks this route;
-      // the supervisor's 2 s request abort still catches that, a human
-      // watching the endpoint does not. No timer is invented here.
+      // the supervisor's request abort (PROBE_TIMEOUT_MS, 5 s) still catches
+      // that, a human watching the endpoint does not. No timer is invented here.
       opts.ping();
       return { status: 'ok' };
     } catch {

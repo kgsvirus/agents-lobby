@@ -4,6 +4,19 @@
 /** Consecutive failed readiness probes before the child is restarted. */
 export const READINESS_FAILURE_LIMIT = 2;
 
+/**
+ * Abort after this long when probing /api/ready. 5 s matches the SQLite busy
+ * timeout, because /api/ready is a synchronous read that can wait the full
+ * timeout behind a writer; a 2 s probe killed healthy servers whenever a read
+ * queued.
+ *
+ * Boundary, not a guarantee: a read that consumes the whole 5 s busy timeout
+ * still loses that probe, and two consecutive losses terminate the child. This
+ * value removes the observed false restarts from short contention; it does not
+ * make the probe immune to a busy database.
+ */
+export const PROBE_TIMEOUT_MS = 5_000;
+
 /** Delay before each restart attempt, capped at 30 s. */
 const BACKOFF_MS = [1_000, 2_000, 5_000, 10_000, 30_000] as const;
 

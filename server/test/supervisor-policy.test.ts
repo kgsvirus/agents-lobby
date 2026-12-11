@@ -4,6 +4,7 @@ import {
   backoffMs,
   HEALTHY_RESET_MS,
   isShortExit,
+  PROBE_TIMEOUT_MS,
   readinessFailed,
   READINESS_FAILURE_LIMIT,
   shouldGiveUp,
@@ -12,6 +13,13 @@ import {
 } from '../src/supervisor/policy.js';
 
 describe('supervisor policy', () => {
+  it('keeps the readiness probe timeout at 5 s', () => {
+    // A 2 s probe aborted healthy servers whenever /api/ready waited on a
+    // writer; the probe timeout must stay above that. See policy.ts for the
+    // boundary this value does not remove.
+    expect(PROBE_TIMEOUT_MS).toBe(5_000);
+  });
+
   it('restarts only after the configured readiness failure streak', () => {
     expect(readinessFailed(0)).toBe(false);
     for (let n = 1; n < READINESS_FAILURE_LIMIT; n += 1) expect(readinessFailed(n)).toBe(false);
