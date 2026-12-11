@@ -175,6 +175,8 @@ describe('task counts and meta', () => {
         'assign',
         'move',
         'comment',
+        'plan',
+        'approve',
       ]);
 
       // The developer role carries a subset, returned in canonical order.

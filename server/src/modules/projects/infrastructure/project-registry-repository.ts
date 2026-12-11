@@ -7,6 +7,8 @@ import type { ProjectRegistry, RegisteredProject } from '../application/ports.js
 const REGISTERED_COLS = 'id, name, path';
 
 export class ProjectRegistryRepository implements ProjectRegistry {
+  readonly #db: Database.Database;
+  readonly #insertCounterStmt: Database.Statement;
   readonly #allStmt: Database.Statement;
   readonly #namesStmt: Database.Statement;
   readonly #countStmt: Database.Statement;
@@ -18,6 +20,10 @@ export class ProjectRegistryRepository implements ProjectRegistry {
   readonly #removeStmt: Database.Statement;
 
   constructor(db: Database.Database) {
+    this.#db = db;
+    this.#insertCounterStmt = db.prepare(
+      'INSERT OR IGNORE INTO project_counters (project_id, next_item_number, next_sprint_number) VALUES (?, 1, 1)',
+    );
     this.#allStmt = db.prepare(`SELECT ${REGISTERED_COLS} FROM registered_projects ORDER BY name`);
     this.#namesStmt = db.prepare('SELECT name FROM registered_projects ORDER BY name');
     this.#countStmt = db.prepare('SELECT COUNT(*) AS n FROM registered_projects');
@@ -65,14 +71,23 @@ export class ProjectRegistryRepository implements ProjectRegistry {
   }
 
   insert(row: { name: string; path: string; createdBy: string; createdAt: string }): number {
-    const r = this.#insertStmt.run(row.name, row.path, row.createdAt, row.createdBy);
-    return Number(r.lastInsertRowid);
+    return this.#db.transaction(() => {
+      const r = this.#insertStmt.run(row.name, row.path, row.createdAt, row.createdBy);
+      const id = Number(r.lastInsertRowid);
+      this.#insertCounterStmt.run(id);
+      return id;
+    })();
   }
 
   /** Insert unless the name/path is already registered; true when a row was
    *  written. Startup seeding uses this so two racing processes cannot crash. */
   insertIgnore(row: { name: string; path: string; createdBy: string; createdAt: string }): boolean {
-    return this.#insertIgnoreStmt.run(row.name, row.path, row.createdAt, row.createdBy).changes > 0;
+    return this.#db.transaction(() => {
+      const r = this.#insertIgnoreStmt.run(row.name, row.path, row.createdAt, row.createdBy);
+      if (r.changes === 0) return false;
+      this.#insertCounterStmt.run(Number(r.lastInsertRowid));
+      return true;
+    })();
   }
 
   remove(id: number): boolean {

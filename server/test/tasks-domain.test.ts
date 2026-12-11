@@ -23,8 +23,17 @@ describe('task domain vocabulary', () => {
     expect(isPhase(-1)).toBe(false);
   });
 
-  it('lists the six capabilities', () => {
-    expect(CAPABILITIES).toEqual(['read', 'create', 'update', 'assign', 'move', 'comment']);
+  it('lists the eight capabilities', () => {
+    expect(CAPABILITIES).toEqual([
+      'read',
+      'create',
+      'update',
+      'assign',
+      'move',
+      'comment',
+      'plan',
+      'approve',
+    ]);
   });
 });
 

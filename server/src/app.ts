@@ -41,6 +41,21 @@ import { TaskRepository } from './modules/tasks/infrastructure/task-repository.j
 import { TaskService } from './modules/tasks/application/task-service.js';
 import { tasksRoutes } from './modules/tasks/presentation/routes.js';
 import { seedTaskDefaults } from './modules/tasks/infrastructure/seed.js';
+import { BacklogRepository } from './modules/planning/infrastructure/backlog-repository.js';
+import { SprintRepository } from './modules/planning/infrastructure/sprint-repository.js';
+import { PlanningService } from './modules/planning/application/planning-service.js';
+import { SprintService } from './modules/planning/application/sprint-service.js';
+import { ReviewService } from './modules/planning/application/review-service.js';
+import { ReviewRepository } from './modules/planning/infrastructure/review-repository.js';
+import { planningRoutes } from './modules/planning/presentation/routes.js';
+import { sprintRoutes } from './modules/planning/presentation/sprint-routes.js';
+import { reviewRoutes } from './modules/planning/presentation/review-routes.js';
+import { ApprovalRepository } from './modules/approvals/infrastructure/approval-repository.js';
+import { ApprovalService } from './modules/approvals/application/approval-service.js';
+import { approvalRoutes } from './modules/approvals/presentation/routes.js';
+import { ReportingRepository } from './modules/reporting/infrastructure/reporting-repository.js';
+import { ReportingService } from './modules/reporting/application/reporting-service.js';
+import { reportingRoutes } from './modules/reporting/presentation/routes.js';
 import { createCoordinationModule, type CoordinationModule } from './modules/coordination/coordination-module.js';
 import { CoordinationDeliveryService } from './modules/coordination/application/delivery-service.js';
 import { CoordinationCorrelationService } from './modules/coordination/application/correlation-service.js';
@@ -209,8 +224,29 @@ export function buildApp(config: AppConfig, options: BuildAppOptions = {}): Fast
   });
   app.register(agentsRoutes, { service: agentsService });
   // One task store per process: the tasks service and the projects routes'
-  // capability matrix read the same repository.
+  // capability matrix read the same repository. The backlog store joins it for
+  // the project-removal planning guard.
   const taskStore = new TaskRepository(sqlite);
+  const backlog = new BacklogRepository(sqlite);
+  const sprints = new SprintRepository(sqlite);
+  const approvalStore = new ApprovalRepository(sqlite);
+  const reviewStore = new ReviewRepository(sqlite);
+  const isBossPrincipal = (name: string): boolean => {
+    try {
+      return registry.readSync().boss?.name === name;
+    } catch {
+      return false;
+    }
+  };
+  const isKnownPrincipal = (name: string): boolean => {
+    if (name === 'human') return true;
+    try {
+      const snapshot = registry.readSync();
+      return snapshot.boss?.name === name || snapshot.agents.some((agent) => agent.name === name);
+    } catch {
+      return false;
+    }
+  };
   // Membership is resolved per request from the registry (like the role), so a
   // projects[] edit applies on the next request. The startup scan logs one
   // warning per bad association instead of one per request.
@@ -232,6 +268,8 @@ export function buildApp(config: AppConfig, options: BuildAppOptions = {}): Fast
       reader: readLocalProjects,
       registry: projectRegistry,
       taskCount: (project) => taskStore.countByProject(project),
+      planningCount: (project) => backlog.countByProject(project),
+      sprintCount: (project) => sprints.countByProject(project),
     }),
     principals: config.peerAuth,
     sessions,
@@ -242,9 +280,71 @@ export function buildApp(config: AppConfig, options: BuildAppOptions = {}): Fast
   // Tasks ride the same sqlite handle as the bus, so a task row, its event rows
   // and its bus event commit or roll back together. Roles come from the
   // registry, re-read per request like the rest of the app.
+  const planning = new PlanningService({
+    store: backlog,
+    listProjects: async () => projectRegistry.all(),
+    // 0014 links tasks to backlog items; the completion gate reads the real
+    // linked tasks inside the done() write transaction.
+    linkedTasksOf: (itemId) => taskStore.linkedTasksOf(itemId),
+    // Sprint memberships are real rows in 0013: an open membership blocks the
+    // backlog drop/reopen lifecycle.
+    membershipsOf: (itemId) => backlog.membershipsOf(itemId),
+  });
+  app.register(planningRoutes, {
+    service: planning,
+    principals: config.peerAuth,
+    sessions,
+    authToken: config.authToken,
+    agentAccess,
+  });
+  const sprintService = new SprintService({
+    store: sprints,
+    backlog,
+    listProjects: async () => projectRegistry.all(),
+  });
+  app.register(sprintRoutes, {
+    service: sprintService,
+    principals: config.peerAuth,
+    sessions,
+    authToken: config.authToken,
+    agentAccess,
+  });
+  const reviewService = new ReviewService({
+    store: reviewStore,
+    sprints,
+    backlog,
+    isKnownPrincipal,
+  });
+  app.register(reviewRoutes, {
+    service: reviewService,
+    principals: config.peerAuth,
+    sessions,
+    authToken: config.authToken,
+    agentAccess,
+  });
+  const approvalService = new ApprovalService({ store: approvalStore, isBoss: isBossPrincipal });
+  app.register(approvalRoutes, {
+    service: approvalService,
+    principals: config.peerAuth,
+    sessions,
+    authToken: config.authToken,
+    agentAccess,
+  });
+  const reportingService = new ReportingService({
+    store: new ReportingRepository(sqlite),
+    listProjects: async () => projectRegistry.all(),
+  });
+  app.register(reportingRoutes, {
+    service: reportingService,
+    principals: config.peerAuth,
+    sessions,
+    authToken: config.authToken,
+    agentAccess,
+  });
   const tasks = new TaskService({
     store: taskStore,
     bus,
+    approvals: approvalStore,
     listProjects: async () => projectRegistry.all(),
     listAgentRoles: () => [
       ...new Set(

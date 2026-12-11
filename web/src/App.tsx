@@ -287,6 +287,7 @@ export default function App() {
               lastActivity={lastActivity}
               globalOffline={offline}
               reloadKey={reloadKey}
+              capabilities={meta?.capabilities ?? []}
             />
             <AddProjectDialog
               open={addOpen}

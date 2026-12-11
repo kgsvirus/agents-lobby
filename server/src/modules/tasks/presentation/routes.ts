@@ -38,6 +38,8 @@ const createBodySchema = z.object({
   assignee: z.string().trim().min(1).nullable().optional(),
   tag_id: z.number().int().positive().nullable().optional(),
   external_ref: z.string().min(1).nullable().optional(),
+  backlog_item_id: z.number().int().positive().nullable().optional(),
+  implementation_ref: z.string().nullable().optional(),
   dependencies: z.array(dependencySchema).optional(),
 });
 
@@ -53,6 +55,8 @@ const patchBodySchema = z
     assignee: z.string().trim().min(1).nullable().optional(),
     tag_id: z.number().int().positive().nullable().optional(),
     phase: z.number().int().optional(),
+    backlog_item_id: z.number().int().positive().nullable().optional(),
+    implementation_ref: z.string().nullable().optional(),
   })
   .strict();
 
@@ -79,6 +83,8 @@ const roleParamsSchema = z.object({
 
 const roleBodySchema = z.object({
   capabilities: z.array(z.string()),
+  /** The client's known vocabulary; absent on an old cached bundle (D8). */
+  vocabulary: z.array(z.string()).optional(),
 });
 
 export interface TasksRoutesOptions extends CallerHookOptions {
@@ -128,6 +134,8 @@ export function tasksRoutes(app: FastifyInstance, opts: TasksRoutesOptions): voi
       assignee: body.assignee,
       tagId: body.tag_id,
       externalRef: body.external_ref,
+      backlogItemId: body.backlog_item_id,
+      implementationRef: body.implementation_ref,
       dependencies: body.dependencies?.map((dependency) => ({
         dependsOnTaskId: dependency.depends_on_task_id,
         gateStatus: dependency.gate_status,
@@ -155,6 +163,8 @@ export function tasksRoutes(app: FastifyInstance, opts: TasksRoutesOptions): voi
     if (body.assignee !== undefined) patch.assignee = body.assignee;
     if (body.tag_id !== undefined) patch.tagId = body.tag_id;
     if (body.phase !== undefined) patch.phase = body.phase;
+    if (body.backlog_item_id !== undefined) patch.backlogItemId = body.backlog_item_id;
+    if (body.implementation_ref !== undefined) patch.implementationRef = body.implementation_ref;
     return opts.service.updateTask(request.caller!, id, patch);
   });
 
@@ -221,6 +231,6 @@ export function tasksRoutes(app: FastifyInstance, opts: TasksRoutesOptions): voi
   app.put('/api/settings/roles/:role', { preHandler: [preHandler, humanOnly] }, async (request) => {
     const { role } = roleParamsSchema.parse(request.params);
     const body = roleBodySchema.parse(request.body);
-    return opts.service.setRoleCapabilities(request.caller!, role, body.capabilities);
+    return opts.service.setRoleCapabilities(request.caller!, role, body.capabilities, body.vocabulary);
   });
 }

@@ -3,24 +3,48 @@
 import { useEffect, useState } from 'react';
 import { ChevronDown } from 'lucide-react';
 import { Button } from './ui/button';
-import type { TaskListItem } from '../lib/tasks';
+import { ApprovalPanel } from './ApprovalPanel';
+import { fetchBacklog, type BacklogItem } from '../lib/backlog';
+import { updateTask, type TaskListItem } from '../lib/tasks';
 
 const assigneeOf = (item: TaskListItem): string => item.assignee ?? 'Unassigned';
 const tagOf = (item: TaskListItem): string => item.tag?.name ?? 'No tag';
 
+const linkLabel = (item: TaskListItem): string => {
+  const link = item.backlog_item;
+  if (link === null) return 'No backlog link';
+  const sprint = link.sprint === null ? '' : ` · Sprint #${link.sprint.number} ${link.sprint.name}`;
+  return `Backlog #${link.number} ${link.title}${sprint}`;
+};
+
 // Flow board for one phase: columns come from the meta statuses, cards from
-// the real task list. Presentational - no drag, no forms, no click-through.
+// the real task list. A card shows its backlog link; a caller with `update`
+// may link or unlink it to a same-project backlog item.
 export function FlowBoard({
   phaseIndex,
   phaseLabel,
   statuses,
   items,
+  project,
+  capabilities = [],
+  onChanged,
 }: {
   phaseIndex: number;
   phaseLabel: string;
   statuses: string[];
   items: TaskListItem[];
+  project: string;
+  capabilities?: string[];
+  /** A successful link change asks the owner to refetch tasks and panels. */
+  onChanged?: () => void;
 }) {
+  const canUpdate = capabilities.includes('update');
+  const [backlog, setBacklog] = useState<BacklogItem[]>([]);
+  const [editing, setEditing] = useState<number | null>(null);
+  const [approvalsFor, setApprovalsFor] = useState<number | null>(null);
+  const [selectedLink, setSelectedLink] = useState('');
+  const [linkError, setLinkError] = useState('');
+  const [linkBusy, setLinkBusy] = useState(false);
   const [query, setQuery] = useState('');
   const [panel, setPanel] = useState(false);
   // Hidden facets rather than selected ones: a facet that appears later (a new
@@ -61,6 +85,37 @@ export function FlowBoard({
     document.addEventListener('keydown', onKey);
     return () => document.removeEventListener('keydown', onKey);
   }, [panel]);
+
+  useEffect(() => {
+    if (!canUpdate) return;
+    let live = true;
+    fetchBacklog(project)
+      .then((next) => {
+        if (live) setBacklog(next);
+      })
+      .catch(() => {
+        // A failed candidate read leaves the editor with "No link" only.
+      });
+    return () => {
+      live = false;
+    };
+  }, [project, canUpdate]);
+
+  const saveLink = async (item: TaskListItem): Promise<void> => {
+    setLinkBusy(true);
+    setLinkError('');
+    try {
+      await updateTask(item.id, {
+        backlog_item_id: selectedLink === '' ? null : Number(selectedLink),
+      });
+      setEditing(null);
+      onChanged?.();
+    } catch (err) {
+      setLinkError(err instanceof Error ? err.message : 'Could not update the link');
+    } finally {
+      setLinkBusy(false);
+    }
+  };
 
   const clear = () => {
     setQuery('');
@@ -202,6 +257,10 @@ export function FlowBoard({
                       {it.title}
                     </p>
                     <p className="mt-0.5 text-[10.5px] text-muted-foreground">{assigneeOf(it)}</p>
+                    <p className="mt-0.5 text-[10.5px] text-muted-foreground">{linkLabel(it)}</p>
+                    <p className="mt-0.5 text-[10.5px] text-muted-foreground">
+                      Approval: {it.approval.decision ?? 'none'} · revision {it.approval.revision}
+                    </p>
                     <div className="mt-1.5 flex flex-wrap items-center gap-1">
                       {it.tag !== null && (
                         <span className="inline-block rounded-full border border-border px-1.5 text-[9.5px] text-muted-foreground">
@@ -217,6 +276,82 @@ export function FlowBoard({
                         </span>
                       )}
                     </div>
+                    <div className="mt-1 flex flex-wrap items-center gap-1">
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        aria-label={`Review approvals ${it.title}`}
+                        className="h-6 px-1.5 text-[10.5px]"
+                        onClick={() => setApprovalsFor(approvalsFor === it.id ? null : it.id)}
+                      >
+                        Approvals
+                      </Button>
+                      {canUpdate && (
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          aria-label={`Link backlog ${it.title}`}
+                          className="h-6 px-1.5 text-[10.5px]"
+                          onClick={() => {
+                            setEditing(it.id);
+                            setSelectedLink(it.backlog_item_id === null ? '' : String(it.backlog_item_id));
+                            setLinkError('');
+                          }}
+                        >
+                          Link
+                        </Button>
+                      )}
+                    </div>
+                    {approvalsFor === it.id && (
+                      <ApprovalPanel
+                        taskId={it.id}
+                        taskTitle={it.title}
+                        capabilities={capabilities}
+                        onChanged={onChanged}
+                      />
+                    )}
+                    {editing === it.id && (
+                      <div className="mt-1 flex flex-col gap-1">
+                        <select
+                          aria-label={`Backlog item for ${it.title}`}
+                          className="h-7 rounded-md border border-border bg-background px-1.5 text-[10.5px]"
+                          value={selectedLink}
+                          onChange={(event) => setSelectedLink(event.target.value)}
+                        >
+                          <option value="">No link</option>
+                          {backlog.map((candidate) => (
+                            <option key={candidate.id} value={String(candidate.id)}>
+                              #{candidate.number} {candidate.title}
+                              {candidate.sprint !== null
+                                ? ` · Sprint #${candidate.sprint.number} ${candidate.sprint.name}`
+                                : ''}
+                            </option>
+                          ))}
+                        </select>
+                        <div className="flex items-center gap-1">
+                          <Button
+                            size="sm"
+                            aria-label={`Save backlog link ${it.title}`}
+                            className="h-6 px-1.5 text-[10.5px]"
+                            disabled={linkBusy}
+                            onClick={() => void saveLink(it)}
+                          >
+                            Save link
+                          </Button>
+                          <Button
+                            size="sm"
+                            variant="ghost"
+                            className="h-6 px-1.5 text-[10.5px]"
+                            onClick={() => setEditing(null)}
+                          >
+                            Cancel
+                          </Button>
+                        </div>
+                        {linkError !== '' && (
+                          <p className="text-[10px] text-destructive">{linkError}</p>
+                        )}
+                      </div>
+                    )}
                   </div>
                 ))
               )}

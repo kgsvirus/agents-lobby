@@ -1,5 +1,14 @@
 import type { Status } from './statuses.js';
 
+/** The backlog item a task is linked to, with the sprint that currently
+ *  schedules it (an open membership), when any. */
+export interface TaskBacklogLink {
+  id: number;
+  number: number;
+  title: string;
+  sprint: { id: number; number: number; name: string; status: string } | null;
+}
+
 export interface TaskRecord {
   id: number;
   /** Storage identity (registered_projects.id) - added in 0009. */
@@ -13,6 +22,14 @@ export interface TaskRecord {
   status: Status;
   tagId: number | null;
   externalRef: string | null;
+  backlogItemId: number | null;
+  /** The linked item's display/context data, joined on every read. */
+  backlogItem: TaskBacklogLink | null;
+  /** The revision-bound approval pair. */
+  revision: number;
+  implementationRef: string | null;
+  implementationRefNorm: string;
+  createdBy: string | null;
   createdAt: string;
   updatedAt: string;
 }
@@ -25,6 +42,9 @@ export interface NewTask {
   assignee?: string | null;
   tagId?: number | null;
   externalRef?: string | null;
+  backlogItemId?: number | null;
+  implementationRef?: string | null;
+  createdBy?: string | null;
 }
 
 export interface TaskFilter {

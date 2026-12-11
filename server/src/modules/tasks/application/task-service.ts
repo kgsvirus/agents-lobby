@@ -11,8 +11,8 @@ import { createsCycle, gateSatisfied, isForwardMove, unsatisfiedGates } from '..
 import { PHASES, isPhase } from '../domain/phases.js';
 import { KNOWN_ROLES } from '../domain/roles.js';
 import { STATUSES, type Status } from '../domain/statuses.js';
-import type { TaskEventRecord, TaskFilter, TaskRecord, Tag } from '../domain/task.js';
-import type { TaskCounts, TaskPatch, TaskStore } from './ports.js';
+import type { TaskBacklogLink, TaskEventRecord, TaskFilter, TaskRecord, Tag } from '../domain/task.js';
+import type { TaskApprovalGate, TaskCounts, TaskPatch, TaskStore } from './ports.js';
 import { capabilitiesOf, requireCapability, requireHuman, requireProjectAccess, type Caller } from './caller.js';
 
 /** Roles are persisted as-is, so only a safe slug is accepted: the pattern
@@ -35,6 +35,18 @@ export interface TaskListItem {
   assignee: string | null;
   status: Status;
   tag: Tag | null;
+  backlog_item_id: number | null;
+  backlog_item: TaskBacklogLink | null;
+  revision: number;
+  implementation_ref: string | null;
+  implementation_ref_norm: string;
+  /** The current pair's latest decision; null when the pair is undecided. */
+  approval: {
+    revision: number;
+    implementation_ref_norm: string;
+    decision: 'approved' | 'rejected' | 'bypass' | null;
+    bypass_kind: string | null;
+  };
   created_at: string;
   updated_at: string;
   blocked_by: BlockedBy[];
@@ -96,12 +108,16 @@ export interface CreateTaskInput {
   assignee?: string | null;
   tagId?: number | null;
   externalRef?: string | null;
+  backlogItemId?: number | null;
+  implementationRef?: string | null;
   dependencies?: readonly NewDependency[];
 }
 
 export interface TaskServiceDeps {
   readonly store: TaskStore;
   readonly bus: EventBus;
+  /** The approvals module's pair/overall lookup for the Done gate. */
+  readonly approvals: TaskApprovalGate;
   /** Registered projects, for name -> id resolution at create. */
   readonly listProjects: () => Promise<ReadonlyArray<{ id: number; name: string }>>;
   /** Unique non-empty roles the registry carries, so a new one can be granted. */
@@ -111,12 +127,14 @@ export interface TaskServiceDeps {
 export class TaskService {
   readonly #store: TaskStore;
   readonly #bus: EventBus;
+  readonly #approvals: TaskApprovalGate;
   readonly #listProjects: () => Promise<ReadonlyArray<{ id: number; name: string }>>;
   readonly #listAgentRoles: () => string[];
 
   constructor(deps: TaskServiceDeps) {
     this.#store = deps.store;
     this.#bus = deps.bus;
+    this.#approvals = deps.approvals;
     this.#listProjects = deps.listProjects;
     this.#listAgentRoles = deps.listAgentRoles;
   }
@@ -192,7 +210,9 @@ export class TaskService {
   }
 
   /** KNOWN_ROLES, stored matrix rows, and registry roles: one row per role
-   *  (capabilities `[]` for a role with no stored rows). */
+   *  (capabilities `[]` for a role with no stored rows). Known capabilities are
+   *  returned in the canonical vocabulary order; an unknown legacy pair keeps
+   *  its stored position at the end. */
   async roles(caller: Caller): Promise<RoleRow[]> {
     requireHuman(caller);
     const matrix = this.#store.roles();
@@ -201,8 +221,12 @@ export class TaskService {
     for (const role of [...KNOWN_ROLES, ...Object.keys(matrix), ...this.#listAgentRoles()]) {
       if (seen.has(role)) continue;
       seen.add(role);
-      const capabilities = Object.hasOwn(matrix, role) ? matrix[role] : [];
-      rows.push({ role, capabilities: capabilities ?? [] });
+      const stored = Object.hasOwn(matrix, role) ? matrix[role] ?? [] : [];
+      const capabilities = [
+        ...CAPABILITIES.filter((capability) => stored.includes(capability)),
+        ...stored.filter((capability) => !CAPABILITIES.includes(capability)),
+      ];
+      rows.push({ role, capabilities });
     }
     return rows;
   }
@@ -211,6 +235,7 @@ export class TaskService {
     caller: Caller,
     role: string,
     capabilities: readonly string[],
+    vocabulary?: readonly string[],
   ): Promise<RoleRow> {
     requireHuman(caller);
     if (role === 'human') {
@@ -229,8 +254,18 @@ export class TaskService {
         });
       }
     }
+    // Old clients send the six-capability vocabulary; reading their list as a
+    // revocation would silently strip `plan`. Refuse and change nothing (D8).
+    if (vocabulary === undefined || !CAPABILITIES.every((capability) => vocabulary.includes(capability))) {
+      throw new AppError(
+        409,
+        'client_outdated',
+        'the settings client is missing a server capability; reload before saving',
+        { vocabulary: [...CAPABILITIES] },
+      );
+    }
     const unique = [...new Set(capabilities)] as Capability[];
-    this.#store.setRoleCapabilities(role, unique);
+    this.#store.setRoleCapabilities(role, unique, caller.name);
     return { role, capabilities: unique };
   }
 
@@ -264,6 +299,15 @@ export class TaskService {
     }
 
     this.#bus.transaction((persist) => {
+      // Approval and authorisation history is RESTRICT-protected; refuse with
+      // the contract code instead of letting the FK surface as a 500.
+      if (this.#store.approvalAuditCount(id) > 0) {
+        throw new AppError(
+          409,
+          'task_has_approval_audit',
+          `task ${id} has approval or authorization audit rows`,
+        );
+      }
       for (const dependent of this.#store.dependentsOf(id)) {
         this.#store.insertEvent({
           taskId: dependent.id,
@@ -322,16 +366,45 @@ export class TaskService {
     }
 
     this.#bus.transaction((persist) => {
+      // Re-read inside the IMMEDIATE transaction: the gate decision must match
+      // the task state and approval pair at write time, not the pre-read.
+      const current = this.#store.findById(id);
+      if (current === null) {
+        throw new AppError(404, 'task_not_found', `task ${id} not found`);
+      }
+      if (current.status !== expected) {
+        throw new AppError(409, 'status_conflict', 'the task is no longer at the expected status', {
+          status: current.status,
+        });
+      }
+      if (isForwardMove(current.status, to)) {
+        const blockers = unsatisfiedGates(this.#store.dependenciesOf(id));
+        if (blockers.length > 0) {
+          throw new AppError(
+            409,
+            'blocked_by_dependency',
+            'an unsatisfied dependency gate blocks this move',
+            {
+              blockers: blockers.map((dep) => ({
+                task_id: dep.dependsOnTaskId,
+                status: dep.parentStatus,
+                gate_status: dep.gateStatus,
+              })),
+            },
+          );
+        }
+        if (to === 'Done') this.#assertApproval(current);
+      }
       this.#store.move(id, to);
       this.#store.insertEvent({
         taskId: id,
         actor: caller.name,
         actorKind: caller.kind,
         kind: 'moved',
-        oldValue: from,
+        oldValue: current.status,
         newValue: to,
       });
-      persist('task.moved', { taskId: id, from, to, actor: caller.name });
+      persist('task.moved', { taskId: id, from: current.status, to, actor: caller.name });
     });
 
     return this.#toListItem(this.#store.findById(id)!, this.#tagsById());
@@ -344,7 +417,9 @@ export class TaskService {
       patch.title !== undefined ||
       patch.description !== undefined ||
       patch.tagId !== undefined ||
-      patch.phase !== undefined;
+      patch.phase !== undefined ||
+      patch.backlogItemId !== undefined ||
+      patch.implementationRef !== undefined;
     if (patch.assignee !== undefined) this.#require(caller, 'assign');
     if (touchesOther || patch.assignee === undefined) this.#require(caller, 'update');
     if (patch.title !== undefined && (patch.title.length < 1 || patch.title.length > 200)) {
@@ -353,9 +428,11 @@ export class TaskService {
     if (patch.phase !== undefined && !isPhase(patch.phase)) {
       throw new AppError(400, 'validation_error', 'phase must be an integer from 0 to 7');
     }
+    this.#validateImplementationRef(patch.implementationRef);
     const task = this.#taskOr404(id);
     requireProjectAccess(caller, task.project);
     this.#assertTagExists(patch.tagId);
+    this.#assertBacklogItem(patch.backlogItemId, task.projectId);
 
     const changes: FieldChange[] = [];
     const applied: TaskPatch = {};
@@ -399,10 +476,29 @@ export class TaskService {
         newValue: String(patch.phase),
       });
     }
+    if (patch.backlogItemId !== undefined && patch.backlogItemId !== task.backlogItemId) {
+      applied.backlogItemId = patch.backlogItemId;
+      changes.push({
+        kind: 'updated',
+        field: 'backlog_item_id',
+        oldValue: task.backlogItemId === null ? null : String(task.backlogItemId),
+        newValue: patch.backlogItemId === null ? null : String(patch.backlogItemId),
+      });
+    }
+    if (patch.implementationRef !== undefined && patch.implementationRef !== task.implementationRef) {
+      applied.implementationRef = patch.implementationRef;
+      changes.push({
+        kind: 'updated',
+        field: 'implementation_ref',
+        oldValue: task.implementationRef,
+        newValue: patch.implementationRef,
+      });
+    }
 
     if (changes.length === 0) return this.#toListItem(task, this.#tagsById());
 
     this.#bus.transaction((persist) => {
+      // The single UPDATE carries the changes, revision + 1 and the norm.
       this.#store.update(id, applied);
       for (const change of changes) {
         this.#store.insertEvent({
@@ -569,6 +665,8 @@ export class TaskService {
       throw new AppError(400, 'validation_error', 'title must be 1 to 200 characters');
     }
     this.#assertTagExists(input.tagId);
+    this.#assertBacklogItem(input.backlogItemId, project.id);
+    this.#validateImplementationRef(input.implementationRef);
     const dependencies = this.#validatedDependencies(input.project, input.dependencies ?? []);
 
     let task: TaskRecord;
@@ -582,6 +680,9 @@ export class TaskService {
           assignee: input.assignee ?? null,
           tagId: input.tagId ?? null,
           externalRef: input.externalRef ?? null,
+          backlogItemId: input.backlogItemId ?? null,
+          implementationRef: input.implementationRef ?? null,
+          createdBy: caller.name,
         });
         this.#store.insertEvent({
           taskId: created.id,
@@ -683,6 +784,59 @@ export class TaskService {
     }
   }
 
+  #validateImplementationRef(value: string | null | undefined): void {
+    if (value === null || value === undefined) return;
+    if (value.trim() === '') {
+      throw new AppError(400, 'validation_error', 'implementation_ref must not be empty');
+    }
+  }
+
+  /** Done gate: the current pair needs an approved or bypass decision. The
+   *  overall latest only classifies the refusal (a pair change is stale). */
+  #assertApproval(task: TaskRecord): void {
+    const latest = this.#approvals.latestForPair(
+      task.id,
+      task.revision,
+      task.implementationRefNorm,
+    );
+    if (latest !== null && (latest.decision === 'approved' || latest.decision === 'bypass')) {
+      return;
+    }
+    const details = {
+      revision: task.revision,
+      implementation_ref_norm: task.implementationRefNorm,
+    };
+    if (latest !== null && latest.decision === 'rejected') {
+      throw new AppError(409, 'approval_rejected', 'the current pair was rejected', details);
+    }
+    const overall = this.#approvals.latestOverall(task.id);
+    if (
+      overall !== null &&
+      (overall.revision !== task.revision ||
+        overall.implementationRefNorm !== task.implementationRefNorm)
+    ) {
+      throw new AppError(409, 'approval_stale', 'the decision belongs to an older pair', details);
+    }
+    throw new AppError(409, 'approval_required', 'the current pair has no decision', details);
+  }
+
+  /** A link target must exist and belong to the task's project (T5 also enforces
+   *  this at the store; this keeps the refusal a clean 404/409). */
+  #assertBacklogItem(backlogItemId: number | null | undefined, projectId: number): void {
+    if (backlogItemId === null || backlogItemId === undefined) return;
+    const item = this.#store.backlogItemOf(backlogItemId);
+    if (item === null) {
+      throw new AppError(404, 'item_not_found', `backlog item ${backlogItemId} not found`);
+    }
+    if (item.projectId !== projectId) {
+      throw new AppError(
+        409,
+        'project_mismatch',
+        'the backlog item belongs to another project',
+      );
+    }
+  }
+
   #validatedDependencies(
     project: string,
     dependencies: readonly NewDependency[],
@@ -747,6 +901,11 @@ export class TaskService {
   }
 
   #toListItem(task: TaskRecord, tags: ReadonlyMap<number, Tag>): TaskListItem {
+    const latest = this.#approvals.latestForPair(
+      task.id,
+      task.revision,
+      task.implementationRefNorm,
+    );
     return {
       id: task.id,
       project: task.project,
@@ -756,6 +915,17 @@ export class TaskService {
       assignee: task.assignee,
       status: task.status,
       tag: task.tagId === null ? null : tags.get(task.tagId) ?? null,
+      backlog_item_id: task.backlogItemId,
+      backlog_item: task.backlogItem,
+      revision: task.revision,
+      implementation_ref: task.implementationRef,
+      implementation_ref_norm: task.implementationRefNorm,
+      approval: {
+        revision: task.revision,
+        implementation_ref_norm: task.implementationRefNorm,
+        decision: latest?.decision ?? null,
+        bypass_kind: latest?.bypassKind ?? null,
+      },
       created_at: task.createdAt,
       updated_at: task.updatedAt,
       blocked_by: this.#store

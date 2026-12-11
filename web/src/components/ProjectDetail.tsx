@@ -3,6 +3,9 @@
 import { useEffect, useRef, useState } from 'react';
 import { Agent, hh } from '../lib/api';
 import { fetchTasks, type TaskCounts, type TaskListItem } from '../lib/tasks';
+import { BacklogPanel } from './BacklogPanel';
+import { SprintPanel } from './SprintPanel';
+import { ReportsPanel } from './ReportsPanel';
 import { Button } from './ui/button';
 import { FlowBoard } from './FlowBoard';
 import { OfflineBanner } from './OfflineBanner';
@@ -21,6 +24,7 @@ export function ProjectDetail({
   lastActivity,
   globalOffline = false,
   reloadKey = 0,
+  capabilities = [],
 }: {
   project: string | null;
   phaseIndex: number;
@@ -34,10 +38,17 @@ export function ProjectDetail({
   globalOffline?: boolean;
   /** The app-wide Retry's counter; a bump refetches the visible list too. */
   reloadKey?: number;
+  /** The caller's capabilities (meta.capabilities): gates the backlog controls. */
+  capabilities?: string[];
 }) {
   const [items, setItems] = useState<TaskListItem[]>([]);
+  const [backlogOpen, setBacklogOpen] = useState(false);
+  const [sprintsOpen, setSprintsOpen] = useState(false);
+  const [reportsOpen, setReportsOpen] = useState(false);
   const [listFailed, setListFailed] = useState(false);
   const [listKey, setListKey] = useState(0);
+  // A task link change changes the linked-task counts the panels render.
+  const [linkedKey, setLinkedKey] = useState(0);
   // Which (project, phase) the shown cards belong to; a switch clears them,
   // a live-update refetch keeps them until the fresh list lands.
   const shown = useRef<string | null>(null);
@@ -114,11 +125,44 @@ export function ProjectDetail({
           </p>
         </div>
         <div className="ml-auto flex gap-2">
+          <Button variant="outline" size="sm" onClick={() => setBacklogOpen((open) => !open)}>
+            Backlog
+          </Button>
+          <Button variant="outline" size="sm" onClick={() => setSprintsOpen((open) => !open)}>
+            Sprints
+          </Button>
+          <Button variant="outline" size="sm" onClick={() => setReportsOpen((open) => !open)}>
+            Reports
+          </Button>
           <Button variant="outline" size="sm" disabled title="Not wired yet">
             Open folder
           </Button>
         </div>
       </div>
+
+      {backlogOpen && (
+        <BacklogPanel
+          project={project}
+          capabilities={capabilities}
+          reloadKey={reloadKey + version + linkedKey}
+        />
+      )}
+
+      {sprintsOpen && (
+        <SprintPanel
+          project={project}
+          capabilities={capabilities}
+          reloadKey={reloadKey + version + linkedKey}
+        />
+      )}
+
+      {reportsOpen && (
+        <ReportsPanel
+          project={project}
+          capabilities={capabilities}
+          reloadKey={reloadKey + version + linkedKey}
+        />
+      )}
 
       <div className="grid grid-cols-2 gap-2.5 md:grid-cols-4">
         {metrics.map((m) => (
@@ -137,6 +181,12 @@ export function ProjectDetail({
         phaseLabel={phaseLabel}
         statuses={statuses}
         items={items}
+        project={project}
+        capabilities={capabilities}
+        onChanged={() => {
+          setListKey((k) => k + 1);
+          setLinkedKey((k) => k + 1);
+        }}
       />
     </div>
   );

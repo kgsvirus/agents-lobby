@@ -64,13 +64,23 @@ async function createTask(
   return res.json();
 }
 
-function move(
+async function move(
   app: FastifyInstance,
   id: number,
   to: string,
   expected: string,
   token = 'tok-boss',
 ) {
+  // A Done transition needs a decision for the current pair. The boss creates
+  // these fixtures, so the human records the approval (never self-approval).
+  if (to === 'Done') {
+    await app.inject({
+      method: 'POST',
+      url: `/api/tasks/${id}/approvals`,
+      headers: auth('tok-human'),
+      payload: { decision: 'approved' },
+    });
+  }
   return app.inject({
     method: 'POST',
     url: `/api/tasks/${id}/move`,

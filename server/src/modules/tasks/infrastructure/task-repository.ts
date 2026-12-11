@@ -10,16 +10,98 @@ import type {
   NewTask,
   NewTaskEvent,
   Tag,
+  TaskBacklogLink,
   TaskEventRecord,
   TaskFilter,
   TaskRecord,
 } from '../domain/task.js';
 import type { DependentTask, TaskCounts, TaskPatch, TaskStore } from '../application/ports.js';
 
-const TASK_COLS =
-  't.id, t.project_id AS projectId, rp.name AS project, t.phase, t.title, t.description, t.assignee, t.status, t.tag_id AS tagId, t.external_ref AS externalRef, t.created_at AS createdAt, t.updated_at AS updatedAt';
+const TASK_COLS = `t.id, t.project_id AS projectId, rp.name AS project, t.phase, t.title,
+  t.description, t.assignee, t.status, t.tag_id AS tagId, t.external_ref AS externalRef,
+  t.backlog_item_id AS backlogItemId, t.created_at AS createdAt, t.updated_at AS updatedAt,
+  t.revision, t.implementation_ref AS implementationRef,
+  t.implementation_ref_norm AS implementationRefNorm, t.created_by AS createdBy,
+  b.number AS backlogNumber, b.title AS backlogTitle,
+  s.id AS backlogSprintId, s.number AS backlogSprintNumber,
+  s.name AS backlogSprintName, s.status AS backlogSprintStatus`;
 
+// The link row plus the open sprint scheduling the item (at most one by the
+// sprint_items partial unique).
+const TASK_VIEW_FROM = `tasks t
+  JOIN registered_projects rp ON rp.id = t.project_id
+  LEFT JOIN backlog_items b ON b.id = t.backlog_item_id
+  LEFT JOIN sprint_items si ON si.backlog_item_id = b.id AND si.removed_at IS NULL
+  LEFT JOIN sprints s ON s.id = si.sprint_id`;
+
+// Counts do not need the link joins.
 const TASK_FROM = 'tasks t JOIN registered_projects rp ON rp.id = t.project_id';
+
+interface TaskRow {
+  id: number;
+  projectId: number;
+  project: string;
+  phase: number;
+  title: string;
+  description: string | null;
+  assignee: string | null;
+  status: TaskRecord['status'];
+  tagId: number | null;
+  externalRef: string | null;
+  backlogItemId: number | null;
+  revision: number;
+  implementationRef: string | null;
+  implementationRefNorm: string;
+  createdBy: string | null;
+  createdAt: string;
+  updatedAt: string;
+  backlogNumber: number | null;
+  backlogTitle: string | null;
+  backlogSprintId: number | null;
+  backlogSprintNumber: number | null;
+  backlogSprintName: string | null;
+  backlogSprintStatus: string | null;
+}
+
+function toRecord(row: TaskRow): TaskRecord {
+  const backlogItem: TaskBacklogLink | null =
+    row.backlogItemId === null
+      ? null
+      : {
+          id: row.backlogItemId,
+          number: row.backlogNumber!,
+          title: row.backlogTitle!,
+          sprint:
+            row.backlogSprintId === null
+              ? null
+              : {
+                  id: row.backlogSprintId,
+                  number: row.backlogSprintNumber!,
+                  name: row.backlogSprintName!,
+                  status: row.backlogSprintStatus!,
+                },
+        };
+  return {
+    id: row.id,
+    projectId: row.projectId,
+    project: row.project,
+    phase: row.phase,
+    title: row.title,
+    description: row.description,
+    assignee: row.assignee,
+    status: row.status,
+    tagId: row.tagId,
+    externalRef: row.externalRef,
+    backlogItemId: row.backlogItemId,
+    backlogItem,
+    revision: row.revision,
+    implementationRef: row.implementationRef,
+    implementationRefNorm: row.implementationRefNorm,
+    createdBy: row.createdBy,
+    createdAt: row.createdAt,
+    updatedAt: row.updatedAt,
+  };
+}
 
 const now = (): string => new Date().toISOString();
 
@@ -31,12 +113,9 @@ export class TaskRepository implements TaskStore {
   readonly #phaseCountsStmt: Database.Statement;
   readonly #statusCountsStmt: Database.Statement;
   readonly #projectCountStmt: Database.Statement;
-  readonly #setTitleStmt: Database.Statement;
-  readonly #setDescriptionStmt: Database.Statement;
-  readonly #setAssigneeStmt: Database.Statement;
-  readonly #setTagStmt: Database.Statement;
-  readonly #setPhaseStmt: Database.Statement;
   readonly #moveStmt: Database.Statement;
+  readonly #backlogItemStmt: Database.Statement;
+  readonly #linkedTasksStmt: Database.Statement;
   readonly #depsStmt: Database.Statement;
   readonly #insertDepStmt: Database.Statement;
   readonly #setGateStmt: Database.Statement;
@@ -45,6 +124,7 @@ export class TaskRepository implements TaskStore {
   readonly #eventsStmt: Database.Statement;
   readonly #creatorStmt: Database.Statement;
   readonly #dependentsStmt: Database.Statement;
+  readonly #approvalAuditStmt: Database.Statement;
   readonly #deleteTaskDepsStmt: Database.Statement;
   readonly #deleteTaskEventsStmt: Database.Statement;
   readonly #deleteTaskStmt: Database.Statement;
@@ -55,18 +135,22 @@ export class TaskRepository implements TaskStore {
   readonly #deleteTagStmt: Database.Statement;
   readonly #tagInUseStmt: Database.Statement;
   readonly #rolesStmt: Database.Statement;
+  readonly #roleCapabilitiesStmt: Database.Statement;
   readonly #deleteRoleStmt: Database.Statement;
   readonly #insertRoleStmt: Database.Statement;
+  readonly #upsertOverrideStmt: Database.Statement;
 
   constructor(db: Database.Database) {
     this.#db = db;
     this.#insertStmt = db.prepare(
-      `INSERT INTO tasks (project_id, phase, title, description, assignee, status, tag_id, external_ref, created_at, updated_at)
-       VALUES (?, ?, ?, ?, ?, 'To do', ?, ?, ?, ?)`,
+      `INSERT INTO tasks
+        (project_id, phase, title, description, assignee, status, tag_id, external_ref,
+         backlog_item_id, implementation_ref, implementation_ref_norm, created_by, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, 'To do', ?, ?, ?, ?, ?, ?, ?, ?)`,
     );
-    this.#byIdStmt = db.prepare(`SELECT ${TASK_COLS} FROM ${TASK_FROM} WHERE t.id = ?`);
+    this.#byIdStmt = db.prepare(`SELECT ${TASK_COLS} FROM ${TASK_VIEW_FROM} WHERE t.id = ?`);
     this.#listStmt = db.prepare(
-      `SELECT ${TASK_COLS} FROM ${TASK_FROM}
+      `SELECT ${TASK_COLS} FROM ${TASK_VIEW_FROM}
        WHERE rp.name = ?
          AND (? IS NULL OR t.phase = ?)
          AND (? IS NULL OR t.status = ?)
@@ -83,14 +167,13 @@ export class TaskRepository implements TaskStore {
     this.#projectCountStmt = db.prepare(
       `SELECT COUNT(*) AS n FROM ${TASK_FROM} WHERE rp.name = ?`,
     );
-    this.#setTitleStmt = db.prepare('UPDATE tasks SET title = ?, updated_at = ? WHERE id = ?');
-    this.#setDescriptionStmt = db.prepare(
-      'UPDATE tasks SET description = ?, updated_at = ? WHERE id = ?',
-    );
-    this.#setAssigneeStmt = db.prepare('UPDATE tasks SET assignee = ?, updated_at = ? WHERE id = ?');
-    this.#setTagStmt = db.prepare('UPDATE tasks SET tag_id = ?, updated_at = ? WHERE id = ?');
-    this.#setPhaseStmt = db.prepare('UPDATE tasks SET phase = ?, updated_at = ? WHERE id = ?');
     this.#moveStmt = db.prepare('UPDATE tasks SET status = ?, updated_at = ? WHERE id = ?');
+    this.#backlogItemStmt = db.prepare(
+      'SELECT id, project_id AS projectId FROM backlog_items WHERE id = ?',
+    );
+    this.#linkedTasksStmt = db.prepare(
+      'SELECT id, title, status FROM tasks WHERE backlog_item_id = ? ORDER BY id ASC',
+    );
     this.#depsStmt = db.prepare(
       `SELECT d.depends_on_task_id AS dependsOnTaskId, d.gate_status AS gateStatus, t.status AS parentStatus
        FROM task_dependencies d JOIN tasks t ON t.id = d.depends_on_task_id
@@ -122,6 +205,10 @@ export class TaskRepository implements TaskStore {
       `SELECT t.id, t.title FROM task_dependencies d JOIN tasks t ON t.id = d.task_id
        WHERE d.depends_on_task_id = ? ORDER BY t.id`,
     );
+    this.#approvalAuditStmt = db.prepare(
+      `SELECT (SELECT COUNT(*) FROM task_approvals WHERE task_id = ?)
+            + (SELECT COUNT(*) FROM task_bypass_authorizations WHERE task_id = ?) AS n`,
+    );
     this.#deleteTaskDepsStmt = db.prepare(
       'DELETE FROM task_dependencies WHERE task_id = ? OR depends_on_task_id = ?',
     );
@@ -134,9 +221,20 @@ export class TaskRepository implements TaskStore {
     this.#deleteTagStmt = db.prepare('DELETE FROM tags WHERE id = ?');
     this.#tagInUseStmt = db.prepare('SELECT COUNT(*) AS n FROM tasks WHERE tag_id = ?');
     this.#rolesStmt = db.prepare('SELECT role, capability FROM role_permissions ORDER BY rowid');
+    this.#roleCapabilitiesStmt = db.prepare(
+      'SELECT capability FROM role_permissions WHERE role = ? ORDER BY rowid',
+    );
     this.#deleteRoleStmt = db.prepare('DELETE FROM role_permissions WHERE role = ?');
     this.#insertRoleStmt = db.prepare(
       'INSERT INTO role_permissions (role, capability) VALUES (?, ?)',
+    );
+    this.#upsertOverrideStmt = db.prepare(
+      `INSERT INTO role_seat_overrides (role, capability, granted, changed_by, changed_at)
+       VALUES (?, ?, ?, ?, ?)
+       ON CONFLICT (role, capability) DO UPDATE SET
+         granted = excluded.granted,
+         changed_by = excluded.changed_by,
+         changed_at = excluded.changed_at`,
     );
   }
 
@@ -150,6 +248,10 @@ export class TaskRepository implements TaskStore {
       task.assignee ?? null,
       task.tagId ?? null,
       task.externalRef ?? null,
+      task.backlogItemId ?? null,
+      task.implementationRef ?? null,
+      task.implementationRef ?? '',
+      task.createdBy ?? null,
       ts,
       ts,
     );
@@ -157,22 +259,24 @@ export class TaskRepository implements TaskStore {
   }
 
   findById(id: number): TaskRecord | null {
-    const row = this.#byIdStmt.get(id) as TaskRecord | undefined;
-    return row ?? null;
+    const row = this.#byIdStmt.get(id) as TaskRow | undefined;
+    return row === undefined ? null : toRecord(row);
   }
 
   list(filter: TaskFilter): TaskRecord[] {
-    return this.#listStmt.all(
-      filter.project,
-      filter.phase ?? null,
-      filter.phase ?? null,
-      filter.status ?? null,
-      filter.status ?? null,
-      filter.assignee ?? null,
-      filter.assignee ?? null,
-      filter.tagId ?? null,
-      filter.tagId ?? null,
-    ) as TaskRecord[];
+    return (
+      this.#listStmt.all(
+        filter.project,
+        filter.phase ?? null,
+        filter.phase ?? null,
+        filter.status ?? null,
+        filter.status ?? null,
+        filter.assignee ?? null,
+        filter.assignee ?? null,
+        filter.tagId ?? null,
+        filter.tagId ?? null,
+      ) as TaskRow[]
+    ).map(toRecord);
   }
 
   counts(): TaskCounts {
@@ -207,13 +311,49 @@ export class TaskRepository implements TaskStore {
     return (this.#projectCountStmt.get(project) as { n: number }).n;
   }
 
+  /** One UPDATE for the whole patch: the changed matrix columns, the revision
+   *  increment and the derived norm commit together (T18 enforces the pairing). */
   update(id: number, patch: TaskPatch): void {
-    const ts = now();
-    if (patch.title !== undefined) this.#setTitleStmt.run(patch.title, ts, id);
-    if (patch.description !== undefined) this.#setDescriptionStmt.run(patch.description, ts, id);
-    if (patch.assignee !== undefined) this.#setAssigneeStmt.run(patch.assignee, ts, id);
-    if (patch.tagId !== undefined) this.#setTagStmt.run(patch.tagId, ts, id);
-    if (patch.phase !== undefined) this.#setPhaseStmt.run(patch.phase, ts, id);
+    const sets: string[] = [];
+    const params: unknown[] = [];
+    if (patch.title !== undefined) {
+      sets.push('title = ?');
+      params.push(patch.title);
+    }
+    if (patch.description !== undefined) {
+      sets.push('description = ?');
+      params.push(patch.description);
+    }
+    if (patch.assignee !== undefined) {
+      sets.push('assignee = ?');
+      params.push(patch.assignee);
+    }
+    if (patch.tagId !== undefined) {
+      sets.push('tag_id = ?');
+      params.push(patch.tagId);
+    }
+    if (patch.phase !== undefined) {
+      sets.push('phase = ?');
+      params.push(patch.phase);
+    }
+    if (patch.backlogItemId !== undefined) {
+      sets.push('backlog_item_id = ?');
+      params.push(patch.backlogItemId);
+    }
+    if (patch.implementationRef !== undefined) {
+      // Bind the derived norm explicitly: SQLite evaluates SET expressions
+      // against the old row, so coalesce(implementation_ref,'') would read the
+      // old value in the same statement.
+      sets.push('implementation_ref = ?', 'implementation_ref_norm = ?');
+      params.push(patch.implementationRef, patch.implementationRef ?? '');
+    } else {
+      sets.push("implementation_ref_norm = coalesce(implementation_ref, '')");
+    }
+    if (sets.length === 0) return;
+    sets.push('revision = revision + 1');
+    sets.push('updated_at = ?');
+    params.push(now(), id);
+    this.#db.prepare(`UPDATE tasks SET ${sets.join(', ')} WHERE id = ?`).run(...params);
   }
 
   move(id: number, status: Status): void {
@@ -254,6 +394,14 @@ export class TaskRepository implements TaskStore {
     return this.#eventsStmt.all(taskId) as TaskEventRecord[];
   }
 
+  backlogItemOf(id: number): { id: number; projectId: number } | null {
+    return (this.#backlogItemStmt.get(id) as { id: number; projectId: number } | undefined) ?? null;
+  }
+
+  linkedTasksOf(itemId: number): Array<{ id: number; title: string; status: Status }> {
+    return this.#linkedTasksStmt.all(itemId) as Array<{ id: number; title: string; status: Status }>;
+  }
+
   creatorOf(taskId: number): string | null {
     const row = this.#creatorStmt.get(taskId) as { actor: string } | undefined;
     return row?.actor ?? null;
@@ -261,6 +409,10 @@ export class TaskRepository implements TaskStore {
 
   dependentsOf(taskId: number): DependentTask[] {
     return this.#dependentsStmt.all(taskId) as DependentTask[];
+  }
+
+  approvalAuditCount(taskId: number): number {
+    return (this.#approvalAuditStmt.get(taskId, taskId) as { n: number }).n;
   }
 
   deleteTask(taskId: number): void {
@@ -300,10 +452,25 @@ export class TaskRepository implements TaskStore {
     return out;
   }
 
-  setRoleCapabilities(role: string, capabilities: readonly Capability[]): void {
+  /** Replaces the role rows and records every changed pair as a seat override
+   *  (granted=1 added, granted=0 removed) in the same transaction. */
+  setRoleCapabilities(role: string, capabilities: readonly Capability[], changedBy = 'human'): void {
+    const before = new Set(
+      (this.#roleCapabilitiesStmt.all(role) as Array<{ capability: Capability }>).map(
+        (row) => row.capability,
+      ),
+    );
+    const after = new Set(capabilities);
+    const ts = now();
     const write = (): void => {
       this.#deleteRoleStmt.run(role);
       for (const capability of capabilities) this.#insertRoleStmt.run(role, capability);
+      for (const capability of after) {
+        if (!before.has(capability)) this.#upsertOverrideStmt.run(role, capability, 1, changedBy, ts);
+      }
+      for (const capability of before) {
+        if (!after.has(capability)) this.#upsertOverrideStmt.run(role, capability, 0, changedBy, ts);
+      }
     };
     this.#db.transaction(write)();
   }

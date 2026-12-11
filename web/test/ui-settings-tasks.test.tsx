@@ -22,7 +22,7 @@ const ROLES = [
   { role: 'qa-reviewer', capabilities: [] },
 ];
 
-const CAPABILITIES = ['read', 'create', 'update', 'assign', 'move', 'comment'];
+const CAPABILITIES = ['read', 'create', 'update', 'assign', 'move', 'comment', 'plan', 'approve'];
 
 /** Routes the two settings reads; `override` handles one request first. */
 const stubFetch = (
@@ -107,13 +107,13 @@ describe('SettingsDialog', () => {
     renderDialog('roles');
 
     const developer = await screen.findByRole('group', { name: 'developer' });
-    expect(within(developer).getAllByRole('checkbox')).toHaveLength(6);
+    expect(within(developer).getAllByRole('checkbox')).toHaveLength(8);
     for (const capability of CAPABILITIES) {
       expect(within(developer).getByRole('checkbox', { name: capability })).toBeTruthy();
     }
 
     const qa = screen.getByRole('group', { name: 'qa-reviewer' });
-    expect(within(qa).getAllByRole('checkbox')).toHaveLength(6);
+    expect(within(qa).getAllByRole('checkbox')).toHaveLength(8);
   });
 
   it('saves a changed capability set', async () => {
@@ -138,6 +138,7 @@ describe('SettingsDialog', () => {
     expect(put?.[0]).toBe('/api/settings/roles/developer');
     expect(JSON.parse(String(put?.[1]?.body))).toEqual({
       capabilities: ['read', 'create', 'assign'],
+      vocabulary: CAPABILITIES,
     });
   });
 

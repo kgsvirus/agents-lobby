@@ -18,6 +18,12 @@ const item = (over: Partial<TaskListItem> = {}): TaskListItem => ({
   assignee: 'greg',
   status: 'To do',
   tag: { id: 1, name: 'spec' },
+  backlog_item_id: null,
+  backlog_item: null,
+  revision: 1,
+  implementation_ref: null,
+  implementation_ref_norm: '',
+  approval: { revision: 1, implementation_ref_norm: '', decision: null, bypass_kind: null },
   created_at: '2026-12-07T10:00:00.000Z',
   updated_at: '2026-12-07T10:00:00.000Z',
   blocked_by: [],
@@ -31,6 +37,7 @@ const renderBoard = (items: TaskListItem[], phaseIndex = 0, phaseLabel = 'Planni
       phaseLabel={phaseLabel}
       statuses={STATUSES}
       items={items}
+      project="TaskFlow"
     />,
   );
 
@@ -115,7 +122,7 @@ describe('FlowBoard', () => {
   });
 
   it('says the vocabulary is unavailable when meta has no statuses', () => {
-    render(<FlowBoard phaseIndex={0} phaseLabel="" statuses={[]} items={[]} />);
+    render(<FlowBoard phaseIndex={0} phaseLabel="" statuses={[]} items={[]} project="TaskFlow" />);
     expect(screen.getByText('Task vocabulary unavailable.')).toBeTruthy();
     expect(screen.queryByText('Every status is filtered out.')).toBeNull();
   });

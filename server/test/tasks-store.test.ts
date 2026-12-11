@@ -138,7 +138,7 @@ describe('task store', () => {
     store.setRoleCapabilities('developer', ['read']);
     const roles = store.roles();
     expect(roles.developer).toEqual(['read']);
-    expect(roles.human).toHaveLength(6);
+    expect(roles.human).toHaveLength(8);
   });
 
   it('lists a registry role named toString as an empty capability set', async () => {
@@ -146,6 +146,7 @@ describe('task store', () => {
     const service = new TaskService({
       store,
       bus: {} as unknown as EventBus,
+      approvals: { latestForPair: () => null, latestOverall: () => null },
       listProjects: async () => [],
       listAgentRoles: () => ['toString'],
     });

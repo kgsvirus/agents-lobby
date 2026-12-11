@@ -20,6 +20,10 @@ export interface ProjectsServiceOptions {
   readonly registry: ProjectRegistry;
   /** Tasks a project name holds; a non-zero count blocks removal. */
   readonly taskCount: (project: string) => number;
+  /** Backlog items a project name holds; a non-zero count blocks removal. */
+  readonly planningCount: (project: string) => number;
+  /** Sprints a project name holds; a non-zero count blocks removal. */
+  readonly sprintCount: (project: string) => number;
 }
 
 export class ProjectsService {
@@ -28,6 +32,8 @@ export class ProjectsService {
   readonly #reader: (dir: string) => Promise<string[]>;
   readonly #registry: ProjectRegistry;
   readonly #taskCount: (project: string) => number;
+  readonly #planningCount: (project: string) => number;
+  readonly #sprintCount: (project: string) => number;
 
   constructor(opts: ProjectsServiceOptions) {
     this.#rootDir = opts.rootDir;
@@ -35,6 +41,8 @@ export class ProjectsService {
     this.#reader = opts.reader;
     this.#registry = opts.registry;
     this.#taskCount = opts.taskCount;
+    this.#planningCount = opts.planningCount;
+    this.#sprintCount = opts.sprintCount;
   }
 
   /** Subdirectories of the projects workspace; dot-entries and files excluded. */
@@ -116,6 +124,16 @@ export class ProjectsService {
         'project_has_tasks',
         `project ${project.name} still holds ${tasks} task(s)`,
         { tasks },
+      );
+    }
+    const items = this.#planningCount(project.name);
+    const sprints = this.#sprintCount(project.name);
+    if (items > 0 || sprints > 0) {
+      throw new AppError(
+        409,
+        'project_has_planning_data',
+        `project ${project.name} still holds planning data`,
+        { backlogItems: items, sprints },
       );
     }
     this.#registry.remove(id);

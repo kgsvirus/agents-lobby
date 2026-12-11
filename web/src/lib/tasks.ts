@@ -6,6 +6,13 @@
 // reconnect keeps the board online.
 import { API_BASE, authHeaders, requestJson, withReconnect, writeHeaders } from './api';
 
+export interface TaskBacklogLink {
+  id: number;
+  number: number;
+  title: string;
+  sprint: { id: number; number: number; name: string; status: string } | null;
+}
+
 export interface TaskListItem {
   id: number;
   project: string;
@@ -15,6 +22,17 @@ export interface TaskListItem {
   assignee: string | null;
   status: string;
   tag: { id: number; name: string } | null;
+  backlog_item_id: number | null;
+  backlog_item: TaskBacklogLink | null;
+  revision: number;
+  implementation_ref: string | null;
+  implementation_ref_norm: string;
+  approval: {
+    revision: number;
+    implementation_ref_norm: string;
+    decision: 'approved' | 'rejected' | 'bypass' | null;
+    bypass_kind: string | null;
+  };
   created_at: string;
   updated_at: string;
   blocked_by: { id: number; status: string; gate_status: string }[];
@@ -76,6 +94,17 @@ export const fetchTask = async (id: number): Promise<TaskDetail> =>
     requestJson<TaskDetail>(`/api/tasks/${id}`, { headers: writeHeaders() }),
   );
 
+/** Link, relink or unlink a task to a same-project backlog item. */
+export const updateTask = async (
+  id: number,
+  patch: { backlog_item_id: number | null },
+): Promise<TaskListItem> =>
+  requestJson<TaskListItem>(`/api/tasks/${id}`, {
+    method: 'PATCH',
+    headers: writeHeaders(),
+    body: JSON.stringify(patch),
+  });
+
 // --- Settings (human only) ---------------------------------------------------
 
 export interface Tag {
@@ -88,8 +117,17 @@ export interface RoleRow {
   capabilities: string[];
 }
 
-/** Server vocabulary, in matrix order. */
-export const CAPABILITIES = ['read', 'create', 'update', 'assign', 'move', 'comment'] as const;
+/** Server vocabulary, in matrix order. Must equal the server constant. */
+export const CAPABILITIES = [
+  'read',
+  'create',
+  'update',
+  'assign',
+  'move',
+  'comment',
+  'plan',
+  'approve',
+] as const;
 
 export const fetchTags = async (): Promise<Tag[]> =>
   requestJson<Tag[]>('/api/settings/tags', { headers: writeHeaders() });
@@ -123,7 +161,9 @@ export const saveRole = async (role: string, capabilities: string[]): Promise<Ro
   requestJson<RoleRow>(`/api/settings/roles/${role}`, {
     method: 'PUT',
     headers: writeHeaders(),
-    body: JSON.stringify({ capabilities }),
+    // The vocabulary lets the server refuse an old cached bundle instead of
+    // reading a missing capability as a revocation (D8 client_outdated).
+    body: JSON.stringify({ capabilities, vocabulary: [...CAPABILITIES] }),
   });
 
 const TASK_EVENT_TYPES = [

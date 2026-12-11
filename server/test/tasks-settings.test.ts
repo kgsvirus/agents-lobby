@@ -4,6 +4,7 @@
 // registry carries a `designer` role absent from the seeded matrix.
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import Database from 'better-sqlite3';
 import type { FastifyInstance } from 'fastify';
 import { describe, expect, it } from 'vitest';
 import { buildApp } from '../src/app.js';
@@ -44,10 +45,13 @@ async function setupApp() {
   const app = buildApp(config, { opencode: fakeOpenCode().integration });
   // Known projects are the registry, not the folder listing.
   await registerProject(app, 'TaskFlow', join(projectsDir, 'TaskFlow'));
-  return { app };
+  return { app, config };
 }
 
 const auth = (token: string) => ({ authorization: `Bearer ${token}` });
+
+// The client-known vocabulary every settings save now carries (D8).
+const VOCABULARY = ['read', 'create', 'update', 'assign', 'move', 'comment', 'plan', 'approve'];
 
 async function tags(app: FastifyInstance): Promise<Array<{ id: number; name: string }>> {
   const res = await app.inject({
@@ -248,7 +252,7 @@ describe('settings', () => {
         'designer',
       ]);
       const byRole = Object.fromEntries(rows.map((row) => [row.role, row.capabilities]));
-      expect(byRole.human).toEqual(['read', 'create', 'update', 'assign', 'move', 'comment']);
+      expect(byRole.human).toEqual([...VOCABULARY]);
       expect(byRole.system).toEqual(['read', 'comment']);
       expect(byRole.developer).toEqual(['read', 'update', 'move', 'comment']);
       expect(byRole['devops-maintainer']).toEqual(['read', 'move', 'comment']);
@@ -267,7 +271,7 @@ describe('settings', () => {
           method: 'PUT',
           url: `/api/settings/roles/${role}`,
           headers: auth('tok-human'),
-          payload: { capabilities },
+          payload: { capabilities, vocabulary: VOCABULARY },
         });
 
       const developer = await put('developer', ['read', 'create']);
@@ -308,20 +312,13 @@ describe('settings', () => {
         method: 'PUT',
         url: '/api/settings/roles/human',
         headers: auth('tok-human'),
-        payload: { capabilities: ['read'] },
+        payload: { capabilities: ['read'], vocabulary: VOCABULARY },
       });
       expect(refused.statusCode).toBe(409);
       expect(refused.json().error.code).toBe('immutable_role');
 
       const human = (await roles(app)).find((row) => row.role === 'human');
-      expect(human?.capabilities).toEqual([
-        'read',
-        'create',
-        'update',
-        'assign',
-        'move',
-        'comment',
-      ]);
+      expect(human?.capabilities).toEqual([...VOCABULARY]);
     } finally {
       await app.close();
     }
@@ -338,7 +335,7 @@ describe('settings', () => {
         method: 'PUT',
         url: '/api/settings/roles/system',
         headers: auth('tok-human'),
-        payload: { capabilities: ['read', 'assign'] },
+        payload: { capabilities: ['read', 'assign'], vocabulary: VOCABULARY },
       });
       expect(refused.statusCode).toBe(409);
       expect(refused.json().error.code).toBe('immutable_role');
@@ -356,7 +353,7 @@ describe('settings', () => {
           method: 'PUT',
           url: '/api/settings/roles/qa-reviewer',
           headers: auth('tok-human'),
-          payload: { capabilities },
+          payload: { capabilities, vocabulary: VOCABULARY },
         });
 
       const cleared = await put([]);
@@ -383,7 +380,7 @@ describe('settings', () => {
           method: 'PUT',
           url: `/api/settings/roles/${role}`,
           headers: auth('tok-human'),
-          payload: { capabilities: ['read'] },
+          payload: { capabilities: ['read'], vocabulary: VOCABULARY },
         });
         expect(refused.statusCode).toBe(400);
         expect(refused.json().error.code).toBe('validation_error');
@@ -412,7 +409,7 @@ describe('settings', () => {
         {
           method: 'PUT' as const,
           url: '/api/settings/roles/developer',
-          payload: { capabilities: ['read'] },
+          payload: { capabilities: ['read'], vocabulary: VOCABULARY },
         },
       ];
       for (const request of requests) {
@@ -444,3 +441,137 @@ describe('settings', () => {
     }
   });
 });
+
+describe('settings - vocabulary guard and seat overrides (D8 / R-58)', () => {
+  const put = (
+    app: FastifyInstance,
+    role: string,
+    body: Record<string, unknown>,
+  ) =>
+    app.inject({
+      method: 'PUT',
+      url: `/api/settings/roles/${role}`,
+      headers: auth('tok-human'),
+      payload: body,
+    });
+
+  const overrideRows = (config: ReturnType<typeof makeConfig>): Array<Record<string, unknown>> => {
+    const db = new Database(config.dbPath, { readonly: true });
+    try {
+      return db
+        .prepare('SELECT role, capability, granted, changed_by FROM role_seat_overrides ORDER BY role, capability')
+        .all() as Array<Record<string, unknown>>;
+    } finally {
+      db.close();
+    }
+  };
+
+  it('refuses a save whose vocabulary is missing a server capability (409 client_outdated)', async () => {
+    const { app, config } = await setupApp();
+    try {
+      await app.ready();
+      const res = await put(app, 'developer', { capabilities: ['read', 'create'] });
+      expect(res.statusCode).toBe(409);
+      expect(res.json().error.code).toBe('client_outdated');
+      const stale = await put(app, 'developer', {
+        capabilities: ['read', 'create'],
+        vocabulary: ['read', 'create', 'update', 'assign', 'move', 'comment'],
+      });
+      expect(stale.statusCode).toBe(409);
+      expect(stale.json().error.code).toBe('client_outdated');
+      // Nothing changed and no override was written.
+      const developer = (await roles(app)).find((row) => row.role === 'developer');
+      expect(developer?.capabilities).toEqual(['read', 'update', 'move', 'comment']);
+      expect(overrideRows(config)).toEqual([]);
+    } finally {
+      await app.close();
+    }
+  });
+
+  it('an unchanged save writes no override row', async () => {
+    const { app, config } = await setupApp();
+    try {
+      await app.ready();
+      const current = (await roles(app)).find((row) => row.role === 'scrum-master');
+      expect(current).toBeDefined();
+      const res = await put(app, 'scrum-master', {
+        capabilities: current!.capabilities,
+        vocabulary: VOCABULARY,
+      });
+      expect(res.statusCode).toBe(200);
+      expect(overrideRows(config)).toEqual([]);
+    } finally {
+      await app.close();
+    }
+  });
+
+  it('records a removal as granted=0 and an addition as granted=1', async () => {
+    const { app, config } = await setupApp();
+    try {
+      await app.ready();
+      const current = (await roles(app)).find((row) => row.role === 'scrum-master');
+      const withoutPlan = current!.capabilities.filter((capability) => capability !== 'plan');
+      const removed = await put(app, 'scrum-master', {
+        capabilities: withoutPlan,
+        vocabulary: VOCABULARY,
+      });
+      expect(removed.statusCode).toBe(200);
+      expect(overrideRows(config)).toEqual([
+        { role: 'scrum-master', capability: 'plan', granted: 0, changed_by: 'human' },
+      ]);
+
+      const added = await put(app, 'developer', {
+        capabilities: ['read', 'update', 'move', 'comment', 'plan'],
+        vocabulary: VOCABULARY,
+      });
+      expect(added.statusCode).toBe(200);
+      expect(overrideRows(config)).toEqual([
+        { role: 'developer', capability: 'plan', granted: 1, changed_by: 'human' },
+        { role: 'scrum-master', capability: 'plan', granted: 0, changed_by: 'human' },
+      ]);
+    } finally {
+      await app.close();
+    }
+  });
+
+  it('a settings revoke or grant survives a restart', async () => {
+    const { app, config } = await setupApp();
+    const first = app;
+    await first.ready();
+    const current = (await roles(first)).find((row) => row.role === 'scrum-master');
+    expect(current).toBeDefined();
+    const revoked = await put(first, 'scrum-master', {
+      capabilities: current!.capabilities.filter((capability) => capability !== 'plan'),
+      vocabulary: VOCABULARY,
+    });
+    expect(revoked.statusCode).toBe(200);
+    const granted = await put(first, 'designer', {
+      capabilities: ['read', 'plan'],
+      vocabulary: VOCABULARY,
+    });
+    expect(granted.statusCode).toBe(200);
+    await first.close();
+
+    const second = buildApp(config, { opencode: fakeOpenCode().integration });
+    try {
+      await second.ready();
+      const rows = await roles(second);
+      expect(rows.find((row) => row.role === 'scrum-master')?.capabilities).not.toContain('plan');
+      expect(rows.find((row) => row.role === 'designer')?.capabilities).toEqual(['read', 'plan']);
+    } finally {
+      await second.close();
+    }
+
+    // A third start is a no-op: the same override rows are applied again.
+    const third = buildApp(config, { opencode: fakeOpenCode().integration });
+    try {
+      await third.ready();
+      const rows = await roles(third);
+      expect(rows.find((row) => row.role === 'scrum-master')?.capabilities).not.toContain('plan');
+      expect(rows.find((row) => row.role === 'designer')?.capabilities).toEqual(['read', 'plan']);
+    } finally {
+      await third.close();
+    }
+  });
+});
+

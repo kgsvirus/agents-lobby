@@ -12,8 +12,13 @@ import type {
   TaskRecord,
 } from '../domain/task.js';
 
-/** The fields updateTask may change (status and phase are not updatable). */
-export type TaskPatch = Partial<Pick<TaskRecord, 'title' | 'description' | 'assignee' | 'tagId' | 'phase'>>;
+/** The fields updateTask may change (status is not updatable here). */
+export type TaskPatch = Partial<
+  Pick<
+    TaskRecord,
+    'title' | 'description' | 'assignee' | 'tagId' | 'phase' | 'backlogItemId' | 'implementationRef'
+  >
+>;
 
 export interface DependentTask {
   id: number;
@@ -26,13 +31,27 @@ export type TaskCounts = Record<
   { phases: number[]; statuses: Record<Status, number> }
 >;
 
+/** The pair decision the Done gate reads from the approvals module. */
+export interface GateDecisionRow {
+  id: number;
+  decision: 'approved' | 'rejected' | 'bypass';
+  revision: number;
+  implementationRefNorm: string;
+  bypassKind: string | null;
+}
+
+export interface TaskApprovalGate {
+  latestForPair(taskId: number, revision: number, implementationRefNorm: string): GateDecisionRow | null;
+  latestOverall(taskId: number): GateDecisionRow | null;
+}
+
 export interface TaskStore {
   insert(task: NewTask): TaskRecord;
   findById(id: number): TaskRecord | null;
   /** Matching tasks, created_at ascending. */
   list(filter: TaskFilter): TaskRecord[];
   counts(): TaskCounts;
-  /** Writes only the provided fields plus updated_at. */
+  /** One UPDATE: the provided fields, revision + 1, the derived norm, updated_at. */
   update(id: number, patch: TaskPatch): void;
   /** Sets status plus updated_at. */
   move(id: number, status: Status): void;
@@ -45,10 +64,17 @@ export interface TaskStore {
   creatorOf(taskId: number): string | null;
   /** Tasks blocked by this one, ordered by id. */
   dependentsOf(taskId: number): DependentTask[];
+  /** Approvals + authorisations naming the task (delete guard). */
+  approvalAuditCount(taskId: number): number;
   /** Removes both dependency directions, the task's events and the task row. */
   deleteTask(taskId: number): void;
   /** Oldest first. */
   eventsOf(taskId: number): TaskEventRecord[];
+  /** The backlog item a link would target (id + owning project), or null. */
+  backlogItemOf(id: number): { id: number; projectId: number } | null;
+  /** Tasks linked to a backlog item; the completion gate reads these inside
+   *  the planning write transaction. */
+  linkedTasksOf(itemId: number): Array<{ id: number; title: string; status: Status }>;
   tags(): Tag[];
   insertTag(name: string): Tag;
   renameTag(id: number, name: string): void;
@@ -56,5 +82,6 @@ export interface TaskStore {
   tagInUse(id: number): boolean;
   /** Role -> capabilities, as stored in the matrix. */
   roles(): Record<string, Capability[]>;
-  setRoleCapabilities(role: string, capabilities: readonly Capability[]): void;
+  /** Replaces the role rows and records every changed pair as a seat override. */
+  setRoleCapabilities(role: string, capabilities: readonly Capability[], changedBy?: string): void;
 }

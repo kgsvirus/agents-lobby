@@ -1,4 +1,13 @@
-export const CAPABILITIES = ['read', 'create', 'update', 'assign', 'move', 'comment'] as const;
+export const CAPABILITIES = [
+  'read',
+  'create',
+  'update',
+  'assign',
+  'move',
+  'comment',
+  'plan',
+  'approve',
+] as const;
 
 export type Capability = (typeof CAPABILITIES)[number];
 
