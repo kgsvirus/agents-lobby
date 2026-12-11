@@ -3,7 +3,16 @@
 // the `from`/`to`/`text` names are wire aliases only), plus the adjudicated
 // `events` table: one shared monotonic sequence used as the single
 // `Last-Event-ID` cursor for ALL SSE event types (assessment §7).
-import { check, index, integer, primaryKey, sqliteTable, text, uniqueIndex } from 'drizzle-orm/sqlite-core';
+import {
+  check,
+  index,
+  integer,
+  primaryKey,
+  sqliteTable,
+  text,
+  uniqueIndex,
+  type AnySQLiteColumn,
+} from 'drizzle-orm/sqlite-core';
 import { sql } from 'drizzle-orm';
 
 export const messages = sqliteTable(
@@ -117,11 +126,30 @@ export const tasks = sqliteTable(
     status: text('status').notNull(),
     tagId: integer('tag_id'),
     externalRef: text('external_ref'),
+    // 0014: a task may be linked to a backlog item of the SAME project. T5a/T5b
+    // enforce that scope on INSERT and UPDATE; RESTRICT keeps item history.
+    backlogItemId: integer('backlog_item_id').references(() => backlogItems.id, {
+      onDelete: 'restrict',
+    }),
+    // 0015: revision-bound approvals. The pair (revision, implementation_ref_norm)
+    // is what an approval or bypass authorisation binds to.
+    revision: integer('revision').notNull().default(1),
+    implementationRef: text('implementation_ref'),
+    implementationRefNorm: text('implementation_ref_norm').notNull().default(''),
+    createdBy: text('created_by'),
     createdAt: text('created_at').notNull(),
     updatedAt: text('updated_at').notNull(),
   },
   (table) => [
     uniqueIndex('idx_tasks_project_external_ref').on(table.projectId, table.externalRef),
+    check(
+      'chk_tasks_implementation_ref_norm',
+      sql`${table.implementationRefNorm} = coalesce(${table.implementationRef}, '')`,
+    ),
+    check(
+      'chk_tasks_implementation_ref_nonempty',
+      sql`${table.implementationRef} IS NULL OR length(trim(${table.implementationRef})) > 0`,
+    ),
   ],
 );
 
@@ -343,6 +371,376 @@ export const coordinationRounds = sqliteTable(
   (table) => [
     uniqueIndex('idx_coord_round_task_round').on(table.taskId, table.round),
     check('chk_coord_round_state', sql`${table.state} IN ('open','closed','invalidated')`),
+  ],
+);
+
+// Phase 1 planning foundation (0012). Storage keys on the registered project
+// row, exactly like tasks; the wire keeps the project name.
+export const projectCounters = sqliteTable(
+  'project_counters',
+  {
+    projectId: integer('project_id')
+      .primaryKey()
+      .references(() => registeredProjects.id, { onDelete: 'cascade' }),
+    nextItemNumber: integer('next_item_number').notNull(),
+    nextSprintNumber: integer('next_sprint_number').notNull(),
+  },
+  (table) => [
+    check('chk_project_counters_item', sql`${table.nextItemNumber} >= 1`),
+    check('chk_project_counters_sprint', sql`${table.nextSprintNumber} >= 1`),
+  ],
+);
+
+export const backlogItems = sqliteTable(
+  'backlog_items',
+  {
+    id: integer('id').primaryKey({ autoIncrement: true }),
+    projectId: integer('project_id')
+      .notNull()
+      .references(() => registeredProjects.id, { onDelete: 'restrict' }),
+    number: integer('number').notNull(),
+    position: integer('position').notNull(),
+    title: text('title').notNull(),
+    description: text('description'),
+    acceptanceCriteria: text('acceptance_criteria'),
+    type: text('type').notNull(),
+    estimate: integer('estimate'),
+    status: text('status').notNull(),
+    doneOverrideActor: text('done_override_actor'),
+    doneOverrideReason: text('done_override_reason'),
+    doneOverrideAt: text('done_override_at'),
+    createdBy: text('created_by').notNull(),
+    createdAt: text('created_at').notNull(),
+    updatedAt: text('updated_at').notNull(),
+    droppedAt: text('dropped_at'),
+  },
+  (table) => [
+    uniqueIndex('idx_backlog_project_number').on(table.projectId, table.number),
+    uniqueIndex('idx_backlog_project_position').on(table.projectId, table.position),
+    check('chk_backlog_type', sql`${table.type} IN ('feature','bug','chore','research')`),
+    check(
+      'chk_backlog_estimate',
+      sql`${table.estimate} IS NULL OR (${table.estimate} >= 1 AND ${table.estimate} <= 13)`,
+    ),
+    check('chk_backlog_status', sql`${table.status} IN ('open','ready','done','dropped')`),
+    check(
+      'chk_backlog_override_trio',
+      sql`(${table.doneOverrideActor} IS NULL AND ${table.doneOverrideReason} IS NULL AND ${table.doneOverrideAt} IS NULL) OR (${table.doneOverrideActor} IS NOT NULL AND ${table.doneOverrideReason} IS NOT NULL AND ${table.doneOverrideAt} IS NOT NULL)`,
+    ),
+    // The IS NOT NULL arm is required: SQLite passes a CHECK that evaluates to NULL.
+    check(
+      'chk_backlog_ready_ac',
+      sql`${table.status} <> 'ready' OR (${table.acceptanceCriteria} IS NOT NULL AND length(trim(${table.acceptanceCriteria})) > 0)`,
+    ),
+  ],
+);
+
+// Operator decisions layered over the code default matrix, so an upgrade never
+// silently restores a capability the operator removed (0012 pre-data snapshot).
+export const roleSeatOverrides = sqliteTable(
+  'role_seat_overrides',
+  {
+    role: text('role').notNull(),
+    capability: text('capability').notNull(),
+    granted: integer('granted').notNull(),
+    changedBy: text('changed_by').notNull(),
+    changedAt: text('changed_at').notNull(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.role, table.capability] }),
+    check('chk_role_seat_overrides_granted', sql`${table.granted} IN (0,1)`),
+  ],
+);
+
+// Sprint foundation (0013). The number comes from the same project counter as
+// backlog items; one project may hold at most one active sprint (partial unique
+// index). The carryover target is a self-reference so the completed sprint keeps
+// the successor it named.
+export const sprints = sqliteTable(
+  'sprints',
+  {
+    id: integer('id').primaryKey({ autoIncrement: true }),
+    projectId: integer('project_id')
+      .notNull()
+      .references(() => registeredProjects.id, { onDelete: 'restrict' }),
+    number: integer('number').notNull(),
+    name: text('name').notNull(),
+    goal: text('goal'),
+    startDate: text('start_date'),
+    endDate: text('end_date'),
+    status: text('status').notNull(),
+    startedAt: text('started_at'),
+    endedAt: text('ended_at'),
+    carryoverToSprintId: integer('carryover_to_sprint_id').references(
+      (): AnySQLiteColumn => sprints.id,
+      { onDelete: 'restrict' },
+    ),
+    createdBy: text('created_by').notNull(),
+    createdAt: text('created_at').notNull(),
+    updatedAt: text('updated_at').notNull(),
+  },
+  (table) => [
+    uniqueIndex('idx_sprints_project_number').on(table.projectId, table.number),
+    uniqueIndex('idx_sprints_project_active')
+      .on(table.projectId)
+      .where(sql`${table.status} = 'active'`),
+    check('chk_sprints_status', sql`${table.status} IN ('planned','active','completed','cancelled')`),
+    check(
+      'chk_sprints_dates',
+      sql`((${table.startDate} IS NULL AND ${table.endDate} IS NULL) OR (${table.startDate} IS NOT NULL AND ${table.endDate} IS NOT NULL AND date(${table.startDate}) IS NOT NULL AND date(${table.startDate}) = ${table.startDate} AND date(${table.endDate}) IS NOT NULL AND date(${table.endDate}) = ${table.endDate} AND ${table.endDate} >= ${table.startDate}))`,
+    ),
+  ],
+);
+
+export const sprintItems = sqliteTable(
+  'sprint_items',
+  {
+    id: integer('id').primaryKey({ autoIncrement: true }),
+    sprintId: integer('sprint_id')
+      .notNull()
+      .references(() => sprints.id, { onDelete: 'restrict' }),
+    backlogItemId: integer('backlog_item_id')
+      .notNull()
+      .references(() => backlogItems.id, { onDelete: 'restrict' }),
+    addedAt: text('added_at').notNull(),
+    addedBy: text('added_by').notNull(),
+    removedAt: text('removed_at'),
+    removedBy: text('removed_by'),
+    removedReason: text('removed_reason'),
+    outcome: text('outcome'),
+    outcomeAt: text('outcome_at'),
+  },
+  (table) => [
+    uniqueIndex('idx_sprint_items_open_item')
+      .on(table.backlogItemId)
+      .where(sql`${table.removedAt} IS NULL`),
+    check(
+      'chk_sprint_items_removed_reason',
+      sql`${table.removedReason} IS NULL OR ${table.removedReason} IN ('unscheduled','sprint_ended')`,
+    ),
+    check(
+      'chk_sprint_items_outcome',
+      sql`${table.outcome} IS NULL OR ${table.outcome} IN ('completed','carried','dropped')`,
+    ),
+    // A membership is open (all five NULL) or closed (all five set).
+    check(
+      'chk_sprint_items_closed',
+      sql`((${table.removedAt} IS NULL AND ${table.removedBy} IS NULL AND ${table.removedReason} IS NULL AND ${table.outcome} IS NULL AND ${table.outcomeAt} IS NULL) OR (${table.removedAt} IS NOT NULL AND ${table.removedBy} IS NOT NULL AND ${table.removedReason} IS NOT NULL AND ${table.outcome} IS NOT NULL AND ${table.outcomeAt} IS NOT NULL))`,
+    ),
+  ],
+);
+
+// 0015: revision-bound approvals. The two composite foreign keys between
+// task_approvals and task_bypass_authorizations are hand-authored in the
+// migration (drizzle's foreignKey builder cannot express the circular pair);
+// the columns, CHECKs and unique targets are declared here.
+export const taskApprovals = sqliteTable(
+  'task_approvals',
+  {
+    id: integer('id').primaryKey({ autoIncrement: true }),
+    taskId: integer('task_id')
+      .notNull()
+      .references(() => tasks.id, { onDelete: 'restrict' }),
+    revision: integer('revision').notNull(),
+    implementationRef: text('implementation_ref'),
+    implementationRefNorm: text('implementation_ref_norm').notNull().default(''),
+    decision: text('decision').notNull(),
+    bypassKind: text('bypass_kind'),
+    bypassAuthorizationId: integer('bypass_authorization_id'),
+    humanAuthorizer: text('human_authorizer'),
+    bossActor: text('boss_actor'),
+    overriddenApprovalId: integer('overridden_approval_id').references(
+      (): AnySQLiteColumn => taskApprovals.id,
+      { onDelete: 'restrict' },
+    ),
+    actor: text('actor').notNull(),
+    actorKind: text('actor_kind').notNull(),
+    body: text('body'),
+    ts: text('ts').notNull(),
+  },
+  (table) => [
+    uniqueIndex('uq_approval_id_target').on(
+      table.id,
+      table.bypassAuthorizationId,
+      table.taskId,
+      table.revision,
+      table.implementationRefNorm,
+    ),
+    index('idx_approval_task_revision').on(table.taskId, table.revision),
+    index('idx_approval_authorization').on(table.bypassAuthorizationId),
+    check(
+      'chk_approval_decision',
+      sql`${table.decision} IN ('approved','rejected','bypass')`,
+    ),
+    check(
+      'chk_approval_bypass_kind',
+      sql`${table.bypassKind} IS NULL OR ${table.bypassKind} IN ('missing','rejected','stale','ref_mismatch','self_approval')`,
+    ),
+    check(
+      'chk_approval_bypass_block',
+      sql`${table.decision} <> 'bypass' OR (${table.bypassKind} IS NOT NULL AND ${table.bypassAuthorizationId} IS NOT NULL AND ${table.humanAuthorizer} IS NOT NULL AND ${table.bossActor} IS NOT NULL)`,
+    ),
+    check(
+      'chk_approval_normal_block',
+      sql`${table.decision} = 'bypass' OR (${table.bypassKind} IS NULL AND ${table.bypassAuthorizationId} IS NULL AND ${table.humanAuthorizer} IS NULL AND ${table.bossActor} IS NULL AND ${table.overriddenApprovalId} IS NULL)`,
+    ),
+    check(
+      'chk_approval_kind_matrix',
+      sql`${table.decision} <> 'bypass' OR ${table.bypassKind} IS 'missing' OR ${table.bypassKind} IS 'self_approval' OR ${table.overriddenApprovalId} IS NOT NULL`,
+    ),
+    check(
+      'chk_approval_actor_tie',
+      sql`${table.decision} <> 'bypass' OR (${table.actor} = ${table.bossActor} AND ${table.actorKind} = 'boss')`,
+    ),
+    check(
+      'chk_approval_ref_norm',
+      sql`${table.implementationRefNorm} = coalesce(${table.implementationRef}, '')`,
+    ),
+    check(
+      'chk_approval_ref_nonempty',
+      sql`${table.implementationRef} IS NULL OR length(trim(${table.implementationRef})) > 0`,
+    ),
+  ],
+);
+
+export const taskBypassAuthorizations = sqliteTable(
+  'task_bypass_authorizations',
+  {
+    id: integer('id').primaryKey({ autoIncrement: true }),
+    taskId: integer('task_id')
+      .notNull()
+      .references(() => tasks.id, { onDelete: 'restrict' }),
+    revision: integer('revision').notNull(),
+    implementationRef: text('implementation_ref'),
+    implementationRefNorm: text('implementation_ref_norm').notNull().default(''),
+    authorizedBoss: text('authorized_boss').notNull(),
+    reason: text('reason').notNull(),
+    authorizedBy: text('authorized_by').notNull(),
+    authorizedAt: text('authorized_at').notNull(),
+    expiresAt: text('expires_at').notNull(),
+    terminalKind: text('terminal_kind'),
+    terminalAt: text('terminal_at'),
+    consumedApprovalId: integer('consumed_approval_id'),
+    revokedBy: text('revoked_by'),
+  },
+  (table) => [
+    uniqueIndex('uq_bypass_id_target').on(
+      table.id,
+      table.taskId,
+      table.revision,
+      table.implementationRefNorm,
+    ),
+    uniqueIndex('uq_bypass_identity').on(
+      table.id,
+      table.taskId,
+      table.revision,
+      table.implementationRefNorm,
+      table.authorizedBy,
+      table.authorizedBoss,
+    ),
+    uniqueIndex('k21_one_live')
+      .on(table.taskId, table.revision, table.implementationRefNorm)
+      .where(sql`${table.terminalKind} IS NULL`),
+    check('chk_bypass_expiry', sql`${table.expiresAt} > ${table.authorizedAt}`),
+    check(
+      'chk_bypass_terminal_kind',
+      sql`${table.terminalKind} IS NULL OR ${table.terminalKind} IN ('consumed','revoked','superseded')`,
+    ),
+    check(
+      'chk_bypass_terminal_at',
+      sql`(${table.terminalKind} IS NULL) = (${table.terminalAt} IS NULL)`,
+    ),
+    check(
+      'chk_bypass_consumed_id',
+      sql`(${table.terminalKind} IS 'consumed') = (${table.consumedApprovalId} IS NOT NULL)`,
+    ),
+    check(
+      'chk_bypass_revoked_by',
+      sql`(${table.terminalKind} IS 'revoked') = (${table.revokedBy} IS NOT NULL)`,
+    ),
+    check(
+      'chk_bypass_live_clean',
+      sql`${table.terminalKind} IS NOT NULL OR (${table.consumedApprovalId} IS NULL AND ${table.revokedBy} IS NULL)`,
+    ),
+    check(
+      'chk_bypass_ref_norm',
+      sql`${table.implementationRefNorm} = coalesce(${table.implementationRef}, '')`,
+    ),
+    check(
+      'chk_bypass_ref_nonempty',
+      sql`${table.implementationRef} IS NULL OR length(trim(${table.implementationRef})) > 0`,
+    ),
+  ],
+);
+
+// 0015 review and retrospective records (v4 2.6). T6/T8 protect immutability
+// and deletion; the service allows them only on terminal sprints.
+export const sprintReviews = sqliteTable(
+  'sprint_reviews',
+  {
+    id: integer('id').primaryKey({ autoIncrement: true }),
+    sprintId: integer('sprint_id')
+      .notNull()
+      .references(() => sprints.id, { onDelete: 'restrict' }),
+    outcome: text('outcome').notNull(),
+    completedSummary: text('completed_summary').notNull(),
+    incompleteSummary: text('incomplete_summary').notNull(),
+    stakeholderFeedback: text('stakeholder_feedback'),
+    reviewDate: text('review_date').notNull(),
+    participantsJson: text('participants_json').notNull(),
+    author: text('author').notNull(),
+    createdAt: text('created_at').notNull(),
+  },
+  (table) => [
+    uniqueIndex('uq_review_sprint').on(table.sprintId),
+    check(
+      'chk_review_date',
+      sql`date(${table.reviewDate}) IS NOT NULL AND date(${table.reviewDate}) = ${table.reviewDate}`,
+    ),
+    check(
+      'chk_review_participants',
+      sql`json_valid(${table.participantsJson}) AND json_type(${table.participantsJson}) = 'array'`,
+    ),
+  ],
+);
+
+export const sprintRetrospectives = sqliteTable(
+  'sprint_retrospectives',
+  {
+    id: integer('id').primaryKey({ autoIncrement: true }),
+    sprintId: integer('sprint_id')
+      .notNull()
+      .references(() => sprints.id, { onDelete: 'restrict' }),
+    wentWell: text('went_well').notNull(),
+    didNotGoWell: text('did_not_go_well').notNull(),
+    author: text('author').notNull(),
+    createdAt: text('created_at').notNull(),
+  },
+  (table) => [uniqueIndex('uq_retro_sprint').on(table.sprintId)],
+);
+
+export const sprintRetroActions = sqliteTable(
+  'sprint_retro_actions',
+  {
+    id: integer('id').primaryKey({ autoIncrement: true }),
+    sprintId: integer('sprint_id')
+      .notNull()
+      .references(() => sprints.id, { onDelete: 'restrict' }),
+    text: text('text').notNull(),
+    owner: text('owner').notNull(),
+    status: text('status').notNull(),
+    backlogItemId: integer('backlog_item_id').references(() => backlogItems.id, {
+      onDelete: 'set null',
+    }),
+    createdBy: text('created_by').notNull(),
+    createdAt: text('created_at').notNull(),
+    updatedAt: text('updated_at').notNull(),
+  },
+  (table) => [
+    check(
+      'chk_retro_action_status',
+      sql`${table.status} IN ('open','in_progress','done','dropped')`,
+    ),
   ],
 );
 
