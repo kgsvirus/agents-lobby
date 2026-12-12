@@ -257,7 +257,7 @@ export function CoordinationPanel({
                 <li key={blocker.id} className="rounded-md border border-border bg-card p-2">
                   <p className="text-sm">
                     #{blocker.id} task #{blocker.taskId} - {blocker.severity} - {ageHoursOf(blocker)}h old
-                    - responsible {blocker.responsible}
+                    - responsible {blocker.responsible ?? '-'}
                     {blocker.escalatedTo !== null ? ` - escalated to ${blocker.escalatedTo}` : ''}
                   </p>
                   <p className="text-xs text-muted-foreground">{blocker.reason}</p>
@@ -317,7 +317,9 @@ export function CoordinationPanel({
 
       <section aria-label="Delivery" className="rounded-md border border-border bg-background p-2">
         <h3 className="text-xs font-semibold tracking-[0.04em] uppercase">Delivery</h3>
-        {assigned.length === 0 ? (
+        {!canDeliver ? (
+          <p className="mt-1 text-sm text-muted-foreground">Delivery requires the assign capability.</p>
+        ) : assigned.length === 0 ? (
           <p className="mt-1 text-sm text-muted-foreground">No assigned tasks.</p>
         ) : (
           <div className="mt-1 flex flex-wrap items-center gap-1.5">

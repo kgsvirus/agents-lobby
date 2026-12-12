@@ -2,7 +2,7 @@
 
 Date: 2026-12-13
 Status: implemented on `feat/acm-foundation`
-Scope: backend only (no UI).
+Scope: backend plus the coordination panel in the project view.
 
 ## Purpose
 
@@ -180,7 +180,7 @@ never produces `online`. The list is fetched once per request: `GET
 
 ## Explicit limitations
 
-1. **No UI.** This change is backend only.
+1. **UI.** The project view gains a Coordination panel (agents, blockers, delivery, history); write controls follow the caller capabilities.
 2. **Transport is not processing.** `accepted` records prompt-port acceptance;
    `acked` needs the agent to call the endpoint. `processed` is derived only
    from stored `accepted` or `acked` rows, from a task event by the assignee
