@@ -157,13 +157,13 @@ New findings are appended; the baseline text above is preserved as written.
   are from the OPS-05 window (15:32:05Z, 15:33:25Z, 15:34:25Z); the other 15
   belong to the reporting child pid 31424 and run 16:18:03Z-16:45:04Z.
 - For the reporting child the failures are isolated: one single 1/2 per event,
-  minimum spacing 60.0 s, no 2/2, no restart, no child exit, no SIGKILL, and no
-  child start other than the two cutovers. None falls within 20 s of a child
-  start, so startup grace is not involved. The single 2/2 and the restart in the
-  wider window are the pre-reporting 15:32:05Z/15:32:15Z pair already documented
-  in the baseline.
-- **Refinement of the baseline:** for the 16 failures between 16:18Z and 16:37Z
-  the failing probe's request is not absent - it reaches the server 0.12-0.64 s
+  minimum spacing 60.0 s, no 2/2, no restart, no child exit, no SIGKILL. None
+  falls within 20 s of a child start, so startup grace is not involved. The
+  single 2/2 and the restart in the wider window are the pre-reporting
+  15:32:05Z/15:32:15Z pair already documented in the baseline.
+- **Refinement of the baseline:** for the 16 failures that show this shape
+  (15:33:25Z, 15:34:25Z and the 14 between 16:18Z and 16:37Z) the failing probe's
+  request is not absent - it reaches the server 0.12-0.64 s
   after the abort, on the same keep-alive port as the previous probe. The abort
   fires exactly 5.0 s after the request was sent, so the supervisor's timer ran
   on schedule; the child did not parse those requests for about 5.1-5.6 s. Two
@@ -199,9 +199,11 @@ New findings are appended; the baseline text above is preserved as written.
 
 ### Supervisor safety review
 
-- The failure counter resets on every successful probe, and the failures are
-  never adjacent; observed minimum spacing is 60 s, so two losses cannot
-  accumulate into a 2/2 without two stalls inside about 20 s.
+- The failure counter resets on every successful probe, and in the reporting
+  child the failures are never adjacent (minimum spacing 60.0 s); the one
+  10.029 s pair at 15:32 belongs to the pre-reporting window and to the restart
+  it caused. So two losses cannot accumulate into a 2/2 without two stalls
+  inside about 20 s.
 - Probe interval 10 s, probe timeout 5 s, startup grace 20 s, failure limit 2,
   backoff and bounded give-up are all unchanged; the per-child identity gate and
   the timer clear/re-arm from OPS-05 remain in the deployed code.
