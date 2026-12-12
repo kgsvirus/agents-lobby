@@ -36,9 +36,10 @@ anywhere in the portfolio.
   work on this project.
 - Repository: last commit 2026-11-06 ("docs: mark worktree stale and point to
   canonical state"). 17 uncommitted entries, all tooling, graph/obsidian state,
-  agent-configuration files, docs and four untracked artifacts
-  (`.gitattributes`, `docs/handoffs/`, `opencode.json`, `task-4-review.patch`);
-  no source file is modified.
+  agent-configuration files, docs and seven untracked entries (`.claude/`,
+  `.opencode/commands/`, `.gitattributes`, `docs/handoffs/`,
+  `graphify-out/cache/last_query_stamp`, `opencode.json`,
+  `task-4-review.patch`); no source file is modified.
 - Agents registered for it: greg, ruben and Dummy (role `coordinator`). Their
   capability set (`assign, comment, create, move, read, update`) would allow
   creating and assigning work; there is no work to create.
