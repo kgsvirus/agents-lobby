@@ -13,7 +13,7 @@ nothing was registered, configured or granted.
 | Stack / solution | .NET solution `PJS.API.sln`, API plus UI projects; `AGENTS.md` and `.opencode/agents/coordinator.md` present |
 | Repository | git, branch `main`, remote `https://charlesolution.visualstudio.com/RNI%20-%20Excel%20CSI/_git/ImmigApp` (Azure DevOps, client organisation) |
 | Activity | last commit `b7e246a` 2025-12-05 ("KGS - BUGFIX - Login password required"); no commit for about a year |
-| Working tree | 20 uncommitted entries: 8 modified (`.gitignore`, `PJS.API.sln`, two `CGAF.docx` templates, `appsettings.json`, `package-lock.json`, `config.ts`, `README.md`) and 12 untracked (agent/config/build files and four untracked templates) |
+| Working tree | 20 uncommitted entries: 8 modified (`.gitignore`, `PJS.API.sln`, two `CGAF.docx` templates, `appsettings.json`, `package-lock.json`, `config.ts`, `README.md`) and 12 untracked (agent/config/build files and five untracked `.docx` templates (three distinct names)) |
 | Platform registry | present in the platform's `projects` table, **not** in `registered_projects`, so it has no portfolio visibility |
 | Agent | marvin is registered in `agents` for ImmigApp, but with **no role** in the registry and therefore no role-derived capability |
 | Ownership | the remote belongs to a client organisation; commit author prefix "KGS"; actual operational ownership not evidenced in the repository |

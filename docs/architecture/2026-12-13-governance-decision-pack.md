@@ -27,8 +27,9 @@ of this decision.
   claim is a task event; the permission can be revoked with one row.
 - If refused: every task keeps flowing through boss/coordinator.
 - Minimum implementation: one capability (for example `claim`) granted to
-  `developer`, plus a service check that the actor is the assignee, the task is
-  unassigned, not terminal and in the caller's project, plus tests
+  `developer`, plus a service check that sets the assignee to the caller when the
+  task is unassigned (or already assigned to the caller), not terminal and in the
+  caller's project, plus tests
   (allowed / already assigned / other project / terminal). The seat row is a
   settings change (`PUT /api/settings/roles/:role`, human-only); the check is
   code and needs its own authorization.
