@@ -50,3 +50,9 @@ If the owner wants it operated, the prerequisites are:
 5. Define one real work item, then use the ordinary task/sprint flow.
 
 None of these steps was taken.
+
+## Owner decision (2026-12-13)
+
+ImmigApp remains **unregistered**. marvin keeps no role and no capability, the
+working tree and configuration are untouched, and the prerequisites above stay
+as the conditions for revisiting.

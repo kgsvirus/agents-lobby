@@ -2,8 +2,10 @@
 
 Date: 2026-12-13 (prepared 02:35 +08)
 
-Status: **awaiting owner decision. Nothing here is approved.** Silence, a
-successful pilot or a technical capability is not approval.
+Status: **decided by the owner on 2026-12-13.** OD-1 approved as scoped
+developer self-claim, OD-2 approved for qa-reviewer agents, OD-3 approved as
+pull-based (no code), OD-4 deferred. Implementation status is recorded at the
+end of this document; the recommendations below are preserved as prepared.
 
 Evidence basis: deployed permissions in `.data/dev.db` (`role_permissions`), the
 portfolio report (1 Done task, 0 backlog, 0 sprints, 0 reviews across three
@@ -91,6 +93,18 @@ detection that already exists.
 | OD-2 | May a qa-reviewer agent approve work without the boss? | Approve for qa-reviewer only | approve / reject / defer |
 | OD-3 | Push assignment notifications? | Keep pull | approve / reject / defer |
 | OD-4 | Cross-project escalation and allocation authority? | Defer | approve / reject / defer |
+
+## Recorded decisions (2026-12-13)
+
+| ID | Decision | Exact scope and constraints | Implementation |
+|---|---|---|---|
+| OD-1 | **APPROVED** | A developer may claim an **unassigned** task in **its own registered project**, atomically, producing a revision bump and a task event. No cross-project claim, no claim of work assigned to another agent, no reassignment or handoff authority, no generalized assignment engine. Existing membership, capability and Done-gate checks remain. | Code change on `feat/od-1-self-claim` (pending independent QA): `claim` capability for developers only, one conditional UPDATE, one route, tests. No migration. |
+| OD-2 | **APPROVED** | Agents holding the existing `qa-reviewer` role may approve under the existing revision-bound workflow. Other agent roles gain nothing. Human/Boss authority, the Done gates, audit records and bypass restrictions are unchanged. | **No code change**: inspection shows `approve` is seeded only for human, boss and qa-reviewer and every decision is read and bound to `(revision, implementation_ref_norm)`. |
+| OD-3 | **APPROVED** | Keep pull-based assignment. No push notification, no polling infrastructure. Prompt acceptance and agent processing remain separate states; delivery is validated on the first genuine assignment. | No code change. |
+| OD-4 | **DEFERRED** | No autonomous escalation, no cross-project reassignment, no allocation authority, no automatic priority changes, no expanded agent permissions. Read-only portfolio reporting stays as deployed. | No code change. |
+
+ImmigApp remains unregistered (see its assessment document); marvin keeps no
+role and no capability.
 
 After a decision, this record is updated with the outcome and date, and the issue
 register's OD section is marked accordingly. Only then are the approved changes

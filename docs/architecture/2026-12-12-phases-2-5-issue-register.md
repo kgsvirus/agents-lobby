@@ -38,14 +38,15 @@ Consolidated decision pack (recommendation, alternatives, consequences, minimum
 implementation): 2026-12-13-governance-decision-pack.md. Awaiting owner decision;
 nothing below is approved.
 
-- **OD-1** - May agents self-claim, and may agents hand off to each other
-  (`assign` per role)? Default today: human assigns.
-- **OD-2** - May a `qa-reviewer` agent approve another agent's work without a
-  human? Capability exists; authority does not.
-- **OD-3** - Notification policy: pull at turn start (current, zero cost) or
-  push a prompt per assignment (token cost, needs delivery wiring)?
-- **OD-4** - Escalation and resource allocation: who is notified when work is
-  stale or blocked, and who may move work between projects? Nothing is enabled.
+- **OD-1** - **APPROVED 2026-12-13**: developers may claim an unassigned task in
+  their own registered project (atomic, revision-bound, task event). No handoff,
+  no cross-project claim, no reassignment authority.
+- **OD-2** - **APPROVED 2026-12-13**: `qa-reviewer` agents may approve under the
+  existing revision-bound workflow; no other agent role gains approval.
+- **OD-3** - **APPROVED 2026-12-13**: pull-based assignment retained. Push is
+  reconsidered only on evidence of a missed assignment or unacceptable delay.
+- **OD-4** - **DEFERRED 2026-12-13**: no escalation automation, no cross-project
+  allocation, no automatic priority change; read-only portfolio stays as is.
 
 Universal Coordination Rules remain draft and unapproved; none of the above is
 enabled on their basis.
