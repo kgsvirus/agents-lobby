@@ -39,6 +39,12 @@ export interface CoordinationTask {
   assignee: string | null;
 }
 
+const ageHoursOf = (blocker: Blocker): number => {
+  if (typeof blocker.ageHours === 'number') return Math.round(blocker.ageHours * 10) / 10;
+  const ms = Date.now() - Date.parse(blocker.createdAt);
+  return Math.max(0, Math.round((ms / 3_600_000) * 10) / 10);
+};
+
 export function CoordinationPanel({
   project,
   capabilities,
@@ -250,9 +256,9 @@ export function CoordinationPanel({
               return (
                 <li key={blocker.id} className="rounded-md border border-border bg-card p-2">
                   <p className="text-sm">
-                    #{blocker.id} task #{blocker.taskId} · {blocker.severity} · {blocker.ageHours}h old
-                    · responsible {blocker.responsible}
-                    {blocker.escalatedTo !== null ? ` · escalated to ${blocker.escalatedTo}` : ''}
+                    #{blocker.id} task #{blocker.taskId} - {blocker.severity} - {ageHoursOf(blocker)}h old
+                    - responsible {blocker.responsible}
+                    {blocker.escalatedTo !== null ? ` - escalated to ${blocker.escalatedTo}` : ''}
                   </p>
                   <p className="text-xs text-muted-foreground">{blocker.reason}</p>
                   {canCoordinate && (
@@ -367,7 +373,7 @@ export function CoordinationPanel({
           <ul className="mt-1 flex flex-col gap-0.5 text-xs">
             {orderedHistory.map((entry, index) => (
               <li key={`${entry.at}-${entry.type}-${index}`}>
-                {entry.type} · {hh(entry.at)} · {entry.actor} · {entry.summary}
+                {entry.type} - {hh(entry.at)} - {entry.actor} - {entry.summary}
               </li>
             ))}
           </ul>

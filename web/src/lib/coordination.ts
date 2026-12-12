@@ -16,7 +16,7 @@ export interface CoordinationAgent {
     lastActivityAt: string | null;
     detail: string | null;
   };
-  workload: { openTasks: number; activeTasks: number; blocked: number };
+  workload: { openTasks: number; activeTasks: number };
   lastSeenAt: string | null;
 }
 
@@ -26,12 +26,13 @@ export interface Blocker {
   project: string;
   reason: string;
   severity: string;
-  responsible: string;
+  responsible: string | null;
   status: string;
   resolution: string | null;
   createdAt: string;
   resolvedAt: string | null;
-  ageHours: number;
+  /** Present on portfolio rows only; the list endpoint derives none. */
+  ageHours?: number;
   escalatedTo: string | null;
   escalatedAt: string | null;
 }
@@ -49,47 +50,46 @@ export interface CoordinationHistoryEntry {
 export interface TaskDelivery {
   id: number;
   taskId: number;
+  project: string;
   toAgent: string;
+  session: string | null;
   state: string;
+  effectiveState: string;
   error: string | null;
-  latencyMs: number | null;
+  latencyMs: number;
+  createdBy: string;
   createdAt: string;
+  updatedAt: string;
+  ackedAt: string | null;
+  processedAt: string | null;
 }
 
-export const fetchCoordinationAgents = async (): Promise<CoordinationAgent[]> => {
-  const body = await withReconnect(() =>
-    requestJson<{ agents: CoordinationAgent[] }>('/api/coordination/agents', {
+export const fetchCoordinationAgents = async (): Promise<CoordinationAgent[]> =>
+  withReconnect(() =>
+    requestJson<CoordinationAgent[]>('/api/coordination/agents', {
       headers: writeHeaders(),
     }),
   );
-  return body.agents;
-};
 
 export const fetchBlockers = async (project: string, status?: string): Promise<Blocker[]> => {
   const params = new URLSearchParams({ project });
   if (status !== undefined) params.set('status', status);
-  const body = await withReconnect(() =>
-    requestJson<{ blockers: Blocker[] }>(`/api/coordination/blockers?${params}`, {
+  return withReconnect(() =>
+    requestJson<Blocker[]>(`/api/coordination/blockers?${params}`, {
       headers: writeHeaders(),
     }),
   );
-  return body.blockers;
 };
 
-export const resolveBlocker = async (id: number, resolution: string): Promise<Blocker> => {
-  const body = await requestJson<{ blocker: Blocker }>(
-    `/api/coordination/blockers/${id}/resolve`,
-    {
-      method: 'POST',
-      headers: writeHeaders(),
-      body: JSON.stringify({ resolution }),
-    },
-  );
-  return body.blocker;
-};
+export const resolveBlocker = async (id: number, resolution: string): Promise<Blocker> =>
+  requestJson<Blocker>(`/api/coordination/blockers/${id}/resolve`, {
+    method: 'POST',
+    headers: writeHeaders(),
+    body: JSON.stringify({ resolution }),
+  });
 
 export const escalateBlocker = async (id: number, to: EscalationTarget): Promise<Blocker> => {
-  const body = await requestJson<{ blocker: Blocker }>(
+  const body = await requestJson<{ blocker: Blocker; escalation: unknown }>(
     `/api/coordination/blockers/${id}/escalate`,
     {
       method: 'POST',
@@ -105,19 +105,16 @@ export const fetchCoordinationHistory = async (
   limit = 20,
 ): Promise<CoordinationHistoryEntry[]> => {
   const params = new URLSearchParams({ project, limit: String(limit) });
-  const body = await withReconnect(() =>
-    requestJson<{ entries: CoordinationHistoryEntry[] }>(`/api/coordination/history?${params}`, {
+  return withReconnect(() =>
+    requestJson<CoordinationHistoryEntry[]>(`/api/coordination/history?${params}`, {
       headers: writeHeaders(),
     }),
   );
-  return body.entries;
 };
 
-export const deliverTask = async (taskId: number): Promise<TaskDelivery> => {
-  const body = await requestJson<{ delivery: TaskDelivery }>(`/api/tasks/${taskId}/deliver`, {
+export const deliverTask = async (taskId: number): Promise<TaskDelivery> =>
+  requestJson<TaskDelivery>(`/api/tasks/${taskId}/deliver`, {
     method: 'POST',
     headers: writeHeaders(),
     body: JSON.stringify({}),
   });
-  return body.delivery;
-};

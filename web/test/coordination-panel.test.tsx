@@ -95,11 +95,11 @@ function stubFetch(overrides: (url: string, init?: RequestInit) => Response | nu
     const handled = overrides(url, init);
     if (handled !== null) return handled;
     if (url === '/api/tasks?project=TaskFlow&phase=0') return jsonResponse(200, TASKS);
-    if (url === '/api/coordination/agents') return jsonResponse(200, { agents: AGENTS });
+    if (url === '/api/coordination/agents') return jsonResponse(200, AGENTS);
     if (url === '/api/coordination/blockers?project=TaskFlow&status=open')
-      return jsonResponse(200, { blockers: BLOCKERS });
+      return jsonResponse(200, BLOCKERS);
     if (url === '/api/coordination/history?project=TaskFlow&limit=20')
-      return jsonResponse(200, { entries: HISTORY });
+      return jsonResponse(200, HISTORY);
     return jsonResponse(404, { error: { code: 'not_found', message: `unexpected ${url}` } });
   });
   vi.stubGlobal('fetch', fetchMock);
@@ -155,7 +155,7 @@ describe('Coordination panel', () => {
     const blockers = await within(panel).findByRole('region', { name: 'Blockers' });
     await waitFor(() => expect(within(blockers).getByText(/#4 task #7/)).toBeTruthy());
     expect(
-      within(blockers).getByText(/#4 task #7 · high · 3h old · responsible human/),
+      within(blockers).getByText(/#4 task #7 - high - 3h old - responsible human/),
     ).toBeTruthy();
     expect(within(blockers).getByText('Needs credentials')).toBeTruthy();
   });
@@ -163,7 +163,7 @@ describe('Coordination panel', () => {
   it('resolves a blocker with the typed resolution', async () => {
     const fetchMock = stubFetch((url, init) => {
       if (url === '/api/coordination/blockers/4/resolve' && init?.method === 'POST')
-        return jsonResponse(200, { blocker: { ...BLOCKERS[0], status: 'resolved', resolution: 'Rotated the token' } });
+        return jsonResponse(200, { ...BLOCKERS[0], status: 'resolved', resolution: 'Rotated the token' });
       return null;
     });
     const panel = await openPanel(['read', 'assign']);
@@ -187,7 +187,7 @@ describe('Coordination panel', () => {
   it('escalates a blocker to the project head and to the boss', async () => {
     const fetchMock = stubFetch((url, init) => {
       if (url === '/api/coordination/blockers/4/escalate' && init?.method === 'POST')
-        return jsonResponse(200, { blocker: { ...BLOCKERS[0], escalatedTo: 'boss' } });
+        return jsonResponse(200, { blocker: { ...BLOCKERS[0], escalatedTo: 'boss' }, escalation: {} });
       return null;
     });
     const panel = await openPanel(['read', 'plan']);
@@ -218,15 +218,14 @@ describe('Coordination panel', () => {
     const fetchMock = stubFetch((url, init) => {
       if (url === '/api/tasks/7/deliver' && init?.method === 'POST')
         return jsonResponse(200, {
-          delivery: {
-            id: 1,
-            taskId: 7,
-            toAgent: 'dev',
-            state: 'accepted',
-            error: null,
-            latencyMs: 42,
-            createdAt: '2026-12-13T10:00:00.000Z',
-          },
+          id: 1,
+          taskId: 7,
+          toAgent: 'dev',
+          state: 'accepted',
+          effectiveState: 'accepted',
+          error: null,
+          latencyMs: 42,
+          createdAt: '2026-12-13T10:00:00.000Z',
         });
       return null;
     });
@@ -252,15 +251,14 @@ describe('Coordination panel', () => {
     stubFetch((url, init) => {
       if (url === '/api/tasks/7/deliver' && init?.method === 'POST')
         return jsonResponse(200, {
-          delivery: {
-            id: 2,
-            taskId: 7,
-            toAgent: 'dev',
-            state: 'failed',
-            error: 'Agent is offline',
-            latencyMs: 12,
-            createdAt: '2026-12-13T10:00:00.000Z',
-          },
+          id: 2,
+          taskId: 7,
+          toAgent: 'dev',
+          state: 'failed',
+          effectiveState: 'failed',
+          error: 'Agent is offline',
+          latencyMs: 12,
+          createdAt: '2026-12-13T10:00:00.000Z',
         });
       return null;
     });
@@ -303,7 +301,7 @@ describe('Coordination panel', () => {
       expect(
         within(history).getByText(
           new RegExp(
-            `delivery\\.accepted · ${hh('2026-12-13T09:00:00.000Z')} · boss · Delivered to dev`,
+            `delivery\\.accepted - ${hh('2026-12-13T09:00:00.000Z')} - boss - Delivered to dev`,
           ),
         ),
       ).toBeTruthy(),
@@ -318,11 +316,11 @@ describe('Coordination panel', () => {
   it('shows each empty state', async () => {
     stubFetch((url) => {
       if (url === '/api/tasks?project=TaskFlow&phase=0') return jsonResponse(200, []);
-      if (url === '/api/coordination/agents') return jsonResponse(200, { agents: [] });
+      if (url === '/api/coordination/agents') return jsonResponse(200, []);
       if (url === '/api/coordination/blockers?project=TaskFlow&status=open')
-        return jsonResponse(200, { blockers: [] });
+        return jsonResponse(200, []);
       if (url === '/api/coordination/history?project=TaskFlow&limit=20')
-        return jsonResponse(200, { entries: [] });
+        return jsonResponse(200, []);
       return null;
     });
     const panel = await openPanel(['read', 'assign']);
