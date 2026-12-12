@@ -119,3 +119,31 @@ or refuse an item without another analysis pass.
 5. If a code increment is funded, A1 (developer self-assignment) is the smallest
    valuable one: one permission, one project check, one audit event, tests.
 6. B1 only if OPS-06 returns.
+
+## Delivered since this backlog was written
+
+- OD-1 scoped developer self-claim: released `8395aef`, verified live (claim by
+  the Mani agent, revision bump, assigned event, second claim refused).
+- Agent Coordination Management: released `341427a` (migration 18) with
+  presence, delivery, handoff, blockers/escalation, portfolio and history
+  endpoints plus the Coordination panel; the first real agent lifecycle
+  completed (delivery 48 ms, processed 93.7 s, independent QA, approval, Done,
+  sprint review/retrospective).
+- The panel project-scope defect found during that lifecycle is fixed in
+  `f19a6e8`.
+
+## Remaining candidates (evidence-based)
+
+1. Scrum polish: a backlog drop stores no reason (only `dropped_at`);
+   retrospective actions support status changes but no delete. Small, low
+   priority, no operational harm observed yet.
+2. Operational intelligence: cycle time, lead time, review turnaround, blocker
+   duration and commitment-vs-completion are not computed. The event history
+   now exists; add the smallest metric set on real data rather than a dashboard.
+3. OPS-06 server-side event-loop/sweep diagnostic only if restarts recur without
+   local build load.
+4. ACM follow-ups: delivery read endpoint and portfolio reliability from the
+   derived processed state; handoff acceptance by a real agent; presence page
+   cap (300 of 557 sessions).
+5. Cross-project resource allocation (OD-4) stays deferred; the portfolio and
+   conflict view are read-only and Boss retains authority.

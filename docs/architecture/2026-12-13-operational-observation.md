@@ -283,3 +283,21 @@ Consequence for operations: do not run full suites or production builds on this
 host while the canonical runtime must stay untouched, or accept these restarts.
 A durable fix would be either isolating the runtime host or raising the probe
 tolerance (a deliberate reliability trade-off), and remains an owner decision.
+
+## Checkpoint 6: 2026-12-13 05:00 +08 (ACM deployed, first agent lifecycle)
+
+- Deployment of 341427a (18 migrations) and the web-only follow-up f19a6e8.
+  Runtime healthy after the cutover: ready/health 200, listener 24156, database
+  18 migrations, integrity ok, FK 0.
+- Supervisor restarts continued while local builds/tests ran: 20:07:44Z,
+  20:10:14Z, 20:14:44Z, 20:43:06Z (2/2 -> SIGTERM -> attempt 1). The 20:44:20Z
+  child exit was the controlled deployment stop. Every restart was bounded, no
+  SIGKILL, and the child served 200 again; OPS-06 stays open and is still tied
+  to host load, not to a product regression.
+- OPS-08 is validated: delivery id 1 was accepted in 48 ms, the Mani agent
+  processed it in 93.7 s, commented three findings, set implementation_ref
+  341427a and moved the task to For approval. Approval was bound to revision 2
+  and the task completed through the Done gate; the backlog item is done and
+  the sprint closed with a review, retrospective and action.
+- The agent finding (Coordination panel showed all registry agents in a project
+  view) was real and is fixed in f19a6e8 with a regression test.
