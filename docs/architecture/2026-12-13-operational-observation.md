@@ -141,7 +141,7 @@ error-level lines, portfolio-versus-report consistency, and adoption counts
 
 ## Checkpoint 2: 2026-12-13 01:00-01:10 +08
 
-State: canonical `673bfe1` (detached, tracked clean, 14 pre-existing untracked
+State at the checkpoint: canonical `673bfe1` (detached, tracked clean, 14 pre-existing untracked
 docs), branch tip `b22bcea` (docs-only), listener pid 31424 with the chain
 started 23:40:56, `/api/ready` and `/api/health` 200, task Running, database 17
 migrations / integrity ok / foreign keys 0, tasks 1, approvals 1, backlog and
@@ -152,35 +152,48 @@ sprints 0.
 New findings are appended; the baseline text above is preserved as written.
 
 - The recurrence did not stop at 16:37Z: one more failure at 16:45:04.947Z, 18
-  in total since deployment, then **none for the 22 minutes to 17:07Z**, while
-  the server kept writing its periodic rows (16:47:59Z, 17:04:59Z).
-- Every failure is a single 1/2. Minimum spacing 60.0 s, no 2/2, no restart, no
-  child exit, no SIGKILL, and no child start other than the two cutovers. None
-  falls within 20 s of a child start, so startup grace is not involved.
-- **Refinement of the baseline:** the failing probe's request is not absent - it
-  reaches the server 0.12-0.64 s after the abort, on the same keep-alive port as
-  the previous probe. The abort fires exactly 5.0 s after the request was sent,
-  so the supervisor's timer ran on schedule; the child did not parse the request
-  for about 5.1-5.6 s.
+  in total since deployment, then **none for the 35 minutes to 17:20Z**, while
+  the server kept writing delivery rows (16:47:59Z, 17:04:59Z). Three of the 18
+  are from the OPS-05 window (15:32:05Z, 15:33:25Z, 15:34:25Z); the other 15
+  belong to the reporting child pid 31424 and run 16:18:03Z-16:45:04Z.
+- For the reporting child the failures are isolated: one single 1/2 per event,
+  minimum spacing 60.0 s, no 2/2, no restart, no child exit, no SIGKILL, and no
+  child start other than the two cutovers. None falls within 20 s of a child
+  start, so startup grace is not involved. The single 2/2 and the restart in the
+  wider window are the pre-reporting 15:32:05Z/15:32:15Z pair already documented
+  in the baseline.
+- **Refinement of the baseline:** for the 16 failures between 16:18Z and 16:37Z
+  the failing probe's request is not absent - it reaches the server 0.12-0.64 s
+  after the abort, on the same keep-alive port as the previous probe. The abort
+  fires exactly 5.0 s after the request was sent, so the supervisor's timer ran
+  on schedule; the child did not parse those requests for about 5.1-5.6 s. Two
+  failures do not fit that shape and are named: at 16:45:04Z the request arrived
+  0.003 s **before** the abort (a 4.997 s stall), and at 15:32:05Z no request
+  arrived at all - that stalled child was SIGTERMed by the 2/2 restart before it
+  served the probe.
 - **Mechanism evidence (not proof):** `.data/dev.db` runs `journal_mode=delete`,
   `busy_timeout=5000`, `synchronous=FULL`, so readers and writers serialize and a
   synchronous database call can park the event loop for the full 5 s. The server
   runs two 60 s synchronous sweeps whose tick phase matches the failure times
   (`chat.sweepReplies` and `correlation.reconcile`, `server/src/app.ts:186,445`),
-  and periodic delivery rows appear at :59 each minute. The only external
-  database access in the window was read-only inspection from this session and
-  its QA reviewer; failures occurred in those minutes and stopped when they did.
+  and captured-message delivery rows carry the same :59 phase (16:19:59Z,
+  16:23:59Z, 16:39:59Z, 16:45:59Z, 17:04:59Z; rows are per message, not per
+  minute). The only external database access visible in this session's records
+  was read-only inspection by this session and its QA reviewer; the failures
+  occurred in those minutes and stopped when they did. That correlation is a
+  hypothesis, not proof.
 - **Historical context (new):** the same signature runs through the whole
   archived log - 427 single 1/2 lines over four days (12-09: 12, 12-10: 285,
   12-11: 98, 12-12: 32) in long bursts (e.g. 00:00-00:33, 04:12-04:46 and
-  13:40-14:37 on 12-10), 18 pairs of failures under 20 s apart, and 21 of the
-  28 readiness restarts fall within 30 s of such a pair. A pair is therefore not
-  theoretical: the current code would restart on one, correctly. OPS-05 removed
-  the stale-timer kill, not this stall.
+  13:40-14:37 on 12-10). There are 18 pairs of failures under 20 s apart, but
+  all 18 straddle a restart and the second failure lands 0.7-4.9 s after a child
+  start, so they are restart artifacts, not evidence of two stalls for one
+  child; under the current 20 s grace such a second failure would not count.
+  OPS-05 removed the stale-timer kill, not this stall.
 - **Not identified:** which connection or statement held the lock, or why the
   wait lasted seconds. That is invisible in the current logs, and the swallowed
   probe error would only restate the timeout.
-- **Impact:** no restart. The child was not serving for ~5 s in the affected
+- **Impact:** no restart in the reporting child. It was not serving for ~5 s in the affected
   minutes; outside them every probe completed 200 (max 155.5 ms), and the window
   carried no other traffic that could show user-visible impact.
 
@@ -207,7 +220,8 @@ use, not a defect.
 ### Decision
 
 Observe further (A). The failure class is established (timeout after a
-server-side stall), restarts are not at risk, and probe-error logging would only
-restate the timeout, so no supervisor change is justified now. If the pattern
-returns, the useful instrument is server-side (event-loop lag or sweep
-duration), which is a separate change and needs its own authorization.
+server-side stall), no restart has been indicated in the reporting child, and
+probe-error logging would only restate the timeout, so no supervisor change is
+justified now. If the pattern returns, the useful instrument is server-side
+(event-loop lag or sweep duration), which is a separate change and needs its own
+authorization.
