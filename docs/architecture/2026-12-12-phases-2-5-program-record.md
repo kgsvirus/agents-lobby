@@ -9,7 +9,7 @@ recurrence needs history. OD-1..OD-4 remain unresolved owner decisions; the
 Universal Coordination Rules remain draft and unapproved.
 
 Worktree: `phases-2-5` on branch `feat/phases-2-5` from `cc73c43` (the deployed
-release). Nothing committed, pushed or deployed. Canonical runtime and database
+release). Committed as `2436208` on `feat/phases-2-5`; not pushed or deployed. Canonical runtime and database
 untouched; no migrations added.
 
 ## Phase 2 - Agent-operated Scrum
@@ -94,8 +94,8 @@ review queue, stale) and a **Portfolio** section (below), both read-only.
 
 Visibility is the caller's membership: human/boss see every registered project;
 an agent sees only its own (tested: dev sees TaskFlow, outsider sees Other).
-The rows are built from the same project report, so a portfolio number cannot
-disagree with the project view. Read-only, no new tables.
+The rows are built from the same project report, so the two views share one
+source and cannot diverge in their inputs. Read-only, no new tables.
 
 ### Deliberately not built
 
@@ -203,8 +203,8 @@ project; `last_activity` assumes ISO timestamps from the platform writers.
 
 ## View difference (documented after QA)
 
-GET /api/tasks/:id still returns locked_by for a completed task if a
+GET /api/tasks/:id still returns blocked_by for a completed task if a
 dependency was added after completion, while the report never labels a Done
-task locked. They are answering different questions: the task view shows raw
+task blocked. They are answering different questions: the task view shows raw
 dependency state, the report shows whether work can still move. Both are
 correct; do not try to make them identical.
