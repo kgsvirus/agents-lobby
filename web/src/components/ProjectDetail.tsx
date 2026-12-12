@@ -178,7 +178,7 @@ export function ProjectDetail({
           project={project}
           capabilities={capabilities}
           reloadKey={reloadKey + version + linkedKey}
-          tasks={items.map(({ id, title, assignee }) => ({ id, title, assignee }))}
+          tasks={items.map(({ id, title, assignee, status }) => ({ id, title, assignee, status }))}
         />
       )}
 

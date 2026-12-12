@@ -136,7 +136,8 @@ export class AcmRepository {
     this.#insertDelivery = db.prepare(
       `INSERT INTO task_deliveries
          (task_id, project, to_agent, session, state, error, latency_ms, created_by, created_at, updated_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+       SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?
+       WHERE EXISTS (SELECT 1 FROM tasks WHERE id = ? AND status <> 'Done')`,
     );
     this.#recordDeliveryResult = db.prepare(
       `UPDATE task_deliveries SET state = ?, error = ?, latency_ms = ?, updated_at = ?
@@ -250,7 +251,7 @@ export class AcmRepository {
     );
   }
 
-  insertDelivery(input: NewTaskDelivery): TaskDeliveryRow {
+  insertDelivery(input: NewTaskDelivery): TaskDeliveryRow | null {
     const ts = now();
     const info = this.#insertDelivery.run(
       input.taskId,
@@ -263,7 +264,9 @@ export class AcmRepository {
       input.createdBy,
       ts,
       ts,
+      input.taskId,
     );
+    if (info.changes === 0) return null;
     return this.deliveryById(Number(info.lastInsertRowid))!;
   }
 

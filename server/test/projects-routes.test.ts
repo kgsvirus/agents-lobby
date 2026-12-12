@@ -135,6 +135,20 @@ describe('projects registry routes', () => {
     }
   });
 
+  it('refuses a relative path (registration stores only offered absolute paths)', async () => {
+    const { app } = await setupApp();
+    try {
+      await app.ready();
+      const res = await add(app, { name: 'TaskFlow', path: 'projects/TaskFlow' });
+      expect(res.statusCode).toBe(404);
+      expect(res.json().error).toMatchObject({ code: 'project_not_found' });
+      const names = (await registered(app)).json().map((row: ProjectJson) => row.name);
+      expect(names).not.toContain('TaskFlow');
+    } finally {
+      await app.close();
+    }
+  });
+
   it('refuses a duplicate name or path', async () => {
     const { app } = await setupApp();
     try {

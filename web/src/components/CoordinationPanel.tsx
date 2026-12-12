@@ -37,6 +37,7 @@ export interface CoordinationTask {
   id: number;
   title: string;
   assignee: string | null;
+  status?: string;
 }
 
 const ageHoursOf = (blocker: Blocker): number => {
@@ -186,7 +187,11 @@ export function CoordinationPanel({
     );
   }
 
-  const assigned = tasks.filter((task) => task.assignee !== null && task.assignee !== '');
+  // A Done task cannot be delivered (the API refuses task_terminal); keep it
+  // out of the picker so the control never offers a terminal row.
+  const assigned = tasks.filter(
+    (task) => task.assignee !== null && task.assignee !== '' && task.status !== 'Done',
+  );
   const orderedHistory = history === null ? [] : [...history].sort((a, b) => b.at.localeCompare(a.at));
 
   return (

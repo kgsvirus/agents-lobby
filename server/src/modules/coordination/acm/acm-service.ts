@@ -200,8 +200,13 @@ export class AcmService {
       );
     }
     const session = agent?.session ?? null;
+    if (task.status === 'Done') {
+      throw new AppError(409, 'task_terminal', `task ${taskId} is Done`);
+    }
 
     // Persist the row BEFORE the send: if the insert fails, no prompt is sent.
+    // The INSERT carries the terminal check in its WHERE clause, so a task
+    // completed between the read above and this write cannot get a delivery.
     const delivery = this.#bus.transaction(() =>
       this.#store.insertDelivery({
         taskId,
@@ -214,6 +219,13 @@ export class AcmService {
         createdBy: caller.name,
       }),
     );
+    if (delivery === null) {
+      const current = this.#taskOr404(taskId);
+      if (current.status === 'Done') {
+        throw new AppError(409, 'task_terminal', `task ${taskId} is Done`);
+      }
+      throw new AppError(409, 'deliver_conflict', `task ${taskId} changed during delivery`);
+    }
 
     let state: 'accepted' | 'failed' = 'accepted';
     let error: string | null = null;

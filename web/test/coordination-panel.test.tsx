@@ -293,6 +293,34 @@ describe('Coordination panel', () => {
     expect(await within(delivery).findByText('Deliver target is not an agent')).toBeTruthy();
   });
 
+  it('does not offer Done tasks in the delivery picker', async () => {
+    stubFetch();
+    const panel = await openPanel(['read', 'assign']);
+    const delivery = within(panel).getByRole('region', { name: 'Delivery' });
+    const select = await within(delivery).findByLabelText('Assigned task to deliver');
+    await waitFor(() => expect(within(delivery).getByText('#7 Ship it - dev')).toBeTruthy());
+    expect(within(select).queryByText(/#9 Finished work/)).toBeNull();
+  });
+
+  it('shows the terminal refusal when a selected task became Done', async () => {
+    stubFetch((url, init) =>
+      url === '/api/tasks/7/deliver' && init?.method === 'POST'
+        ? jsonResponse(409, {
+            error: { code: 'task_terminal', message: 'task 7 is Done and cannot be delivered' },
+          })
+        : null,
+    );
+    const panel = await openPanel(['read', 'assign']);
+    const delivery = within(panel).getByRole('region', { name: 'Delivery' });
+    const select = await within(delivery).findByLabelText('Assigned task to deliver');
+    fireEvent.change(select, { target: { value: '7' } });
+    fireEvent.click(within(delivery).getByRole('button', { name: 'Deliver' }));
+    expect(
+      await within(delivery).findByText('task 7 is Done and cannot be delivered'),
+    ).toBeTruthy();
+    expect(within(delivery).queryByText(/Delivery accepted/)).toBeNull();
+  });
+
   it('shows only the agents of the project, not the whole registry', async () => {
     const outsider = {
       name: 'outsider',

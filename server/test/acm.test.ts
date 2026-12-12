@@ -8,6 +8,7 @@ import Database from 'better-sqlite3';
 import type { FastifyInstance } from 'fastify';
 import { describe, expect, it } from 'vitest';
 import { buildApp } from '../src/app.js';
+import { AcmRepository } from '../src/modules/coordination/acm/acm-repository.js';
 import type { AppConfig } from '../src/infrastructure/config/index.js';
 import { fakeOpenCode } from './chat-fakes.js';
 import { makeConfig, registerProject, sleep, tempDir } from './helpers.js';
@@ -316,6 +317,79 @@ describe('ACM delivery and ack', () => {
       expect(noCapability.statusCode).toBe(403);
       expect(noCapability.json().error.code).toBe('missing_capability');
       expect(noCapability.json().error.details).toEqual({ capability: 'assign' });
+    } finally {
+      await app.close();
+    }
+  });
+
+  it('refuses delivery to a Done task without a row or a prompt', async () => {
+    const { app, config, fake } = await setupApp();
+    try {
+      await app.ready();
+      const id = await createTask(app, { assignee: 'dev' });
+      const patched = await app.inject({
+        method: 'PATCH',
+        url: `/api/tasks/${id}`,
+        headers: auth('tok-human'),
+        payload: { implementation_ref: 'abc1234' },
+      });
+      expect(patched.statusCode).toBe(200);
+      const approved = await app.inject({
+        method: 'POST',
+        url: `/api/tasks/${id}/approvals`,
+        headers: auth('tok-boss'),
+        payload: { decision: 'approved' },
+      });
+      expect([200, 201]).toContain(approved.statusCode);
+      const moved = await app.inject({
+        method: 'POST',
+        url: `/api/tasks/${id}/move`,
+        headers: auth('tok-human'),
+        payload: { to_status: 'Done', expected_status: 'To do' },
+      });
+      expect(moved.statusCode).toBe(200);
+
+      const res = await app.inject({
+        method: 'POST',
+        url: `/api/tasks/${id}/deliver`,
+        headers: auth('tok-human'),
+        payload: {},
+      });
+      expect(res.statusCode).toBe(409);
+      expect(res.json().error.code).toBe('task_terminal');
+      expect(fake.promptCalls).toHaveLength(0);
+
+      const db = rows(config);
+      expect(db.prepare('SELECT COUNT(*) AS n FROM task_deliveries').get()).toEqual({ n: 0 });
+      db.close();
+    } finally {
+      await app.close();
+    }
+  });
+
+  it('the delivery insert itself refuses a task that is Done (atomic fence)', async () => {
+    const { app, config } = await setupApp();
+    try {
+      await app.ready();
+      const id = await createTask(app, { assignee: 'dev' });
+      const db = new Database(config.dbPath);
+      const store = new AcmRepository(db);
+      const input = {
+        taskId: id,
+        project: 'TaskFlow',
+        toAgent: 'dev',
+        session: 'ses_dev',
+        state: 'accepted' as const,
+        error: null,
+        latencyMs: 0,
+        createdBy: 'human',
+      };
+      expect(store.insertDelivery(input)).not.toBeNull();
+      // Status-only update, allowed by the revision guard: the task is Done by
+      // the time the second insert reaches the WHERE clause.
+      db.prepare("UPDATE tasks SET status = 'Done' WHERE id = ?").run(id);
+      expect(store.insertDelivery(input)).toBeNull();
+      db.close();
     } finally {
       await app.close();
     }
