@@ -57,6 +57,12 @@ export interface TaskStore {
   move(id: number, status: Status): void;
   /** OD-1: atomic self-claim; true only when the row was unassigned. */
   claim(id: number, assignee: string): boolean;
+  /**
+   * ACM handoff: moves an assignment only while the task still belongs to
+   * `fromAssignee` and is not Done. Revision + 1 and the derived norm keep the
+   * T18 invariant. False = the owner changed (or the task closed) first.
+   */
+  transfer(id: number, fromAssignee: string, toAssignee: string): boolean;
   dependenciesOf(taskId: number): DependencyRow[];
   addDependency(taskId: number, dependsOnTaskId: number, gateStatus: Status): void;
   setGate(taskId: number, dependsOnTaskId: number, gateStatus: Status): void;

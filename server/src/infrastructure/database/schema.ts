@@ -760,8 +760,97 @@ export const coordinationEscalations = sqliteTable(
   (table) => [
     check(
       'chk_coord_subject_kind',
-      sql`${table.subjectKind} IN ('delivery','ack','claim','panel','authority','round')`,
+      sql`${table.subjectKind} IN ('delivery','ack','claim','panel','authority','round','blocker')`,
     ),
     check('chk_coord_tier', sql`${table.tier} IN (1,2,3)`),
+  ],
+);
+
+// ACM (Agent Coordination Management) foundation. These tables record the
+// coordination artifacts around a task; task state itself stays in `tasks`.
+export const taskDeliveries = sqliteTable(
+  'task_deliveries',
+  {
+    id: integer('id').primaryKey({ autoIncrement: true }),
+    taskId: integer('task_id')
+      .notNull()
+      .references(() => tasks.id, { onDelete: 'cascade' }),
+    project: text('project').notNull(),
+    toAgent: text('to_agent').notNull(),
+    session: text('session'),
+    state: text('state').notNull(),
+    error: text('error'),
+    latencyMs: integer('latency_ms'),
+    createdBy: text('created_by').notNull(),
+    createdAt: text('created_at').notNull(),
+    updatedAt: text('updated_at').notNull(),
+    ackedAt: text('acked_at'),
+    processedAt: text('processed_at'),
+  },
+  (table) => [
+    index('idx_task_deliveries_task').on(table.taskId, table.id),
+    index('idx_task_deliveries_agent').on(table.toAgent),
+    check(
+      'chk_task_deliveries_state',
+      sql`${table.state} IN ('accepted','failed','acked','processed','completed')`,
+    ),
+  ],
+);
+
+export const taskHandoffs = sqliteTable(
+  'task_handoffs',
+  {
+    id: integer('id').primaryKey({ autoIncrement: true }),
+    taskId: integer('task_id')
+      .notNull()
+      .references(() => tasks.id, { onDelete: 'cascade' }),
+    project: text('project').notNull(),
+    fromAgent: text('from_agent').notNull(),
+    toAgent: text('to_agent').notNull(),
+    note: text('note').notNull(),
+    state: text('state').notNull(),
+    createdBy: text('created_by').notNull(),
+    createdAt: text('created_at').notNull(),
+    resolvedAt: text('resolved_at'),
+    resolvedBy: text('resolved_by'),
+  },
+  (table) => [
+    index('idx_task_handoffs_task_state').on(table.taskId, table.state),
+    check(
+      'chk_task_handoffs_state',
+      sql`${table.state} IN ('pending','accepted','declined','cancelled')`,
+    ),
+  ],
+);
+
+export const taskBlockers = sqliteTable(
+  'task_blockers',
+  {
+    id: integer('id').primaryKey({ autoIncrement: true }),
+    taskId: integer('task_id')
+      .notNull()
+      .references(() => tasks.id, { onDelete: 'cascade' }),
+    project: text('project').notNull(),
+    reason: text('reason').notNull(),
+    severity: text('severity').notNull(),
+    responsible: text('responsible'),
+    raisedBy: text('raised_by').notNull(),
+    raisedByKind: text('raised_by_kind').notNull(),
+    status: text('status').notNull(),
+    resolution: text('resolution'),
+    createdAt: text('created_at').notNull(),
+    resolvedAt: text('resolved_at'),
+    escalatedTo: text('escalated_to'),
+    escalatedAt: text('escalated_at'),
+  },
+  (table) => [
+    index('idx_task_blockers_task_status').on(table.taskId, table.status),
+    index('idx_task_blockers_status_created').on(table.status, table.createdAt),
+    check('chk_task_blockers_severity', sql`${table.severity} IN ('low','medium','high')`),
+    check('chk_task_blockers_status', sql`${table.status} IN ('open','resolved')`),
+    check(
+      'chk_task_blockers_escalation',
+      sql`(${table.status} = 'resolved' AND ${table.resolution} IS NOT NULL AND ${table.resolvedAt} IS NOT NULL) OR (${table.status} = 'open' AND ${table.resolution} IS NULL AND ${table.resolvedAt} IS NULL)`,
+    ),
   ],
 );

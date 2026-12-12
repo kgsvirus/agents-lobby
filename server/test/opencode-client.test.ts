@@ -170,7 +170,9 @@ describe('createOpenCodeIntegration (public surface regression)', () => {
     // neutral event/session contract types
     'NormalizedEvent', 'SessionResolution', 'SessionResolver', 'SessionRole',
     // the port interfaces
-    'OpenCodeEventStream', 'OpenCodePromptPort',
+    'OpenCodeEventStream', 'OpenCodePromptPort', 'OpenCodeSessionsPort',
+    // presence probe summary (ACM)
+    'OpenCodeSessionSummary',
     // neutral error contract
     'PortError', 'PortErrorCode',
     // integration surface
@@ -294,8 +296,9 @@ describe('createOpenCodeIntegration (public surface regression)', () => {
 
   it('exposes ONLY the protocol-neutral ports - no client, no serverUrl, no raw transport', () => {
     const integration = createOpenCodeIntegration({ fallbackServerUrl: 'http://x' });
-    expect(Object.keys(integration).sort()).toEqual(['events', 'prompts']);
+    expect(Object.keys(integration).sort()).toEqual(['events', 'prompts', 'sessions']);
     expect(Object.keys(integration.events).sort()).toEqual(['subscribe']);
+    expect(Object.keys(integration.sessions!).sort()).toEqual(['listSessions']);
     // `isAvailable` is the NEUTRAL availability check (Phase 4 review ruling:
     // the bridge's `!SERVER_URL` fail-fast, as a boolean - no URL/transport
     // exposure; the whitelist export NAMES are unchanged, only this port's

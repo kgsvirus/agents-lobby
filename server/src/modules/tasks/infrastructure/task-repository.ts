@@ -115,6 +115,7 @@ export class TaskRepository implements TaskStore {
   readonly #projectCountStmt: Database.Statement;
   readonly #moveStmt: Database.Statement;
   readonly #claimStmt: Database.Statement;
+  readonly #transferStmt: Database.Statement;
   readonly #backlogItemStmt: Database.Statement;
   readonly #linkedTasksStmt: Database.Statement;
   readonly #depsStmt: Database.Statement;
@@ -175,6 +176,13 @@ export class TaskRepository implements TaskStore {
       `UPDATE tasks SET assignee = ?, revision = revision + 1,
          implementation_ref_norm = coalesce(implementation_ref, ''), updated_at = ?
        WHERE id = ? AND assignee IS NULL AND status <> 'Done'`,
+    );
+    // ACM handoff: the conditional WHERE is the stale-owner fence. The task
+    // event and the handoff row are written in the same bus transaction.
+    this.#transferStmt = db.prepare(
+      `UPDATE tasks SET assignee = ?, revision = revision + 1,
+         implementation_ref_norm = coalesce(implementation_ref, ''), updated_at = ?
+       WHERE id = ? AND assignee = ? AND status <> 'Done'`,
     );
     this.#backlogItemStmt = db.prepare(
       'SELECT id, project_id AS projectId FROM backlog_items WHERE id = ?',
@@ -371,6 +379,11 @@ export class TaskRepository implements TaskStore {
   /** OD-1: atomic self-claim; false means someone else won or the task closed. */
   claim(id: number, assignee: string): boolean {
     return this.#claimStmt.run(assignee, now(), id).changes === 1;
+  }
+
+  /** ACM handoff: false means the owner changed first or the task closed. */
+  transfer(id: number, fromAssignee: string, toAssignee: string): boolean {
+    return this.#transferStmt.run(toAssignee, now(), id, fromAssignee).changes === 1;
   }
 
   dependenciesOf(taskId: number): DependencyRow[] {

@@ -76,7 +76,9 @@ describe('migration 0016 - revision guard', () => {
     handle.sqlite.prepare("INSERT INTO sprints (id, project_id, number, name, status, created_by, created_at, updated_at) VALUES (1, 5, 1, 'S', 'planned', 'human', 't', 't')").run();
     handle.sqlite.prepare("INSERT INTO sprint_items (id, sprint_id, backlog_item_id, added_at, added_by) VALUES (1, 1, 1, 't', 'human')").run();
 
-    runMigrations(handle.db, migrationsFolder());
+    // Stay scoped to 0016: later migrations (0017 adds the ACM tables) are not
+    // part of this migration's surface.
+    runMigrations(handle.db, migrationsThrough(dir, 16));
     expect(tableNames(handle.sqlite)).toEqual(tablesBefore);
     expect(columnNames(handle.sqlite, 'tasks')).toEqual(columnsBefore);
     expect(
@@ -93,7 +95,7 @@ describe('migration 0016 - revision guard', () => {
     expect(handle.sqlite.prepare('SELECT COUNT(*) AS n FROM sprints').get()).toEqual({ n: 1 });
 
     const before = (handle.sqlite.prepare('SELECT COUNT(*) AS n FROM __drizzle_migrations').get() as { n: number }).n;
-    runMigrations(handle.db, migrationsFolder());
+    runMigrations(handle.db, migrationsThrough(dir, 16));
     expect((handle.sqlite.prepare('SELECT COUNT(*) AS n FROM __drizzle_migrations').get() as { n: number }).n).toBe(before);
     expect(handle.sqlite.pragma('integrity_check', { simple: true })).toBe('ok');
     expect(handle.sqlite.pragma('foreign_key_check')).toEqual([]);

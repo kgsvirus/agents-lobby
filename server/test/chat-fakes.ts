@@ -15,10 +15,19 @@ import { createCoordinationModule, type CoordinationModule } from '../src/module
 import { CoordinationDeliveryService } from '../src/modules/coordination/application/delivery-service.js';
 import { tempDir } from './helpers.js';
 
+export interface FakeSessionSummary {
+  readonly id: string;
+  readonly updatedAt: string | null;
+}
+
 export interface FakeOpenCode {
   readonly integration: OpenCodeIntegration;
   /** Recorded prompt calls, in order. */
   readonly promptCalls: Array<{ sessionId: string; text: string }>;
+  /** The live session list the presence probe returns (mutable per test). */
+  sessionList: FakeSessionSummary[];
+  /** Non-null makes the session-list probe throw (presence = unknown). */
+  sessionListError: string | null;
   /** Configure prompt outcomes per session id: undefined = resolve; a code = reject. */
   readonly promptOutcome: Map<string, PortErrorCode>;
   /** Optional hook fired when a prompt starts (before it settles). */
@@ -42,6 +51,8 @@ export function fakeOpenCode(): FakeOpenCode {
   let resolver: SessionResolver | null = null;
   let onPrompt: FakeOpenCode['onPrompt'];
   let promptGate: Promise<void> | undefined;
+  let sessionList: FakeSessionSummary[] = [];
+  let sessionListError: string | null = null;
   const integration: OpenCodeIntegration = {
     events: {
       subscribe(h, r) {
@@ -57,7 +68,13 @@ export function fakeOpenCode(): FakeOpenCode {
         onPrompt?.(sessionId, text);
         if (promptGate !== undefined) await promptGate;
         const code = promptOutcome.get(sessionId);
-        if (code !== undefined) throw new PortError(code, 'fake failure');
+        if (code !== undefined) throw new PortError(code, `fake ${code} failure`);
+      },
+    },
+    sessions: {
+      async listSessions() {
+        if (sessionListError !== null) throw new PortError('unavailable', sessionListError);
+        return sessionList;
       },
     },
   };
@@ -65,6 +82,18 @@ export function fakeOpenCode(): FakeOpenCode {
     integration,
     promptCalls,
     promptOutcome,
+    get sessionList() {
+      return sessionList;
+    },
+    set sessionList(value) {
+      sessionList = value;
+    },
+    get sessionListError() {
+      return sessionListError;
+    },
+    set sessionListError(value) {
+      sessionListError = value;
+    },
     get onPrompt() {
       return onPrompt;
     },

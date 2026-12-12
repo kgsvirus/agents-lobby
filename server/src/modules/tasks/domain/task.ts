@@ -69,7 +69,9 @@ export type TaskEventKind =
   | 'commented'
   | 'dependency_added'
   | 'dependency_removed'
-  | 'dependency_changed';
+  | 'dependency_changed'
+  | 'blocked'
+  | 'unblocked';
 
 export interface NewTaskEvent {
   taskId: number;

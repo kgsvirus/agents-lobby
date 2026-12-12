@@ -61,6 +61,9 @@ import { CoordinationDeliveryService } from './modules/coordination/application/
 import { CoordinationCorrelationService } from './modules/coordination/application/correlation-service.js';
 import { OpenCodeSessionRowReader } from './modules/coordination/infrastructure/opencode-session-rows.js';
 import { coordinationRoutes } from './api/routes/coordination.js';
+import { AcmRepository } from './modules/coordination/acm/acm-repository.js';
+import { AcmService } from './modules/coordination/acm/acm-service.js';
+import { acmRoutes } from './modules/coordination/acm/routes.js';
 
 declare module 'fastify' {
   interface FastifyInstance {
@@ -357,6 +360,26 @@ export function buildApp(config: AppConfig, options: BuildAppOptions = {}): Fast
   });
   app.register(tasksRoutes, {
     service: tasks,
+    principals: config.peerAuth,
+    sessions,
+    authToken: config.authToken,
+    agentAccess,
+  });
+
+  // ACM (Agent Coordination Management): presence, delivery, handoff, blockers
+  // and the portfolio/history read surfaces. Same task store and caller hook as
+  // the task routes; the OpenCode prompt/session ports stay adapter-neutral.
+  const acm = new AcmService({
+    store: new AcmRepository(sqlite),
+    tasks: taskStore,
+    bus,
+    registry: () => registry.readSync(),
+    prompts: opencode.prompts,
+    ...(opencode.sessions === undefined ? {} : { sessions: opencode.sessions }),
+    listProjects: async () => projectRegistry.all(),
+  });
+  app.register(acmRoutes, {
+    service: acm,
     principals: config.peerAuth,
     sessions,
     authToken: config.authToken,

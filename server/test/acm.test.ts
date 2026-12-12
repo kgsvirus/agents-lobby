@@ -1,0 +1,888 @@
+// Agent Coordination Management (ACM) backend: presence, delivery, ack, handoff,
+// blockers, portfolio and history over a real SQLite database. Every mutation
+// asserts persisted rows, not only response bodies. Presence uses an injected
+// session-list port; no live OpenCode server is contacted.
+import { mkdirSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import Database from 'better-sqlite3';
+import type { FastifyInstance } from 'fastify';
+import { describe, expect, it } from 'vitest';
+import { buildApp } from '../src/app.js';
+import type { AppConfig } from '../src/infrastructure/config/index.js';
+import { fakeOpenCode } from './chat-fakes.js';
+import { makeConfig, registerProject, sleep, tempDir } from './helpers.js';
+
+const REGISTRY = {
+  serverUrl: 'http://localhost:4096',
+  boss: { name: 'boss', project: 'Agents-Lobby', session: 'ses_boss' },
+  agents: [
+    { name: 'dev', project: 'TaskFlow', session: 'ses_dev', role: 'developer' },
+    { name: 'devb', project: 'TaskFlow', session: 'ses_devb', role: 'developer' },
+    { name: 'sm', project: 'TaskFlow', session: 'ses_sm', role: 'scrum-master' },
+    { name: 'qa', project: 'TaskFlow', session: 'ses_qa', role: 'qa-reviewer' },
+    { name: 'coord', project: 'TaskFlow', session: 'ses_coord', role: 'coordinator' },
+    { name: 'dev2', project: 'Second', session: 'ses_dev2', role: 'developer' },
+    { name: 'sm2', project: 'Second', session: 'ses_sm2', role: 'scrum-master' },
+  ],
+};
+
+const PEER_AUTH = {
+  tokens: {
+    'tok-human': { name: 'human', kind: 'human' },
+    'tok-boss': { name: 'boss', kind: 'boss' },
+    'tok-dev': { name: 'dev', kind: 'agent' },
+    'tok-devb': { name: 'devb', kind: 'agent' },
+    'tok-sm': { name: 'sm', kind: 'agent' },
+    'tok-qa': { name: 'qa', kind: 'agent' },
+    'tok-coord': { name: 'coord', kind: 'agent' },
+    'tok-dev2': { name: 'dev2', kind: 'agent' },
+    'tok-sm2': { name: 'sm2', kind: 'agent' },
+  },
+};
+
+interface Setup {
+  app: FastifyInstance;
+  config: AppConfig;
+  fake: ReturnType<typeof fakeOpenCode>;
+}
+
+async function setupApp(): Promise<Setup> {
+  const dir = tempDir();
+  writeFileSync(`${dir}/agents.json`, JSON.stringify(REGISTRY));
+  const projectsDir = `${dir}/projects`;
+  mkdirSync(`${projectsDir}/TaskFlow`, { recursive: true });
+  mkdirSync(`${projectsDir}/Second`, { recursive: true });
+  const peerAuthFile = `${dir}/peer-auth.json`;
+  writeFileSync(peerAuthFile, JSON.stringify({ tokens: PEER_AUTH.tokens }));
+  const config = makeConfig(
+    dir,
+    { LOBBY_REGISTRY_PATH: `${dir}/agents.json`, LOBBY_PROJECTS_DIR: projectsDir },
+    `${dir}/absent-auth.json`,
+    peerAuthFile,
+  );
+  const fake = fakeOpenCode();
+  const app = buildApp(config, { opencode: fake.integration });
+  await registerProject(app, 'TaskFlow', join(projectsDir, 'TaskFlow'));
+  await registerProject(app, 'Second', join(projectsDir, 'Second'));
+  return { app, config, fake };
+}
+
+const auth = (token: string) => ({ authorization: `Bearer ${token}` });
+
+interface TaskSummary {
+  id: number;
+  assignee: string | null;
+  status: string;
+  revision: number;
+}
+
+async function createTask(
+  app: FastifyInstance,
+  overrides: Record<string, unknown> = {},
+): Promise<number> {
+  const res = await app.inject({
+    method: 'POST',
+    url: '/api/tasks',
+    headers: auth('tok-human'),
+    payload: { project: 'TaskFlow', phase: 1, title: 'ACM task', ...overrides },
+  });
+  expect(res.statusCode).toBe(200);
+  return res.json().id as number;
+}
+
+async function taskSummary(app: FastifyInstance, id: number): Promise<TaskSummary> {
+  const res = await app.inject({
+    method: 'GET',
+    url: `/api/tasks/${id}`,
+    headers: auth('tok-human'),
+  });
+  expect(res.statusCode).toBe(200);
+  return res.json() as TaskSummary;
+}
+
+/** Read-only second handle on the app's database: assertions see the rows. */
+function rows(config: AppConfig): Database.Database {
+  return new Database(config.dbPath, { readonly: true });
+}
+
+describe('ACM presence', () => {
+  it('reports live, unavailable and unknown from the injected session probe', async () => {
+    const { app, fake } = await setupApp();
+    try {
+      await app.ready();
+      fake.sessionList = [{ id: 'ses_dev', updatedAt: '2026-12-13T01:00:00.000Z' }];
+      const live = await app.inject({
+        method: 'GET',
+        url: '/api/coordination/agents',
+        headers: auth('tok-human'),
+      });
+      expect(live.statusCode).toBe(200);
+      const byName = new Map(
+        (live.json() as Array<{ name: string; presence: { state: string; lastActivityAt: string | null }; lastSeenAt: string | null }>).map(
+          (agent) => [agent.name, agent],
+        ),
+      );
+      expect(byName.get('dev')?.presence.state).toBe('live');
+      expect(byName.get('dev')?.presence.lastActivityAt).toBe('2026-12-13T01:00:00.000Z');
+      expect(byName.get('dev')?.lastSeenAt).toBe('2026-12-13T01:00:00.000Z');
+      expect(byName.get('sm')?.presence.state).toBe('unavailable');
+      expect(byName.get('sm')?.presence.lastActivityAt).toBeNull();
+
+      fake.sessionListError = 'probe failed';
+      const unknown = await app.inject({
+        method: 'GET',
+        url: '/api/coordination/agents',
+        headers: auth('tok-human'),
+      });
+      expect(unknown.statusCode).toBe(200);
+      for (const agent of unknown.json() as Array<{ presence: { state: string } }>) {
+        expect(agent.presence.state).toBe('unknown');
+      }
+    } finally {
+      await app.close();
+    }
+  });
+
+  it('scopes an agent to its own registered project and reports role/capabilities/workload', async () => {
+    const { app, fake } = await setupApp();
+    try {
+      await app.ready();
+      fake.sessionList = [];
+      const id = await createTask(app, { assignee: 'dev' });
+      // A second task in progress counts as active, not merely open.
+      await app.inject({
+        method: 'POST',
+        url: `/api/tasks/${id}/move`,
+        headers: auth('tok-dev'),
+        payload: { to_status: 'On-going', expected_status: 'To do' },
+      });
+
+      const scoped = await app.inject({
+        method: 'GET',
+        url: '/api/coordination/agents',
+        headers: auth('tok-dev2'),
+      });
+      expect(scoped.statusCode).toBe(200);
+      const visible = scoped.json() as Array<{ name: string; project: string }>;
+      expect(visible.every((agent) => agent.project === 'Second')).toBe(true);
+      expect(visible.map((agent) => agent.name)).toContain('dev2');
+
+      const own = await app.inject({
+        method: 'GET',
+        url: '/api/coordination/agents',
+        headers: auth('tok-dev'),
+      });
+      const dev = (own.json() as Array<{ name: string; role: string | null; capabilities: string[]; workload: { openTasks: number; activeTasks: number } }>).find(
+        (agent) => agent.name === 'dev',
+      )!;
+      expect(dev.role).toBe('developer');
+      expect(dev.capabilities).toEqual(['read', 'update', 'claim', 'move', 'comment']);
+      expect(dev.workload).toEqual({ openTasks: 1, activeTasks: 1 });
+    } finally {
+      await app.close();
+    }
+  });
+});
+
+describe('ACM delivery and ack', () => {
+  it('sends the composed task prompt and records an accepted delivery with latency', async () => {
+    const { app, config, fake } = await setupApp();
+    try {
+      await app.ready();
+      const id = await createTask(app, {
+        assignee: 'dev',
+        description: 'AC: the thing works',
+        implementation_ref: 'abc1234',
+      });
+      const res = await app.inject({
+        method: 'POST',
+        url: `/api/tasks/${id}/deliver`,
+        headers: auth('tok-human'),
+        payload: { note: 'please start now' },
+      });
+      expect(res.statusCode).toBe(200);
+      const body = res.json() as {
+        id: number;
+        taskId: number;
+        toAgent: string;
+        session: string;
+        state: string;
+        latencyMs: number;
+        error: string | null;
+      };
+      expect(body).toMatchObject({
+        taskId: id,
+        toAgent: 'dev',
+        session: 'ses_dev',
+        state: 'accepted',
+        error: null,
+      });
+      expect(typeof body.latencyMs).toBe('number');
+
+      expect(fake.promptCalls).toHaveLength(1);
+      expect(fake.promptCalls[0]?.sessionId).toBe('ses_dev');
+      const text = fake.promptCalls[0]?.text ?? '';
+      expect(text).toContain(`#${id}`);
+      expect(text).toContain('ACM task');
+      expect(text).toContain('AC: the thing works');
+      expect(text).toContain('abc1234');
+      expect(text).toContain('please start now');
+
+      const db = rows(config);
+      expect(
+        db.prepare('SELECT state, to_agent, latency_ms FROM task_deliveries WHERE id = ?').get(body.id),
+      ).toEqual({ state: 'accepted', to_agent: 'dev', latency_ms: expect.any(Number) });
+      db.close();
+    } finally {
+      await app.close();
+    }
+  });
+
+  it('records a failed delivery when the prompt port refuses, and still writes the row', async () => {
+    const { app, fake } = await setupApp();
+    try {
+      await app.ready();
+      const id = await createTask(app, { assignee: 'dev' });
+      fake.promptOutcome.set('ses_dev', 'upstream-error');
+      const res = await app.inject({
+        method: 'POST',
+        url: `/api/tasks/${id}/deliver`,
+        headers: auth('tok-human'),
+        payload: {},
+      });
+      expect(res.statusCode).toBe(200);
+      expect(res.json()).toMatchObject({ state: 'failed' });
+      expect(res.json().error).toContain('upstream-error');
+    } finally {
+      await app.close();
+    }
+  });
+
+  it('refuses delivery for an unassigned task and outside the project / capability', async () => {
+    const { app } = await setupApp();
+    try {
+      await app.ready();
+      const unassigned = await createTask(app);
+      const refused = await app.inject({
+        method: 'POST',
+        url: `/api/tasks/${unassigned}/deliver`,
+        headers: auth('tok-human'),
+        payload: {},
+      });
+      expect(refused.statusCode).toBe(409);
+      expect(refused.json().error.code).toBe('task_unassigned');
+
+      const assigned = await createTask(app, { assignee: 'dev' });
+      const outsider = await app.inject({
+        method: 'POST',
+        url: `/api/tasks/${assigned}/deliver`,
+        headers: auth('tok-sm2'),
+        payload: {},
+      });
+      expect(outsider.statusCode).toBe(403);
+      expect(outsider.json().error.code).toBe('project_forbidden');
+
+      // A developer lacks assign, so it cannot deliver even inside its project.
+      const noCapability = await app.inject({
+        method: 'POST',
+        url: `/api/tasks/${assigned}/deliver`,
+        headers: auth('tok-dev'),
+        payload: {},
+      });
+      expect(noCapability.statusCode).toBe(403);
+      expect(noCapability.json().error.code).toBe('missing_capability');
+      expect(noCapability.json().error.details).toEqual({ capability: 'assign' });
+    } finally {
+      await app.close();
+    }
+  });
+
+  it('lets only the target ack, idempotently, and 409s a terminal delivery', async () => {
+    const { app, config } = await setupApp();
+    try {
+      await app.ready();
+      const id = await createTask(app, { assignee: 'dev' });
+      const delivered = (
+        await app.inject({
+          method: 'POST',
+          url: `/api/tasks/${id}/deliver`,
+          headers: auth('tok-human'),
+          payload: {},
+        })
+      ).json() as { id: number };
+
+      const ack = await app.inject({
+        method: 'POST',
+        url: `/api/coordination/deliveries/${delivered.id}/ack`,
+        headers: auth('tok-dev'),
+      });
+      expect(ack.statusCode).toBe(200);
+      expect(ack.json()).toMatchObject({ state: 'acked', effectiveState: 'acked' });
+      expect(ack.json().ackedAt).toEqual(expect.any(String));
+
+      const again = await app.inject({
+        method: 'POST',
+        url: `/api/coordination/deliveries/${delivered.id}/ack`,
+        headers: auth('tok-dev'),
+      });
+      expect(again.statusCode).toBe(200);
+      expect(again.json().state).toBe('acked');
+
+      for (const token of ['tok-devb', 'tok-human']) {
+        const refused = await app.inject({
+          method: 'POST',
+          url: `/api/coordination/deliveries/${delivered.id}/ack`,
+          headers: auth(token),
+        });
+        expect(refused.statusCode).toBe(403);
+        expect(refused.json().error.code).toBe('not_delivery_target');
+      }
+
+      const db = new Database(config.dbPath);
+      db.prepare("UPDATE task_deliveries SET state = 'processed' WHERE id = ?").run(delivered.id);
+      db.close();
+      const terminal = await app.inject({
+        method: 'POST',
+        url: `/api/coordination/deliveries/${delivered.id}/ack`,
+        headers: auth('tok-dev'),
+      });
+      expect(terminal.statusCode).toBe(409);
+      expect(terminal.json().error.code).toBe('delivery_terminal');
+    } finally {
+      await app.close();
+    }
+  });
+
+  it('derives processed from a later task event by the assignee without overwriting the stored state', async () => {
+    const { app, config } = await setupApp();
+    try {
+      await app.ready();
+      const id = await createTask(app, { assignee: 'dev' });
+      const delivered = (
+        await app.inject({
+          method: 'POST',
+          url: `/api/tasks/${id}/deliver`,
+          headers: auth('tok-human'),
+          payload: {},
+        })
+      ).json() as { id: number };
+
+      await sleep(10);
+      const moved = await app.inject({
+        method: 'POST',
+        url: `/api/tasks/${id}/move`,
+        headers: auth('tok-dev'),
+        payload: { to_status: 'On-going', expected_status: 'To do' },
+      });
+      expect(moved.statusCode).toBe(200);
+
+      const ack = await app.inject({
+        method: 'POST',
+        url: `/api/coordination/deliveries/${delivered.id}/ack`,
+        headers: auth('tok-dev'),
+      });
+      expect(ack.statusCode).toBe(200);
+      expect(ack.json()).toMatchObject({ state: 'acked', effectiveState: 'processed' });
+
+      const db = rows(config);
+      expect(db.prepare('SELECT state FROM task_deliveries WHERE id = ?').get(delivered.id)).toEqual({
+        state: 'acked',
+      });
+      db.close();
+    } finally {
+      await app.close();
+    }
+  });
+});
+
+describe('ACM handoffs', () => {
+  it('creates a pending handoff without changing the assignee, then accepts atomically with revision and event evidence', async () => {
+    const { app, config } = await setupApp();
+    try {
+      await app.ready();
+      const id = await createTask(app, { assignee: 'dev' });
+      const created = await app.inject({
+        method: 'POST',
+        url: `/api/tasks/${id}/handoff`,
+        headers: auth('tok-human'),
+        payload: { to_agent: 'sm', note: 'please take over' },
+      });
+      expect(created.statusCode).toBe(200);
+      const handoff = created.json() as { id: number; state: string; fromAgent: string; toAgent: string };
+      expect(handoff).toMatchObject({ state: 'pending', fromAgent: 'dev', toAgent: 'sm' });
+      expect((await taskSummary(app, id)).assignee).toBe('dev');
+
+      const accepted = await app.inject({
+        method: 'POST',
+        url: `/api/coordination/handoffs/${handoff.id}/accept`,
+        headers: auth('tok-sm'),
+      });
+      expect(accepted.statusCode).toBe(200);
+      const acceptedBody = accepted.json() as {
+        handoff: { state: string; resolvedBy: string };
+        task: { id: number; assignee: string; revision: number };
+      };
+      expect(acceptedBody.handoff).toMatchObject({ state: 'accepted', resolvedBy: 'sm' });
+      expect(acceptedBody.task).toMatchObject({ id, assignee: 'sm', revision: 2 });
+
+      const detail = await app.inject({
+        method: 'GET',
+        url: `/api/tasks/${id}`,
+        headers: auth('tok-human'),
+      });
+      const lastEvent = detail.json().events.at(-1);
+      expect(lastEvent).toMatchObject({
+        kind: 'assigned',
+        actor: 'sm',
+        old_value: 'dev',
+        new_value: 'sm',
+      });
+
+      const db = rows(config);
+      expect(db.prepare('SELECT assignee, revision FROM tasks WHERE id = ?').get(id)).toEqual({
+        assignee: 'sm',
+        revision: 2,
+      });
+      db.close();
+    } finally {
+      await app.close();
+    }
+  });
+
+  it('declines only from the target and refuses a second pending handoff', async () => {
+    const { app } = await setupApp();
+    try {
+      await app.ready();
+      const id = await createTask(app, { assignee: 'dev' });
+      const first = await app.inject({
+        method: 'POST',
+        url: `/api/tasks/${id}/handoff`,
+        headers: auth('tok-human'),
+        payload: { to_agent: 'sm', note: 'first' },
+      });
+      expect(first.statusCode).toBe(200);
+
+      const duplicate = await app.inject({
+        method: 'POST',
+        url: `/api/tasks/${id}/handoff`,
+        headers: auth('tok-human'),
+        payload: { to_agent: 'qa', note: 'second' },
+      });
+      expect(duplicate.statusCode).toBe(409);
+      expect(duplicate.json().error.code).toBe('handoff_pending');
+
+      const wrong = await app.inject({
+        method: 'POST',
+        url: `/api/coordination/handoffs/${first.json().id}/decline`,
+        headers: auth('tok-qa'),
+      });
+      expect(wrong.statusCode).toBe(403);
+      expect(wrong.json().error.code).toBe('not_handoff_target');
+
+      const declined = await app.inject({
+        method: 'POST',
+        url: `/api/coordination/handoffs/${first.json().id}/decline`,
+        headers: auth('tok-sm'),
+      });
+      expect(declined.statusCode).toBe(200);
+      expect(declined.json().state).toBe('declined');
+      expect((await taskSummary(app, id)).assignee).toBe('dev');
+    } finally {
+      await app.close();
+    }
+  });
+
+  it('refuses acceptance when the owner changed after the handoff was raised', async () => {
+    const { app } = await setupApp();
+    try {
+      await app.ready();
+      const id = await createTask(app, { assignee: 'dev' });
+      const handoff = await app.inject({
+        method: 'POST',
+        url: `/api/tasks/${id}/handoff`,
+        headers: auth('tok-human'),
+        payload: { to_agent: 'sm', note: 'take over' },
+      });
+      expect(handoff.statusCode).toBe(200);
+
+      const reassigned = await app.inject({
+        method: 'PATCH',
+        url: `/api/tasks/${id}`,
+        headers: auth('tok-human'),
+        payload: { assignee: 'qa' },
+      });
+      expect(reassigned.statusCode).toBe(200);
+
+      const stale = await app.inject({
+        method: 'POST',
+        url: `/api/coordination/handoffs/${handoff.json().id}/accept`,
+        headers: auth('tok-sm'),
+      });
+      expect(stale.statusCode).toBe(409);
+      expect(stale.json().error.code).toBe('handoff_stale');
+      expect((await taskSummary(app, id)).assignee).toBe('qa');
+    } finally {
+      await app.close();
+    }
+  });
+
+  it('requires an assignee and a registered same-project target', async () => {
+    const { app } = await setupApp();
+    try {
+      await app.ready();
+      const unassigned = await createTask(app);
+      const noOwner = await app.inject({
+        method: 'POST',
+        url: `/api/tasks/${unassigned}/handoff`,
+        headers: auth('tok-human'),
+        payload: { to_agent: 'sm', note: 'x' },
+      });
+      expect(noOwner.statusCode).toBe(409);
+      expect(noOwner.json().error.code).toBe('task_unassigned');
+
+      const assigned = await createTask(app, { assignee: 'dev' });
+      const crossProject = await app.inject({
+        method: 'POST',
+        url: `/api/tasks/${assigned}/handoff`,
+        headers: auth('tok-human'),
+        payload: { to_agent: 'dev2', note: 'x' },
+      });
+      expect(crossProject.statusCode).toBe(409);
+      expect(crossProject.json().error.code).toBe('handoff_target_invalid');
+    } finally {
+      await app.close();
+    }
+  });
+});
+
+describe('ACM blockers', () => {
+  it('raises and resolves a blocker with task events and open-list scoping', async () => {
+    const { app, config } = await setupApp();
+    try {
+      await app.ready();
+      const id = await createTask(app, { assignee: 'dev' });
+      const raised = await app.inject({
+        method: 'POST',
+        url: `/api/tasks/${id}/blockers`,
+        headers: auth('tok-dev'),
+        payload: { reason: 'waiting on the API', severity: 'high', responsible: 'dev' },
+      });
+      expect(raised.statusCode).toBe(200);
+      const blocker = raised.json() as { id: number; status: string; raisedBy: string; severity: string };
+      expect(blocker).toMatchObject({ status: 'open', raisedBy: 'dev', severity: 'high' });
+
+      const open = await app.inject({
+        method: 'GET',
+        url: '/api/coordination/blockers?project=TaskFlow&status=open',
+        headers: auth('tok-dev'),
+      });
+      expect(open.statusCode).toBe(200);
+      expect((open.json() as Array<{ id: number }>).map((row) => row.id)).toContain(blocker.id);
+
+      const resolved = await app.inject({
+        method: 'POST',
+        url: `/api/coordination/blockers/${blocker.id}/resolve`,
+        headers: auth('tok-dev'),
+        payload: { resolution: 'API shipped' },
+      });
+      expect(resolved.statusCode).toBe(200);
+      expect(resolved.json()).toMatchObject({ status: 'resolved', resolution: 'API shipped' });
+
+      const db = rows(config);
+      expect(
+        db.prepare('SELECT kind FROM task_events WHERE task_id = ? ORDER BY id').all(id),
+      ).toEqual([{ kind: 'created' }, { kind: 'blocked' }, { kind: 'unblocked' }]);
+      db.close();
+    } finally {
+      await app.close();
+    }
+  });
+
+  it('escalates idempotently per open blocker and tier, and restricts who may escalate or resolve', async () => {
+    const { app, config } = await setupApp();
+    try {
+      await app.ready();
+      const id = await createTask(app, { assignee: 'dev' });
+      const blocker = (
+        await app.inject({
+          method: 'POST',
+          url: `/api/tasks/${id}/blockers`,
+          headers: auth('tok-dev'),
+          payload: { reason: 'needs a decision', severity: 'medium' },
+        })
+      ).json() as { id: number };
+
+      const first = await app.inject({
+        method: 'POST',
+        url: `/api/coordination/blockers/${blocker.id}/escalate`,
+        headers: auth('tok-coord'),
+        payload: { to: 'boss' },
+      });
+      expect(first.statusCode).toBe(200);
+      const firstBody = first.json() as {
+        blocker: { escalatedTo: string; escalatedAt: string };
+        escalation: { id: number; subjectKind: string; tier: number };
+      };
+      expect(firstBody.blocker.escalatedTo).toBe('boss');
+      expect(firstBody.blocker.escalatedAt).toEqual(expect.any(String));
+      expect(firstBody.escalation).toMatchObject({ subjectKind: 'blocker', tier: 3 });
+
+      const again = await app.inject({
+        method: 'POST',
+        url: `/api/coordination/blockers/${blocker.id}/escalate`,
+        headers: auth('tok-coord'),
+        payload: { to: 'boss' },
+      });
+      expect(again.statusCode).toBe(200);
+      expect(again.json().escalation.id).toBe(firstBody.escalation.id);
+
+      const db = rows(config);
+      expect(
+        db
+          .prepare("SELECT COUNT(*) AS n FROM coordination_escalations WHERE subject_kind = 'blocker' AND subject_id = ?")
+          .get(blocker.id),
+      ).toEqual({ n: 1 });
+      db.close();
+
+      const qaEscalate = await app.inject({
+        method: 'POST',
+        url: `/api/coordination/blockers/${blocker.id}/escalate`,
+        headers: auth('tok-qa'),
+        payload: { to: 'project-head' },
+      });
+      expect(qaEscalate.statusCode).toBe(403);
+      expect(qaEscalate.json().error.code).toBe('not_allowed');
+
+      // Resolve is allowed for the assignee; once resolved, escalation refuses.
+      const second = (
+        await app.inject({
+          method: 'POST',
+          url: `/api/tasks/${id}/blockers`,
+          headers: auth('tok-dev'),
+          payload: { reason: 'second', severity: 'low' },
+        })
+      ).json() as { id: number };
+      const devResolve = await app.inject({
+        method: 'POST',
+        url: `/api/coordination/blockers/${second.id}/resolve`,
+        headers: auth('tok-dev'),
+        payload: { resolution: 'cleared' },
+      });
+      expect(devResolve.statusCode).toBe(200);
+      const lateEscalate = await app.inject({
+        method: 'POST',
+        url: `/api/coordination/blockers/${second.id}/escalate`,
+        headers: auth('tok-coord'),
+        payload: { to: 'boss' },
+      });
+      expect(lateEscalate.statusCode).toBe(409);
+      expect(lateEscalate.json().error.code).toBe('blocker_not_open');
+    } finally {
+      await app.close();
+    }
+  });
+});
+
+describe('ACM portfolio and history', () => {
+  it('returns the portfolio to human/boss only with workloads, blockers, handoffs, deliveries and conflicts', async () => {
+    const { app } = await setupApp();
+    try {
+      await app.ready();
+      const id = await createTask(app, { assignee: 'dev' });
+      await app.inject({
+        method: 'POST',
+        url: `/api/tasks/${id}/deliver`,
+        headers: auth('tok-human'),
+        payload: {},
+      });
+      await app.inject({
+        method: 'POST',
+        url: `/api/tasks/${id}/handoff`,
+        headers: auth('tok-human'),
+        payload: { to_agent: 'sm', note: 'take over' },
+      });
+      await app.inject({
+        method: 'POST',
+        url: `/api/tasks/${id}/blockers`,
+        headers: auth('tok-dev'),
+        payload: { reason: 'blocked', severity: 'high', responsible: 'dev' },
+      });
+
+      const boss = await app.inject({
+        method: 'GET',
+        url: '/api/coordination/portfolio',
+        headers: auth('tok-boss'),
+      });
+      expect(boss.statusCode).toBe(200);
+      const portfolio = boss.json() as {
+        projects: Array<{ name: string; agents: Array<{ name: string; openTasks: number; blocked: number }> }>;
+        openBlockers: Array<{ ageHours: number }>;
+        pendingHandoffs: unknown[];
+        deliveries: { accepted: number; failed: number; acked: number };
+        conflicts: unknown[];
+      };
+      expect(portfolio.projects.map((project) => project.name)).toEqual(
+        expect.arrayContaining(['Second', 'TaskFlow']),
+      );
+      const dev = portfolio.projects
+        .find((project) => project.name === 'TaskFlow')!
+        .agents.find((agent) => agent.name === 'dev')!;
+      expect(dev.openTasks).toBe(1);
+      expect(dev.blocked).toBe(1);
+      expect(portfolio.openBlockers[0]?.ageHours).toEqual(expect.any(Number));
+      expect(portfolio.pendingHandoffs).toHaveLength(1);
+      expect(portfolio.deliveries).toMatchObject({ accepted: 1, failed: 0, acked: 0 });
+      expect(portfolio.conflicts).toEqual([]);
+
+      const human = await app.inject({
+        method: 'GET',
+        url: '/api/coordination/portfolio',
+        headers: auth('tok-human'),
+      });
+      expect(human.statusCode).toBe(200);
+
+      const agent = await app.inject({
+        method: 'GET',
+        url: '/api/coordination/portfolio',
+        headers: auth('tok-sm'),
+      });
+      expect(agent.statusCode).toBe(403);
+      expect(agent.json().error.code).toBe('human_only');
+    } finally {
+      await app.close();
+    }
+  });
+
+  it('merges history newest-first, scopes agents to their project and caps the limit at 200', async () => {
+    const { app } = await setupApp();
+    try {
+      await app.ready();
+      const id = await createTask(app, { assignee: 'dev' });
+      await app.inject({
+        method: 'POST',
+        url: `/api/tasks/${id}/deliver`,
+        headers: auth('tok-human'),
+        payload: {},
+      });
+      const blocker = (
+        await app.inject({
+          method: 'POST',
+          url: `/api/tasks/${id}/blockers`,
+          headers: auth('tok-dev'),
+          payload: { reason: 'history row', severity: 'low' },
+        })
+      ).json() as { id: number };
+      await app.inject({
+        method: 'POST',
+        url: `/api/coordination/blockers/${blocker.id}/escalate`,
+        headers: auth('tok-coord'),
+        payload: { to: 'project-head' },
+      });
+      await app.inject({
+        method: 'POST',
+        url: `/api/tasks/${id}/handoff`,
+        headers: auth('tok-human'),
+        payload: { to_agent: 'sm', note: 'history handoff' },
+      });
+
+      const res = await app.inject({
+        method: 'GET',
+        url: '/api/coordination/history?project=TaskFlow&limit=200',
+        headers: auth('tok-boss'),
+      });
+      expect(res.statusCode).toBe(200);
+      const entries = res.json() as Array<{ type: string; at: string; actor: string; taskId: number | null; summary: string }>;
+      expect(new Set(entries.map((entry) => entry.type))).toEqual(
+        new Set(['task_event', 'delivery', 'blocker', 'escalation', 'handoff']),
+      );
+      for (let index = 1; index < entries.length; index += 1) {
+        expect(Date.parse(entries[index - 1]!.at)).toBeGreaterThanOrEqual(Date.parse(entries[index]!.at));
+      }
+      expect(entries.every((entry) => typeof entry.summary === 'string' && entry.summary.length > 0)).toBe(true);
+
+      const capped = await app.inject({
+        method: 'GET',
+        url: '/api/coordination/history?project=TaskFlow&limit=201',
+        headers: auth('tok-boss'),
+      });
+      expect(capped.statusCode).toBe(400);
+      expect(capped.json().error.code).toBe('validation_error');
+
+      const own = await app.inject({
+        method: 'GET',
+        url: '/api/coordination/history?project=TaskFlow&limit=10',
+        headers: auth('tok-dev'),
+      });
+      expect(own.statusCode).toBe(200);
+      const outsider = await app.inject({
+        method: 'GET',
+        url: '/api/coordination/history?project=TaskFlow&limit=10',
+        headers: auth('tok-dev2'),
+      });
+      expect(outsider.statusCode).toBe(403);
+      expect(outsider.json().error.code).toBe('project_forbidden');
+    } finally {
+      await app.close();
+    }
+  });
+});
+
+describe('ACM cross-project refusal', () => {
+  it('refuses an agent of another project on every endpoint', async () => {
+    const { app } = await setupApp();
+    try {
+      await app.ready();
+      const id = await createTask(app, { assignee: 'dev' });
+      const delivery = (
+        await app.inject({
+          method: 'POST',
+          url: `/api/tasks/${id}/deliver`,
+          headers: auth('tok-human'),
+          payload: {},
+        })
+      ).json() as { id: number };
+      const handoff = (
+        await app.inject({
+          method: 'POST',
+          url: `/api/tasks/${id}/handoff`,
+          headers: auth('tok-human'),
+          payload: { to_agent: 'sm', note: 'take over' },
+        })
+      ).json() as { id: number };
+      const blocker = (
+        await app.inject({
+          method: 'POST',
+          url: `/api/tasks/${id}/blockers`,
+          headers: auth('tok-dev'),
+          payload: { reason: 'cross', severity: 'low' },
+        })
+      ).json() as { id: number };
+
+      const attempts: Array<{ method: 'GET' | 'POST'; url: string; payload?: Record<string, unknown>; code: string }> = [
+        { method: 'POST', url: `/api/tasks/${id}/deliver`, payload: {}, code: 'project_forbidden' },
+        { method: 'POST', url: `/api/coordination/deliveries/${delivery.id}/ack`, code: 'not_delivery_target' },
+        { method: 'POST', url: `/api/tasks/${id}/handoff`, payload: { to_agent: 'sm', note: 'x' }, code: 'project_forbidden' },
+        { method: 'POST', url: `/api/coordination/handoffs/${handoff.id}/accept`, code: 'not_handoff_target' },
+        { method: 'POST', url: `/api/coordination/handoffs/${handoff.id}/decline`, code: 'not_handoff_target' },
+        { method: 'POST', url: `/api/tasks/${id}/blockers`, payload: { reason: 'x', severity: 'low' }, code: 'project_forbidden' },
+        { method: 'POST', url: `/api/coordination/blockers/${blocker.id}/resolve`, payload: { resolution: 'x' }, code: 'project_forbidden' },
+        { method: 'POST', url: `/api/coordination/blockers/${blocker.id}/escalate`, payload: { to: 'boss' }, code: 'project_forbidden' },
+        { method: 'GET', url: '/api/coordination/blockers?project=TaskFlow&status=open', code: 'project_forbidden' },
+        { method: 'GET', url: '/api/coordination/history?project=TaskFlow', code: 'project_forbidden' },
+        { method: 'GET', url: '/api/coordination/portfolio', code: 'human_only' },
+      ];
+      for (const attempt of attempts) {
+        const res = await app.inject({
+          method: attempt.method,
+          url: attempt.url,
+          headers: auth('tok-sm2'),
+          ...(attempt.payload === undefined ? {} : { payload: attempt.payload }),
+        });
+        expect(res.statusCode, `${attempt.method} ${attempt.url}`).toBe(403);
+        expect(res.json().error.code, `${attempt.method} ${attempt.url}`).toBe(attempt.code);
+      }
+    } finally {
+      await app.close();
+    }
+  });
+});
