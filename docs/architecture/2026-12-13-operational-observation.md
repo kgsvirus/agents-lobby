@@ -235,3 +235,51 @@ readiness failure, no restart, no child exit and no SIGKILL. No consecutive
 failure, no availability impact and no new evidence; the anomaly has not
 returned. Classification and evidence remain as recorded in checkpoint 2. Next
 checkpoint stays human-triggered.
+
+## Checkpoint 4: 2026-12-13 03:25 +08 (OPS-06 recurrence with restarts)
+
+The anomaly returned under heavy local build/test load, and this time it
+reached 2/2 and restarted the canonical child three times:
+
+- 19:01:11Z and 19:01:21Z 1/2 then 2/2 -> restart, child pid 14572.
+- 19:09:51Z and 19:10:01Z 1/2 then 2/2 -> child pid 26616.
+- 19:15:22Z-19:24:22Z one 1/2 per minute, then 19:24:32Z 2/2 -> child pid 9560.
+
+In every case the child was SIGTERMed (no SIGKILL), restarted after the 1 s
+attempt-1 delay, and served 200 again; the database was not written by any of
+these events. The window coincides with `next build` and 900-test runs in an
+isolated worktree (separate database, same host), which is exactly the load
+class the documented 5 s probe boundary describes: a synchronous database call
+or a CPU-starved event loop that outlasts the probe.
+
+Supervisor protections held as designed (bounded attempt 1 restarts, identity
+gate, no stale-timer kill). Impact: three short restarts of a healthy child,
+no data change and no observed user-visible failure (no project traffic in the
+window).
+
+This is the first time the accepted limitation produced actual restarts on the
+deployed release. OPS-06 stays open. The useful next instrument is server-side
+(event-loop lag or sweep duration), which the owner has not authorized; the
+recommendation stands at observe-and-record until it is.
+
+## Checkpoint 5: 2026-12-13 04:20 +08 (load-induced restarts continue)
+
+After the OD-1 deployment the supervisor restarted the canonical child three
+more times while independent QA ran the 117-file suite on the same host:
+
+- 19:54:41Z: child exit at the deployment stop (STATUS_CONTROL_C_EXIT) - the
+  controlled cutover, not a fault; the release child started 19:56:18Z.
+- 20:07:44Z 1/2, 2/2 -> restart, child pid 6668.
+- 20:10:14Z 1/2, 2/2 -> child pid 23776.
+- 20:14:44Z 1/2, 2/2 -> child pid 12512 (current).
+
+Each restart is the designed path (SIGTERM, attempt 1, child healthy after);
+there was no SIGKILL and no data change. The pattern is now clearly tied to
+host CPU contention from local builds/tests - the canonical server shares the
+machine with worktree builds. It is the same 5 s probe boundary documented in
+OPS-06, not a new defect.
+
+Consequence for operations: do not run full suites or production builds on this
+host while the canonical runtime must stay untouched, or accept these restarts.
+A durable fix would be either isolating the runtime host or raising the probe
+tolerance (a deliberate reliability trade-off), and remains an owner decision.
