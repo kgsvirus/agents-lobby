@@ -2,6 +2,8 @@
 // no new tables; every field is derived from a stored row.
 import type Database from 'better-sqlite3';
 import type { Capability } from '../../tasks/domain/capabilities.js';
+import type { Status } from '../../tasks/domain/statuses.js';
+import { gateSatisfied } from '../../tasks/domain/gates.js';
 import {
   REPORT_GAPS,
   type ActivityEntry,
@@ -9,6 +11,7 @@ import {
   type ApprovalAuditEntry,
   type AuthorizationAuditEntry,
   type BacklogReport,
+  type OperationsReport,
   type ReviewHistoryEntry,
   type ScrumsReport,
   type SprintReport,
@@ -37,7 +40,109 @@ export class ReportingRepository implements ReportStore {
       approvals: this.#approvals(project),
       authorizations: this.#authorizations(project),
       activity: this.#activity(project),
+      operations: this.#operations(project),
       gaps: [...REPORT_GAPS],
+    };
+  }
+
+  /**
+   * Task-level operations. `blocked` uses the same predicate as the move gate
+   * (parent status index < gate status index), so the report and the refusal
+   * cannot diverge for a pending move. `stale` is a wall-clock age, not a stored fact: it is
+   * derived from `updated_at` and can only say the row has not been written.
+   */
+  #operations(project: string): OperationsReport {
+    const STALE_DAYS = 7;
+    const rows = this.#db
+      .prepare(
+        `SELECT t.id, t.title, t.status, t.assignee, t.updated_at AS updatedAt,
+                t.revision, t.implementation_ref AS implementationRef
+           FROM tasks t
+           JOIN registered_projects rp ON rp.id = t.project_id
+          WHERE rp.name = ?
+          ORDER BY t.id`,
+      )
+      .all(project) as Array<{
+      id: number;
+      title: string;
+      status: Status;
+      assignee: string | null;
+      updatedAt: string;
+      revision: number;
+      implementationRef: string | null;
+    }>;
+
+    const byStatus: Record<string, number> = Object.create(null);
+    for (const row of rows) byStatus[row.status] = (byStatus[row.status] ?? 0) + 1;
+
+    const dependencyStmt = this.#db.prepare(
+      `SELECT d.depends_on_task_id AS id, p.status, d.gate_status AS gateStatus
+         FROM task_dependencies d
+         JOIN tasks p ON p.id = d.depends_on_task_id
+        WHERE d.task_id = ?
+        ORDER BY d.depends_on_task_id`,
+    );
+
+    const blocked: OperationsReport['blocked'] = [];
+    const reviewQueue: OperationsReport['review_queue'] = [];
+    const stale: OperationsReport['stale'] = [];
+    const now = Date.now();
+
+    for (const row of rows) {
+      const blockers = (
+        dependencyStmt.all(row.id) as Array<{ id: number; status: Status; gateStatus: Status }>
+      ).filter((dep) => !gateSatisfied(dep.status, dep.gateStatus));
+      if (row.status !== 'Done' && blockers.length > 0) {
+        blocked.push({
+          id: row.id,
+          title: row.title,
+          status: row.status,
+          assignee: row.assignee,
+          blocked_by: blockers.map((dep) => ({
+            id: dep.id,
+            status: dep.status,
+            gate_status: dep.gateStatus,
+          })),
+        });
+      }
+      if (row.status === 'For approval') {
+        reviewQueue.push({
+          id: row.id,
+          title: row.title,
+          assignee: row.assignee,
+          revision: row.revision,
+          implementation_ref: row.implementationRef,
+          updated_at: row.updatedAt,
+        });
+      }
+      if (row.status !== 'Done') {
+        const updated = Date.parse(row.updatedAt);
+        const ageDays = Number.isFinite(updated)
+          ? Math.floor((now - updated) / 86_400_000)
+          : 0;
+        if (ageDays >= STALE_DAYS) {
+          stale.push({
+            id: row.id,
+            title: row.title,
+            status: row.status,
+            assignee: row.assignee,
+            updated_at: row.updatedAt,
+            age_days: ageDays,
+          });
+        }
+      }
+    }
+
+    return {
+      tasks: {
+        total: rows.length,
+        by_status: byStatus,
+        unassigned: rows.filter((row) => row.assignee === null).length,
+      },
+      blocked,
+      review_queue: reviewQueue,
+      stale,
+      stale_after_days: STALE_DAYS,
     };
   }
 

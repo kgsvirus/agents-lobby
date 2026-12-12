@@ -170,6 +170,39 @@ const REPORT = {
       project: 'TaskFlow',
     },
   ],
+  operations: {
+    tasks: { total: 2, by_status: { 'To do': 1, 'For approval': 1 }, unassigned: 1 },
+    blocked: [
+      {
+        id: 9,
+        title: 'Blocked task',
+        status: 'To do',
+        assignee: null,
+        blocked_by: [{ id: 8, status: 'To do', gate_status: 'Done' }],
+      },
+    ],
+    review_queue: [
+      {
+        id: 1,
+        title: 'Task A',
+        assignee: 'dev',
+        revision: 2,
+        implementation_ref: 'abc',
+        updated_at: 't',
+      },
+    ],
+    stale: [
+      {
+        id: 7,
+        title: 'Old task',
+        status: 'On-going',
+        assignee: 'dev',
+        updated_at: 't',
+        age_days: 9,
+      },
+    ],
+    stale_after_days: 7,
+  },
   gaps: ['Backlog ready transitions store no actor.'],
 };
 
@@ -178,6 +211,23 @@ function stubFetch(overrides: (url: string, init?: RequestInit) => Response | nu
     const handled = overrides(url, init);
     if (handled !== null) return handled;
     if (url === '/api/tasks?project=TaskFlow&phase=0') return jsonResponse(200, []);
+    if (url === '/api/reporting/portfolio')
+      return jsonResponse(200, {
+        generated_at: 't',
+        projects: [
+          {
+            project: 'TaskFlow',
+            backlog: REPORT.backlog,
+            active_sprint: { number: 3, name: 'Sprint Three' },
+            tasks: { total: 2, by_status: { 'To do': 1 }, unassigned: 1 },
+            blocked: 1,
+            review_queue: 1,
+            approvals: 1,
+            last_activity: '2026-12-05T10:00:00.000Z',
+          },
+        ],
+        gaps: [],
+      });
     if (url === '/api/reporting/scrums?project=TaskFlow') return jsonResponse(200, REPORT);
     return jsonResponse(404, { error: { code: 'not_found', message: `unexpected ${url}` } });
   });
@@ -272,5 +322,21 @@ describe('Reports panel', () => {
     const panel = await screen.findByRole('region', { name: 'Reports' });
     expect(within(panel).getByText('No report access for this caller.')).toBeTruthy();
     expect(fetchMock.mock.calls.some(([url]) => String(url).startsWith('/api/reporting/'))).toBe(false);
+  });
+});
+
+describe('Reports panel - operations and portfolio', () => {
+  it('shows task operations and the portfolio summary', async () => {
+    stubFetch();
+    const panel = await openReports(['read', 'plan']);
+    const operations = within(panel).getByRole('region', { name: 'Operations' });
+    expect(within(operations).getByText(/Blocked #9 Blocked task/)).toBeTruthy();
+    expect(within(operations).getByText(/Review #1 Task A/)).toBeTruthy();
+    expect(within(operations).getByText(/Stale #7 Old task/)).toBeTruthy();
+    expect(within(operations).getByText(/1 unassigned/)).toBeTruthy();
+
+    const portfolio = within(panel).getByRole('region', { name: 'Portfolio' });
+    expect(within(portfolio).getByText(/TaskFlow/)).toBeTruthy();
+    expect(within(portfolio).getByText(/Agent availability is not shown/)).toBeTruthy();
   });
 });

@@ -126,6 +126,42 @@ export interface ActivityEntry {
   project: string;
 }
 
+/**
+ * Task-level operational state for one project. Counts are of TASKS; statuses
+ * are the board's six lanes. `blocked` is derived from task_dependencies whose
+ * parent has not reached the gate status - the same predicate the move gate
+ * uses, evaluated for every non-Done task rather than only at move time. A pending
+ */
+export interface OperationsReport {
+  tasks: { total: number; by_status: Record<string, number>; unassigned: number };
+  blocked: Array<{
+    id: number;
+    title: string;
+    status: string;
+    assignee: string | null;
+    blocked_by: Array<{ id: number; status: string; gate_status: string }>;
+  }>;
+  /** Tasks waiting at For approval, with the pair a reviewer must decide. */
+  review_queue: Array<{
+    id: number;
+    title: string;
+    assignee: string | null;
+    revision: number;
+    implementation_ref: string | null;
+    updated_at: string;
+  }>;
+  /** Not-Done tasks whose last update is at least `stale_after_days` old. */
+  stale: Array<{
+    id: number;
+    title: string;
+    status: string;
+    assignee: string | null;
+    updated_at: string;
+    age_days: number;
+  }>;
+  stale_after_days: number;
+}
+
 export interface ScrumsReport {
   project: string;
   backlog: BacklogReport;
@@ -135,6 +171,28 @@ export interface ScrumsReport {
   approvals: ApprovalAuditEntry[];
   authorizations: AuthorizationAuditEntry[];
   activity: ActivityEntry[];
+  operations: OperationsReport;
+  gaps: string[];
+}
+
+/**
+ * Portfolio view: a compact per-project summary. It is built from the same
+ * project report, so every number traces to the same authoritative rows; it is
+ * not a second source of truth. `last_activity` is the newest recorded
+ * activity timestamp for the project (null when nothing is recorded).
+ */
+export interface PortfolioReport {
+  generated_at: string;
+  projects: Array<{
+    project: string;
+    backlog: BacklogReport;
+    active_sprint: { number: number; name: string } | null;
+    tasks: OperationsReport['tasks'];
+    blocked: number;
+    review_queue: number;
+    approvals: number;
+    last_activity: string | null;
+  }>;
   gaps: string[];
 }
 
@@ -146,4 +204,7 @@ export const REPORT_GAPS: readonly string[] = [
   'Retrospective action updates store updated_at but no updater.',
   'Bypass supersession stores no actor.',
   'Task dependency events are stored but are not part of this activity feed.',
+  'Operations "stale" is derived from tasks.updated_at: it means the row has not been written, not that nobody is working on it (a comment does not bump it).',
+  'Agent availability is not recorded anywhere; workload is shown as assigned tasks, never as presence.',
+  'Operations "blocked" is evaluated for every non-Done task, not only at move time; a completed task is never listed.',
 ];

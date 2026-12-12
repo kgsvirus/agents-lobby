@@ -125,6 +125,49 @@ export interface ActivityEntry {
   project: string;
 }
 
+export interface OperationsReport {
+  tasks: { total: number; by_status: Record<string, number>; unassigned: number };
+  blocked: Array<{
+    id: number;
+    title: string;
+    status: string;
+    assignee: string | null;
+    blocked_by: Array<{ id: number; status: string; gate_status: string }>;
+  }>;
+  review_queue: Array<{
+    id: number;
+    title: string;
+    assignee: string | null;
+    revision: number;
+    implementation_ref: string | null;
+    updated_at: string;
+  }>;
+  stale: Array<{
+    id: number;
+    title: string;
+    status: string;
+    assignee: string | null;
+    updated_at: string;
+    age_days: number;
+  }>;
+  stale_after_days: number;
+}
+
+export interface PortfolioReport {
+  generated_at: string;
+  projects: Array<{
+    project: string;
+    backlog: BacklogReport;
+    active_sprint: { number: number; name: string } | null;
+    tasks: OperationsReport['tasks'];
+    blocked: number;
+    review_queue: number;
+    approvals: number;
+    last_activity: string | null;
+  }>;
+  gaps: string[];
+}
+
 export interface ScrumsReport {
   project: string;
   backlog: BacklogReport;
@@ -134,6 +177,7 @@ export interface ScrumsReport {
   approvals: ApprovalAuditEntry[];
   authorizations: AuthorizationAuditEntry[];
   activity: ActivityEntry[];
+  operations: OperationsReport;
   gaps: string[];
 }
 
@@ -142,4 +186,8 @@ export const fetchScrumsReport = async (project: string): Promise<ScrumsReport> 
   return withReconnect(() =>
     requestJson<ScrumsReport>(`/api/reporting/scrums?${params}`, { headers: writeHeaders() }),
   );
+};
+
+export const fetchPortfolio = async (): Promise<PortfolioReport> => {
+  return withReconnect(() => requestJson<PortfolioReport>('/api/reporting/portfolio', { headers: writeHeaders() }));
 };
