@@ -10,7 +10,7 @@ Method: read-only only. `.data/supervisor.log` parsed by timestamp, `.data/dev.d
 queried read-only, `GET` on `/api/ready`, `/api/health` and the reporting
 endpoints. No new monitoring, no scheduled polling, no writes.
 
-Corrected 2026-12-13 00:37 and 00:45 +08 after independent review: the probe-failure
+Corrected 2026-12-13 00:37 and 00:42 +08 after independent review: the probe-failure
 recurrence and the request counts were recomputed; every total now states its
 cutoff time.
 
