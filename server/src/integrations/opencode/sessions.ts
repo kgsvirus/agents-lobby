@@ -20,32 +20,54 @@ export interface OpenCodeSessionsPort {
   listSessions(): Promise<readonly OpenCodeSessionSummary[]>;
 }
 
-// GET /api/session shape at the trust boundary. Extra fields are ignored; a
-// row without an id is not a usable session and fails the whole parse (the
-// caller then reports "unknown" rather than guessing).
-const sessionListSchema = z.array(
-  z.looseObject({
-    id: z.string().min(1),
-    updatedAt: z.string().optional(),
-    time: z.looseObject({ updated: z.number().optional() }).optional(),
-  }),
-);
+// GET /api/session returns an envelope: `{ data: Session.Info[], cursor: {...} }`.
+// Session.Info carries `time: { updated }` (epoch ms), not `updatedAt`. Extra
+// fields are ignored; a malformed page fails the whole parse so the caller
+// reports "unknown" rather than guessing.
+const sessionItemSchema = z.looseObject({
+  id: z.string().min(1),
+  time: z.looseObject({ updated: z.number().optional() }).optional(),
+});
+const sessionPageSchema = z.looseObject({
+  data: z.array(sessionItemSchema),
+  cursor: z
+    .looseObject({ next: z.string().nullable().optional() })
+    .nullable()
+    .optional(),
+});
+
+const PAGE_SIZE = 100;
+/** A small cap: the presence read needs liveness, not a full audit export. */
+const MAX_PAGES = 3;
 
 export function createSessionsPort(client: OpenCodeHttpClient): OpenCodeSessionsPort {
   return {
     async listSessions() {
       try {
-        const raw = await client.request('/api/session');
-        const parsed = sessionListSchema.safeParse(raw);
-        if (!parsed.success) throw new Error('session list response failed validation');
-        return parsed.data.map((session) => ({
-          id: session.id,
-          updatedAt:
-            session.updatedAt ??
-            (session.time?.updated === undefined
-              ? null
-              : new Date(session.time.updated).toISOString()),
-        }));
+        const sessions: OpenCodeSessionSummary[] = [];
+        let cursor: string | null = null;
+        for (let page = 0; page < MAX_PAGES; page += 1) {
+          const query =
+            cursor === null
+              ? `/api/session?limit=${PAGE_SIZE}`
+              : `/api/session?limit=${PAGE_SIZE}&cursor=${encodeURIComponent(cursor)}`;
+          const raw = await client.request(query);
+          const parsed = sessionPageSchema.safeParse(raw);
+          if (!parsed.success) throw new Error('session list response failed validation');
+          for (const session of parsed.data.data) {
+            sessions.push({
+              id: session.id,
+              updatedAt:
+                session.time?.updated === undefined
+                  ? null
+                  : new Date(session.time.updated).toISOString(),
+            });
+          }
+          const next = parsed.data.cursor?.next ?? null;
+          if (next === null || next === '') break;
+          cursor = next;
+        }
+        return sessions;
       } catch (err) {
         throw toPortError('session list', err);
       }

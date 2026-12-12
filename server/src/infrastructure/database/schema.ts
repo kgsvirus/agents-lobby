@@ -763,6 +763,11 @@ export const coordinationEscalations = sqliteTable(
       sql`${table.subjectKind} IN ('delivery','ack','claim','panel','authority','round','blocker')`,
     ),
     check('chk_coord_tier', sql`${table.tier} IN (1,2,3)`),
+    // ACM: at most one escalation per blocker and tier. Other subject kinds are
+    // outside the partial index and keep their existing semantics.
+    uniqueIndex('uq_coord_blocker_subject_tier')
+      .on(table.subjectKind, table.subjectId, table.tier)
+      .where(sql`${table.subjectKind} = 'blocker'`),
   ],
 );
 
@@ -816,6 +821,11 @@ export const taskHandoffs = sqliteTable(
   },
   (table) => [
     index('idx_task_handoffs_task_state').on(table.taskId, table.state),
+    // ACM: at most one pending handoff per task. Resolved handoffs are outside
+    // the partial index, so they never block a later handoff.
+    uniqueIndex('uq_task_handoffs_pending')
+      .on(table.taskId)
+      .where(sql`${table.state} = 'pending'`),
     check(
       'chk_task_handoffs_state',
       sql`${table.state} IN ('pending','accepted','declined','cancelled')`,

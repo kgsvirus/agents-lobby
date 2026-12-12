@@ -251,8 +251,32 @@ describe('ACM delivery and ack', () => {
         payload: {},
       });
       expect(res.statusCode).toBe(200);
-      expect(res.json()).toMatchObject({ state: 'failed' });
+      expect(res.json()).toMatchObject({ state: 'failed', effectiveState: 'failed' });
       expect(res.json().error).toContain('upstream-error');
+    } finally {
+      await app.close();
+    }
+  });
+
+  it('refuses to prompt an agent that belongs to another project', async () => {
+    const { app, config, fake } = await setupApp();
+    try {
+      await app.ready();
+      // A TaskFlow task assigned to a Second-project agent. Task creation does
+      // not enforce assignee membership, so the delivery path must.
+      const id = await createTask(app, { assignee: 'sm2' });
+      const res = await app.inject({
+        method: 'POST',
+        url: `/api/tasks/${id}/deliver`,
+        headers: auth('tok-human'),
+        payload: {},
+      });
+      expect(res.statusCode).toBe(409);
+      expect(res.json().error.code).toBe('deliver_target_invalid');
+      expect(fake.promptCalls).toHaveLength(0);
+      const db = rows(config);
+      expect(db.prepare('SELECT COUNT(*) AS n FROM task_deliveries').get()).toEqual({ n: 0 });
+      db.close();
     } finally {
       await app.close();
     }

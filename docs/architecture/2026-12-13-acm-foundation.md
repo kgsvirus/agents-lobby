@@ -57,7 +57,9 @@ Indexes: `(task_id, id)`, `(to_agent)`.
 | resolved_at | text, nullable | |
 | resolved_by | text, nullable | |
 
-Index: `(task_id, state)`.
+Index: `(task_id, state)`, plus the partial unique
+`uq_task_handoffs_pending` on `(task_id) WHERE state = 'pending'`, so a task can
+never hold two pending handoffs.
 
 ### `task_blockers`
 
@@ -86,7 +88,10 @@ Escalations reuse `coordination_escalations`. The migration extends its
 `subject_kind` CHECK with `blocker`; no new escalation table exists. A blocker
 escalation writes one row with `subject_kind = 'blocker'`, `subject_id =
 blocker.id`, tier 2 (`project-head`) or tier 3 (`boss`). No `project` column is
-added: history joins it through `task_blockers`.
+added: history joins it through `task_blockers`. The partial unique
+`uq_coord_blocker_subject_tier` on `(subject_kind, subject_id, tier) WHERE
+subject_kind = 'blocker'` makes the escalation idempotent at the DB level;
+other subject kinds keep their previous semantics.
 
 ## State machines
 
@@ -97,9 +102,14 @@ accepted ──ack──> acked ──(derived from a later task event by to_age
 failed   ──ack──> acked
 ```
 
-`*` `processed` is derived on reads only. The stored `state` is never
-overwritten. `completed` is reserved and has no writer yet. `accepted` means
-the prompt transport accepted the queued prompt; it is not processing evidence.
+`*` `processed` is derived on reads only, and only from stored `accepted` or
+`acked` rows. A stored `failed` row stays `failed` even if the assignee later
+touches the task. The stored `state` is never overwritten by derivation;
+`completed` is reserved and has no writer yet. `accepted` means the prompt
+transport accepted the queued prompt; it is not processing evidence.
+
+The delivery row is inserted before the prompt is sent: a failed insert means
+no prompt, and a transport failure updates the existing row to `failed`.
 
 ### Handoff
 
@@ -140,7 +150,7 @@ project membership; human and boss are global unless stated otherwise.
 | method | path | authorization | notes |
 | --- | --- | --- | --- |
 | GET | `/api/coordination/agents` | capability `read` | Agents see their own project's registry entries only. Presence from the OpenCode session list. |
-| POST | `/api/tasks/:id/deliver` | capability `assign` + project membership | Body `{ note? }`. 409 `task_unassigned`; 403 `project_forbidden` / `missing_capability`. Records accepted or failed. |
+| POST | `/api/tasks/:id/deliver` | capability `assign` + project membership | Body `{ note? }`. 409 `task_unassigned` / `deliver_target_invalid` (assignee is a registered agent of another project); 403 `project_forbidden` / `missing_capability`. Inserts the row before prompting and records accepted or failed. |
 | POST | `/api/coordination/deliveries/:id/ack` | the delivery's `to_agent` only | 403 `not_delivery_target`; idempotent on `acked`; 409 `delivery_terminal` for processed/completed. |
 | POST | `/api/tasks/:id/handoff` | capability `assign` + membership | Body `{ to_agent, note }`. Target must be a registered same-project agent. 409 `task_unassigned`, `handoff_same_assignee`, `handoff_target_invalid`, `handoff_pending`. |
 | POST | `/api/coordination/handoffs/:id/accept` | the handoff's `to_agent` only | Atomic: pending and current assignee still `from_agent`; conditional UPDATE sets the new assignee with revision + 1 and the derived norm. 409 `handoff_not_pending` / `handoff_stale` (owner changed or task Done). |
@@ -150,7 +160,7 @@ project membership; human and boss are global unless stated otherwise.
 | POST | `/api/coordination/blockers/:id/escalate` | coordinator, scrum-master, human, boss | Body `{ to: 'project-head' \| 'boss' }`. Idempotent per open blocker+tier. |
 | GET | `/api/coordination/blockers?project=&status=` | capability `read` + membership | `status` optional (`open` / `resolved`). Unknown project 404. |
 | GET | `/api/coordination/portfolio` | human or boss only | 403 `human_only`. Projects, per-agent workload, open blockers with age, pending handoffs, delivery counts, conflicts. |
-| GET | `/api/coordination/history?project=&limit=` | capability `read` + membership; human/boss global | Merged reverse-chronological history. `limit` defaults 50, capped at 200. |
+| GET | `/api/coordination/history?project=&limit=` | capability `read` + membership; human/boss global | Merged reverse-chronological history. `limit` defaults 50; a value above 200 is rejected with 400 `validation_error` (not clamped). |
 
 ### Presence
 
@@ -158,7 +168,8 @@ A session id present in the live `GET /api/session` list is `live`; an id the
 list does not contain is `unavailable`; a probe failure (no port, transport
 error, invalid response) is `unknown`. `lastActivityAt` and `lastSeenAt` are
 the session's `updatedAt` only when `live`, otherwise null. Configuration alone
-never produces `online`. The list is fetched once per request.
+never produces `online`. The list is fetched once per request: `GET
+/api/session?limit=100`, following `cursor.next` for at most three pages.
 
 ### Workload definitions
 
@@ -171,25 +182,33 @@ never produces `online`. The list is fetched once per request.
 
 1. **No UI.** This change is backend only.
 2. **Transport is not processing.** `accepted` records prompt-port acceptance;
-   `acked` needs the agent to call the endpoint. `processed` is derived from a
-   task event by the assignee strictly after the delivery's `created_at`; the
-   stored state stays `acked`.
+   `acked` needs the agent to call the endpoint. `processed` is derived only
+   from stored `accepted` or `acked` rows, from a task event by the assignee
+   strictly after the delivery's `created_at`; stored `failed` rows never
+   derive `processed`. The stored state is not overwritten.
 3. **No delivery retry engine.** Each `deliver` call is one attempt and one
    row. A retry is a new call, not an automatic sweep.
 4. **Handoff cancellation is not exposed.** `cancelled` stays reserved.
-5. **Portfolio conflicts are structurally empty today.** Assignment is
-   project-scoped, so an agent cannot hold open tasks in two projects; the
-   calculation is real and will report data if that invariant ever breaks.
-6. **Escalation tiers are fixed**: `project-head` = 2, `boss` = 3. There is no
+5. **Cross-project assignment is possible.** Task create/edit does not enforce
+   assignee membership, so an agent may hold open tasks in more than one
+   project (that is what the portfolio `conflicts` list reports). Delivery is
+   the guarded path: it refuses a registered agent from another project with
+   409 `deliver_target_invalid`. Handoff already enforces the same-project
+   target rule.
+6. **DB fences back the service checks.** A partial unique index enforces one
+   `pending` handoff per task and one escalation per blocker and tier; unique
+   conflicts are caught and answered with the existing row or the same 409.
+7. **Escalation tiers are fixed**: `project-head` = 2, `boss` = 3. There is no
    tier 1 or automatic escalation timer in this foundation.
-7. **Resolve/escalate permissions are identity/role checks**, not new
+8. **Resolve/escalate permissions are identity/role checks**, not new
    capabilities; the capability vocabulary is unchanged.
-8. **History has a per-source limit**, then a merge and a final cap. With more
+9. **History has a per-source limit**, then a merge and a final cap. With more
    than `limit` rows in one source, older rows from the other sources can be
    displaced by that source's newest rows; it is a recent-activity view, not a
-   complete audit export.
-9. **Session list shape is tolerant** (`id`, optional `updatedAt`, optional
-   `time.updated`). A row without an `id` fails the parse and the request
-   reports presence `unknown` rather than guessing.
-10. **The `sessions` port is optional on `OpenCodeIntegration`** so older test
+   complete audit export. `limit` above 200 is rejected, not clamped.
+10. **Session list uses the real envelope** `{ data: Session.Info[], cursor }`
+    and reads `time.updated` (epoch ms). A page that does not match, or a
+    session row without an `id`, fails the parse and the request reports
+    presence `unknown` rather than guessing.
+11. **The `sessions` port is optional on `OpenCodeIntegration`** so older test
     doubles stay constructible; an absent port is `unknown`, never `live`.

@@ -58,6 +58,7 @@ CREATE TABLE `task_handoffs` (
 );
 --> statement-breakpoint
 CREATE INDEX `idx_task_handoffs_task_state` ON `task_handoffs` (`task_id`,`state`);--> statement-breakpoint
+CREATE UNIQUE INDEX `uq_task_handoffs_pending` ON `task_handoffs` (`task_id`) WHERE "task_handoffs"."state" = 'pending';--> statement-breakpoint
 PRAGMA foreign_keys=OFF;--> statement-breakpoint
 CREATE TABLE `__new_coordination_escalations` (
 	`id` integer PRIMARY KEY AUTOINCREMENT NOT NULL,
@@ -76,4 +77,5 @@ CREATE TABLE `__new_coordination_escalations` (
 INSERT INTO `__new_coordination_escalations`("id", "subject_kind", "subject_id", "reason", "tier", "raised_by", "raised_at", "resolved_at", "details") SELECT "id", "subject_kind", "subject_id", "reason", "tier", "raised_by", "raised_at", "resolved_at", "details" FROM `coordination_escalations`;--> statement-breakpoint
 DROP TABLE `coordination_escalations`;--> statement-breakpoint
 ALTER TABLE `__new_coordination_escalations` RENAME TO `coordination_escalations`;--> statement-breakpoint
-PRAGMA foreign_keys=ON;
+PRAGMA foreign_keys=ON;--> statement-breakpoint
+CREATE UNIQUE INDEX `uq_coord_blocker_subject_tier` ON `coordination_escalations` (`subject_kind`,`subject_id`,`tier`) WHERE "coordination_escalations"."subject_kind" = 'blocker';

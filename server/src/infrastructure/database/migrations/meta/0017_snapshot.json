@@ -1,7 +1,7 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "e755ce76-46fb-4cfd-98f3-2aa69e508ed5",
+  "id": "271fa79c-6218-46f9-aa5b-cc2b13e1e368",
   "prevId": "04ee3d6a-3692-448e-b083-2772a527f0e0",
   "tables": {
     "agents": {
@@ -1018,7 +1018,18 @@
           "autoincrement": false
         }
       },
-      "indexes": {},
+      "indexes": {
+        "uq_coord_blocker_subject_tier": {
+          "name": "uq_coord_blocker_subject_tier",
+          "columns": [
+            "subject_kind",
+            "subject_id",
+            "tier"
+          ],
+          "isUnique": true,
+          "where": "\"coordination_escalations\".\"subject_kind\" = 'blocker'"
+        }
+      },
       "foreignKeys": {},
       "compositePrimaryKeys": {},
       "uniqueConstraints": {},
@@ -3044,6 +3055,14 @@
             "state"
           ],
           "isUnique": false
+        },
+        "uq_task_handoffs_pending": {
+          "name": "uq_task_handoffs_pending",
+          "columns": [
+            "task_id"
+          ],
+          "isUnique": true,
+          "where": "\"task_handoffs\".\"state\" = 'pending'"
         }
       },
       "foreignKeys": {

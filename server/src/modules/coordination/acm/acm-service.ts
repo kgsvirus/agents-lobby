@@ -191,7 +191,29 @@ export class AcmService {
     }
     const note = noteInput === undefined || noteInput === null ? null : text(noteInput, 'note');
     const agent = this.#agentEntry(task.assignee);
+    if (agent !== null && agent.project !== task.project) {
+      // A task in one project must never prompt another project's agent.
+      throw new AppError(
+        409,
+        'deliver_target_invalid',
+        `${task.assignee} is not a registered agent of project ${task.project}`,
+      );
+    }
     const session = agent?.session ?? null;
+
+    // Persist the row BEFORE the send: if the insert fails, no prompt is sent.
+    const delivery = this.#bus.transaction(() =>
+      this.#store.insertDelivery({
+        taskId,
+        project: task.project,
+        toAgent: task.assignee!,
+        session,
+        state: 'accepted',
+        error: null,
+        latencyMs: 0,
+        createdBy: caller.name,
+      }),
+    );
 
     let state: 'accepted' | 'failed' = 'accepted';
     let error: string | null = null;
@@ -210,25 +232,16 @@ export class AcmService {
     const latencyMs = Date.now() - started;
 
     const row = this.#bus.transaction((persist) => {
-      const delivery = this.#store.insertDelivery({
-        taskId,
-        project: task.project,
-        toAgent: task.assignee!,
-        session,
-        state,
-        error,
-        latencyMs,
-        createdBy: caller.name,
-      });
+      const updated = this.#store.recordDeliveryResult(delivery.id, state, error, latencyMs);
       persist(state === 'accepted' ? 'task.delivery.accepted' : 'task.delivery.failed', {
         taskId,
-        deliveryId: delivery.id,
+        deliveryId: updated.id,
         project: task.project,
-        toAgent: delivery.toAgent,
+        toAgent: updated.toAgent,
         actor: caller.name,
         ...(error === null ? {} : { error }),
       });
-      return delivery;
+      return updated;
     });
     return this.#deliveryView(row);
   }
@@ -294,25 +307,34 @@ export class AcmService {
       throw new AppError(409, 'handoff_pending', `task ${taskId} already has a pending handoff`);
     }
 
-    return this.#bus.transaction((persist) => {
-      const handoff = this.#store.insertHandoff({
-        taskId,
-        project: task.project,
-        fromAgent: task.assignee!,
-        toAgent: target,
-        note: text(note, 'note'),
-        createdBy: caller.name,
+    try {
+      return this.#bus.transaction((persist) => {
+        const handoff = this.#store.insertHandoff({
+          taskId,
+          project: task.project,
+          fromAgent: task.assignee!,
+          toAgent: target,
+          note: text(note, 'note'),
+          createdBy: caller.name,
+        });
+        persist('task.handoff.requested', {
+          taskId,
+          handoffId: handoff.id,
+          project: handoff.project,
+          fromAgent: handoff.fromAgent,
+          toAgent: handoff.toAgent,
+          actor: caller.name,
+        });
+        return handoff;
       });
-      persist('task.handoff.requested', {
-        taskId,
-        handoffId: handoff.id,
-        project: handoff.project,
-        fromAgent: handoff.fromAgent,
-        toAgent: handoff.toAgent,
-        actor: caller.name,
-      });
-      return handoff;
-    });
+    } catch (err) {
+      // The partial unique index is the real fence; the pre-check above only
+      // avoids the common case. A lost race answers the same 409.
+      if (this.#isUniqueViolation(err)) {
+        throw new AppError(409, 'handoff_pending', `task ${taskId} already has a pending handoff`);
+      }
+      throw err;
+    }
   }
 
   async acceptHandoff(
@@ -523,25 +545,36 @@ export class AcmService {
       return { blocker, escalation: existing };
     }
 
-    return this.#bus.transaction((persist) => {
-      this.#store.setBlockerEscalation(blockerId, to);
-      const escalation = this.#store.insertBlockerEscalation({
-        subjectId: blockerId,
-        reason: blocker.reason,
-        tier,
-        raisedBy: caller.name,
-        details: `blocker on task ${blocker.taskId} in project ${blocker.project}`,
+    try {
+      return this.#bus.transaction((persist) => {
+        this.#store.setBlockerEscalation(blockerId, to);
+        const escalation = this.#store.insertBlockerEscalation({
+          subjectId: blockerId,
+          reason: blocker.reason,
+          tier,
+          raisedBy: caller.name,
+          details: `blocker on task ${blocker.taskId} in project ${blocker.project}`,
+        });
+        persist('task.blocker.escalated', {
+          taskId: blocker.taskId,
+          blockerId,
+          project: blocker.project,
+          to,
+          tier,
+          actor: caller.name,
+        });
+        return { blocker: this.#store.blockerById(blockerId)!, escalation };
       });
-      persist('task.blocker.escalated', {
-        taskId: blocker.taskId,
-        blockerId,
-        project: blocker.project,
-        to,
-        tier,
-        actor: caller.name,
-      });
-      return { blocker: this.#store.blockerById(blockerId)!, escalation };
-    });
+    } catch (err) {
+      // The partial unique index makes escalation idempotent under a race too.
+      if (this.#isUniqueViolation(err)) {
+        const existing = this.#store.findBlockerEscalation(blockerId, tier);
+        if (existing !== null) {
+          return { blocker: this.#store.blockerById(blockerId)!, escalation: existing };
+        }
+      }
+      throw err;
+    }
   }
 
   async listBlockers(
@@ -756,13 +789,19 @@ export class AcmService {
    *  rewriting the stored row. */
   #deliveryView(row: TaskDeliveryRow): DeliveryView {
     let effectiveState: DeliveryState = row.state;
-    if (row.state !== 'processed' && row.state !== 'completed') {
+    // Transport failure is not processing evidence: only an accepted (or
+    // acked) delivery can derive `processed` from a later assignee event.
+    if (row.state === 'accepted' || row.state === 'acked') {
       const processed = this.#tasks
         .eventsOf(row.taskId)
         .some((event) => event.actor === row.toAgent && event.ts > row.createdAt);
       if (processed) effectiveState = 'processed';
     }
     return { ...row, effectiveState };
+  }
+
+  #isUniqueViolation(err: unknown): boolean {
+    return (err as { code?: string }).code === 'SQLITE_CONSTRAINT_UNIQUE';
   }
 
   #mayResolveBlocker(caller: Caller, blocker: TaskBlockerRow, task: TaskRecord): boolean {

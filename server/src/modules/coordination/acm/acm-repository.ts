@@ -99,6 +99,7 @@ const ESCALATION_COLS =
 export class AcmRepository {
   readonly #db: Database.Database;
   readonly #insertDelivery: Database.Statement;
+  readonly #recordDeliveryResult: Database.Statement;
   readonly #deliveryById: Database.Statement;
   readonly #ackDelivery: Database.Statement;
   readonly #deliveryCounts: Database.Statement;
@@ -136,6 +137,10 @@ export class AcmRepository {
       `INSERT INTO task_deliveries
          (task_id, project, to_agent, session, state, error, latency_ms, created_by, created_at, updated_at)
        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    );
+    this.#recordDeliveryResult = db.prepare(
+      `UPDATE task_deliveries SET state = ?, error = ?, latency_ms = ?, updated_at = ?
+       WHERE id = ?`,
     );
     this.#deliveryById = db.prepare(
       `SELECT ${DELIVERY_COLS} FROM task_deliveries WHERE id = ?`,
@@ -265,6 +270,17 @@ export class AcmRepository {
   deliveryById(id: number): TaskDeliveryRow | null {
     const row = this.#deliveryById.get(id) as Raw | undefined;
     return row === undefined ? null : mapDelivery(row);
+  }
+
+  /** Records the transport outcome of a delivery row inserted before the send. */
+  recordDeliveryResult(
+    id: number,
+    state: 'accepted' | 'failed',
+    error: string | null,
+    latencyMs: number,
+  ): TaskDeliveryRow {
+    this.#recordDeliveryResult.run(state, error, latencyMs, now(), id);
+    return this.deliveryById(id)!;
   }
 
   /** True only when the row was still accepted/failed (idempotent second ack
