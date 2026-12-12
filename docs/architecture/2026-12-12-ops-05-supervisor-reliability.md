@@ -2,7 +2,7 @@
 
 Date: 2026-12-12
 
-Status: **fixed in `fix/ops-05-supervisor`; independently accepted (ACCEPT WITH NON-BLOCKING FINDINGS). Not deployed.**
+Status: **deployed 2026-12-12 at `974aeb3`, then superseded by the integrated `673bfe1` (same supervisor code); independently accepted (ACCEPT WITH NON-BLOCKING FINDINGS).**
 
 ## Incident evidence (canonical `.data/supervisor.log`, read-only)
 
@@ -97,5 +97,7 @@ bind. Boot times from 30 pairs: median 3.2 s, p90 11.9 s, max 12.8 s.
 
 ## Disposition
 
-Fixed in an isolated worktree; independent QA verdict recorded in the Phases 2-5
-issue register. No commit, push, deployment or canonical change.
+Fixed in an isolated worktree, committed as `0321b11` (code) and `974aeb3`
+(docs) on `fix/ops-05-supervisor`, independently accepted, deployed 2026-12-12,
+and carried unchanged into the integrated reporting release `673bfe1`, which is
+what canonical now runs. Rollback to `cc73c43` restores the defects above.

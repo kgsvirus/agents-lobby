@@ -9,7 +9,7 @@ recurrence needs history. OD-1..OD-4 remain unresolved owner decisions; the
 Universal Coordination Rules remain draft and unapproved.
 
 Worktree: `phases-2-5` on branch `feat/phases-2-5` from `cc73c43` (the deployed
-release). Committed as `2436208` on `feat/phases-2-5`; not pushed or deployed. Canonical runtime and database
+release). Committed as `2436208` on `feat/phases-2-5`, pushed, then integrated onto the OPS-05 release and deployed 2026-12-12 as `673bfe1`. Canonical runtime and database
 untouched; no migrations added.
 
 ## Phase 2 - Agent-operated Scrum
@@ -149,13 +149,13 @@ need months of real work before they mean anything.
 | Migrations | unchanged (0 migration files touched) |
 | Canonical runtime/DB | untouched |
 
-## Deployment notes for later authorisation
+## Deployment (completed 2026-12-12)
 
-The change is source-only, no migration. Deploying it means checking out the
-release that includes this work, rebuilding `web/out` (the corrected runbook),
-and restarting the supervisor; the database is unchanged, so rollback is a code
-checkout plus the usual database pairing rule. No data migration or backfill is
-involved.
+Source-only, no migration. OPS-05 was deployed first (`974aeb3`), then this work
+was cherry-picked onto it (`d238ea9`, `673bfe1`) and deployed; `web/out` was
+rebuilt from that release. The database stayed at 17 migrations throughout, so
+rollback for either release is a code checkout (with a `web/out` rebuild for this
+one) and no database restore. No data migration or backfill was involved.
 
 ## Remaining owner decisions
 

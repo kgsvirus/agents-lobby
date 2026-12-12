@@ -6,7 +6,7 @@ Date: 2026-12-12 (cutovers at 23:29 and 23:40 +08)
 
 | Item | Value |
 |---|---|
-| Canonical commit | `673bfe1a8b59bd3b698a4e064f32e1fc085b8e40` (detached) |
+| Canonical commit | `673bfe1a8b59bd3b698a4e064f32e1fc085b8e40` (detached; branch tip `fe1d540` is docs-only) |
 | Tree | `6e39ca2977195902d83e9bca5483b4ffebe9699e` |
 | Database | 17 migrations, `integrity_check = ok`, `foreign_key_check` empty |
 | Runtime | one server, one listener on 127.0.0.1:3005, `/api/ready` and `/api/health` 200 |
@@ -49,6 +49,15 @@ published branches; the originals are unchanged (`fix/ops-05-supervisor` = `974a
 - Rollback target: `974aeb3`. Rebuild `web/out` after checkout; no database restore
   (identical schema).
 
+## Post-deployment closure (2026-12-13)
+
+- Deployment status in the OPS-05 record and the issue register corrected: the
+  fix is deployed, first as `974aeb3` and then carried unchanged in `673bfe1`.
+- Canonical checkout stays at `673bfe1` deliberately. The branch tip `fe1d540`
+  is documentation-only, and moving the checkout would trigger a background
+  rebuild for no operational value; the difference is recorded here instead.
+- Operational observation baseline: `2026-12-13-operational-observation.md`.
+
 ## Notes and limitations
 
 - The deployed supervisor restarted once during the first cutover window because a
@@ -57,8 +66,8 @@ published branches; the originals are unchanged (`fix/ops-05-supervisor` = `974a
   SIGKILL is fixed and detection works.
 - The ghost-agent empty-portfolio case is covered by the automated test only (the
   live registry has no such agent).
-- OPS-05 register wording still says "not deployed"; that was accurate when the
-  OPS-05 branch was published. Update it when the branches land on `main`.
+- The OPS-05 register row said "not deployed" while that was accurate; it was
+  corrected on 2026-12-13 to record the deployment.
 
 ## Governance
 
