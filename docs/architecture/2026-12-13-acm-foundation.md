@@ -150,7 +150,7 @@ project membership; human and boss are global unless stated otherwise.
 | method | path | authorization | notes |
 | --- | --- | --- | --- |
 | GET | `/api/coordination/agents` | capability `read` | Agents see their own project's registry entries only. Presence from the OpenCode session list. |
-| POST | `/api/tasks/:id/deliver` | capability `assign` + project membership | Body `{ note? }`. 409 `task_unassigned` / `deliver_target_invalid` (assignee is a registered agent of another project); 403 `project_forbidden` / `missing_capability`. Inserts the row before prompting and records accepted or failed. |
+| POST | `/api/tasks/:id/deliver` | capability `assign` + project membership | Body `{ note? }`. 409 `task_unassigned` / `deliver_target_invalid` (assignee is a registered agent of another project) / `task_terminal` (the task is Done; the INSERT carries the check, so a concurrent completion cannot create a delivery); 403 `project_forbidden` / `missing_capability`. Inserts the row before prompting and records accepted or failed. |
 | POST | `/api/coordination/deliveries/:id/ack` | the delivery's `to_agent` only | 403 `not_delivery_target`; idempotent on `acked`; 409 `delivery_terminal` for processed/completed. |
 | POST | `/api/tasks/:id/handoff` | capability `assign` + membership | Body `{ to_agent, note }`. Target must be a registered same-project agent. 409 `task_unassigned`, `handoff_same_assignee`, `handoff_target_invalid`, `handoff_pending`. |
 | POST | `/api/coordination/handoffs/:id/accept` | the handoff's `to_agent` only | Atomic: pending and current assignee still `from_agent`; conditional UPDATE sets the new assignee with revision + 1 and the derived norm. 409 `handoff_not_pending` / `handoff_stale` (owner changed or task Done). |

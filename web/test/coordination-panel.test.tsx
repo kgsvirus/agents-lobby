@@ -5,6 +5,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { ProjectDetail } from '../src/components/ProjectDetail';
+import { CoordinationPanel } from '../src/components/CoordinationPanel';
 import { hh } from '../src/lib/api';
 
 afterEach(() => {
@@ -295,11 +296,20 @@ describe('Coordination panel', () => {
 
   it('does not offer Done tasks in the delivery picker', async () => {
     stubFetch();
-    const panel = await openPanel(['read', 'assign']);
-    const delivery = within(panel).getByRole('region', { name: 'Delivery' });
+    render(
+      <CoordinationPanel
+        project="TaskFlow"
+        capabilities={['read', 'assign']}
+        tasks={[
+          { id: 7, title: 'Ship it', assignee: 'dev', status: 'On-going' },
+          { id: 9, title: 'Finished work', assignee: 'dev', status: 'Done' },
+        ]}
+      />,
+    );
+    const delivery = screen.getByRole('region', { name: 'Delivery' });
     const select = await within(delivery).findByLabelText('Assigned task to deliver');
     await waitFor(() => expect(within(delivery).getByText('#7 Ship it - dev')).toBeTruthy());
-    expect(within(select).queryByText(/#9 Finished work/)).toBeNull();
+    expect(within(delivery).queryByText(/#9 Finished work/)).toBeNull();
   });
 
   it('shows the terminal refusal when a selected task became Done', async () => {
@@ -310,8 +320,14 @@ describe('Coordination panel', () => {
           })
         : null,
     );
-    const panel = await openPanel(['read', 'assign']);
-    const delivery = within(panel).getByRole('region', { name: 'Delivery' });
+    render(
+      <CoordinationPanel
+        project="TaskFlow"
+        capabilities={['read', 'assign']}
+        tasks={[{ id: 7, title: 'Ship it', assignee: 'dev', status: 'On-going' }]}
+      />,
+    );
+    const delivery = screen.getByRole('region', { name: 'Delivery' });
     const select = await within(delivery).findByLabelText('Assigned task to deliver');
     fireEvent.change(select, { target: { value: '7' } });
     fireEvent.click(within(delivery).getByRole('button', { name: 'Deliver' }));
