@@ -83,7 +83,77 @@ describe('supervisor main', () => {
 
       expect(secondPid).not.toBe(firstPid);
       expect(output.join('')).toMatch(/restarting in \d+ ms/);
+
+      // The replacement must outlive the old kill-grace window (5 s): a timer
+      // armed for the previous child must never SIGKILL this one.
+      await sleep(6_000);
+      expect(pids()).toEqual([firstPid, secondPid]);
+      expect(() => process.kill(secondPid, 0)).not.toThrow();
     },
     60_000,
+  );
+});
+
+describe('supervisor stale-timer regression', () => {
+  it(
+    'never kills a replacement with the previous child\'s force timer',
+    async () => {
+      // A child that was healthy stops answering after 15 s, so the supervisor
+      // reaches 2/2 ITSELF and arms the force timer. With the pre-fix callback
+      // (which dereferenced the mutable child) that timer SIGKILLs the
+      // replacement ~5 s later and a third child appears.
+      const port = 3900 + (process.pid % 100);
+      const db = join(mkdtempSync(join(tmpdir(), 'lobby-stale-timer-')), 's.db');
+      const output: string[] = [];
+      const fixture = fileURLToPath(new URL('./fixtures/slow-readiness.cjs', import.meta.url));
+      const supervisor = spawn(
+        process.execPath,
+        ['--import', 'tsx', 'server/src/supervisor/main.ts'],
+        {
+          cwd: repoRoot,
+          env: {
+            ...process.env,
+            NODE_OPTIONS: `--require ${JSON.stringify(fixture)}`,
+            SUP_TEST_DELAY_MS: '6000',
+            SUP_TEST_DELAY_AFTER_MS: '15000',
+            LOBBY_PORT: String(port),
+            LOBBY_DB_PATH: db,
+          },
+          stdio: ['ignore', 'pipe', 'pipe'],
+        },
+      );
+      supervisor.stdout?.on('data', (chunk: Buffer) => output.push(chunk.toString()));
+      supervisor.stderr?.on('data', (chunk: Buffer) => output.push(chunk.toString()));
+
+      const pids = () =>
+        [...output.join('').matchAll(/started child pid (\d+)/g)].map((m) => Number(m[1]));
+      const text = () => output.join('');
+
+      try {
+        const first = await waitFor('the first child', 30_000, () => pids()[0] ?? null);
+        await waitFor('a natural 2/2 readiness failure', 60_000, () =>
+          /readiness failed \(2\/2\)/.test(text()) ? true : null,
+        );
+        const second = await waitFor(
+          'the replacement child',
+          30_000,
+          () => pids().find((pid) => pid !== first) ?? null,
+        );
+        // The old force timer fires ~5 s after the SIGTERM; observe past it.
+        await sleep(7_000);
+        expect(pids()).toEqual([first, second]);
+        expect(() => process.kill(second, 0)).not.toThrow();
+      } finally {
+        for (const pid of pids()) {
+          try {
+            process.kill(pid);
+          } catch {
+            // already gone
+          }
+        }
+        supervisor.kill();
+      }
+    },
+    120_000,
   );
 });

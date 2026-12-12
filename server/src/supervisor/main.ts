@@ -16,6 +16,8 @@ import { spawn, type ChildProcess } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import {
   backoffMs,
+  inStartupGrace,
+  isSameChild,
   isShortExit,
   PROBE_TIMEOUT_MS,
   readinessFailed,
@@ -33,7 +35,11 @@ if (!Number.isInteger(PORT) || PORT < 1 || PORT > 65_535) {
   );
   process.exit(1);
 }
+// shortcut: the probe grid must stay longer than PROBE_TIMEOUT_MS, or two ticks
+// can overlap and a failure can leak onto a child started after the reset.
 const PROBE_MS = 10_000;
+// shortcut: keep KILL_GRACE_MS below PROBE_MS; a later stopChild() would clear
+// a pending force timer before it fires and a hung child would never be killed.
 const KILL_GRACE_MS = 5_000;
 const READY_URL = `http://${HOST}:${PORT}/api/ready`;
 const repoRoot = fileURLToPath(new URL('../../../', import.meta.url));
@@ -50,6 +56,7 @@ let failures = 0;
 let shortExits = 0;
 let healthySince = 0;
 let probeTimer: NodeJS.Timeout | null = null;
+let forceTimer: NodeJS.Timeout | null = null;
 
 function start(): void {
   if (stopping) return;
@@ -60,9 +67,14 @@ function start(): void {
     env: process.env,
   });
   childStartedAt = Date.now();
+  failures = 0;
   log(`started child pid ${child.pid ?? 'unknown'}`);
   child.on('exit', (code, signal) => {
     log(`child exited code=${code ?? 'null'} signal=${signal ?? 'null'}`);
+    if (forceTimer !== null) {
+      clearTimeout(forceTimer);
+      forceTimer = null;
+    }
     child = null;
     if (stopping) return;
     if (isShortExit(Date.now() - childStartedAt)) {
@@ -85,10 +97,20 @@ function stopChild(): void {
   const current = child;
   if (current === null) return;
   current.kill('SIGTERM');
-  const force = setTimeout(() => {
-    if (child !== null) child.kill('SIGKILL');
+  if (forceTimer !== null) clearTimeout(forceTimer);
+  forceTimer = setTimeout(() => {
+    forceTimer = null;
+    // Only the child this timer was armed for may be killed. A replacement
+    // spawned after an exit must never be touched by the old timer.
+    if (
+      isSameChild(child, current) &&
+      current.exitCode === null &&
+      current.signalCode === null
+    ) {
+      current.kill('SIGKILL');
+    }
   }, KILL_GRACE_MS);
-  force.unref();
+  forceTimer.unref();
 }
 
 async function probe(): Promise<boolean> {
@@ -102,6 +124,9 @@ async function probe(): Promise<boolean> {
 
 async function tick(): Promise<void> {
   if (child === null) return;
+  // A child that has not had time to bind is not evidence of an unhealthy
+  // child: probing it from birth turns a slow boot into a restart loop.
+  if (inStartupGrace(Date.now() - childStartedAt)) return;
   if (await probe()) {
     failures = 0;
     if (healthySince === 0) healthySince = Date.now();

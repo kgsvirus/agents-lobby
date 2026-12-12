@@ -228,13 +228,17 @@ over and logs a warning. Never use it with a lobby actually running.
 - `GET /api/health` is a liveness probe: it does not touch the database.
 - `GET /api/ready` runs a database read and answers `503 {status:error,
   check:database}` when the handle is unusable. Watch this one.
-- `npm run supervise` runs the server as a child of a supervisor: it probes
-  `/api/ready` every 10 s, restarts after two failed probes, backs off 1 s, 2 s,
-  5 s, 10 s, 30 s, resets after 60 s healthy, and stops the child on
-  SIGINT/SIGTERM. It gives up (exit 1) after five consecutive exits within 10 s
-  instead of looping forever on a permanent failure such as a lock refusal or a
-  port in use; the log names the give-up. Register it to start at logon (from
-  the repo folder):
+- `npm run supervise` runs the server as a child of a supervisor: a freshly
+  spawned child gets 20 s to bind before probes count, then it probes
+  `/api/ready` every 10 s with a 5 s timeout and restarts after two failed
+  probes (so a child that never binds is restarted roughly 35-45 s after
+  spawn). It backs off 1 s, 2 s, 5 s, 10 s, 30 s, resets after 60 s healthy,
+  and stops the child on SIGINT/SIGTERM. A 5 s force-kill grace is armed per
+  child and only the exact child that was stopped can be killed, so a restart
+  is never terminated by the previous child's timer. It gives up (exit 1) after
+  five consecutive exits within 10 s instead of looping forever on a permanent
+  failure such as a lock refusal or a port in use; the log names the give-up.
+  Register it to start at logon (from the repo folder):
   `schtasks /Create /SC ONLOGON /TN AgentsLobby /TR "cmd /c cd /d <repo> && npm run supervise"`.
   The lock means only one supervisor/server pair can run against a database.
 - `npm run backup` writes a verified copy through SQLite's backup API into

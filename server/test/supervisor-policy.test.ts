@@ -3,6 +3,8 @@ import { describe, expect, it } from 'vitest';
 import {
   backoffMs,
   HEALTHY_RESET_MS,
+  inStartupGrace,
+  isSameChild,
   isShortExit,
   PROBE_TIMEOUT_MS,
   readinessFailed,
@@ -10,6 +12,7 @@ import {
   shouldGiveUp,
   shouldResetBackoff,
   SHORT_EXIT_LIMIT,
+  STARTUP_GRACE_MS,
 } from '../src/supervisor/policy.js';
 
 describe('supervisor policy', () => {
@@ -47,5 +50,24 @@ describe('supervisor policy', () => {
     expect(isShortExit(10_000)).toBe(false);
     for (let n = 0; n < SHORT_EXIT_LIMIT; n += 1) expect(shouldGiveUp(n)).toBe(false);
     expect(shouldGiveUp(SHORT_EXIT_LIMIT)).toBe(true);
+  });
+});
+
+describe('supervisor startup and process identity', () => {
+  it('gives a freshly spawned child a grace before probes count', () => {
+    expect(STARTUP_GRACE_MS).toBe(20_000);
+    expect(inStartupGrace(0)).toBe(true);
+    expect(inStartupGrace(STARTUP_GRACE_MS - 1)).toBe(true);
+    expect(inStartupGrace(STARTUP_GRACE_MS)).toBe(false);
+    expect(inStartupGrace(STARTUP_GRACE_MS + 30_000)).toBe(false);
+  });
+
+  it('force-kills only the child its timer was armed for', () => {
+    const first = { pid: 1 };
+    const second = { pid: 2 };
+    expect(isSameChild(first, first)).toBe(true);
+    expect(isSameChild(second, first)).toBe(false);
+    expect(isSameChild(null, first)).toBe(false);
+    expect(isSameChild(undefined, first)).toBe(false);
   });
 });

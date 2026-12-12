@@ -30,6 +30,23 @@ export function readinessFailed(failures: number): boolean {
   return failures >= READINESS_FAILURE_LIMIT;
 }
 
+/**
+ * A freshly spawned child gets this long to bind before probes count. Two probes
+ * 10 s apart can both land inside a slow `tsx` boot under load; without a grace
+ * that is a false "unhealthy" verdict. After the grace the 2-failure rule is
+ * unchanged.
+ */
+export const STARTUP_GRACE_MS = 20_000;
+
+export function inStartupGrace(uptimeMs: number): boolean {
+  return uptimeMs < STARTUP_GRACE_MS;
+}
+
+/** A force-kill may only target the exact child its timer was armed for. */
+export function isSameChild(live: unknown, armed: unknown): boolean {
+  return live === armed;
+}
+
 /** Reset the restart backoff after this much continuous health. */
 export const HEALTHY_RESET_MS = 60_000;
 
