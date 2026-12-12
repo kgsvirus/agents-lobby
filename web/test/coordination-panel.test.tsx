@@ -293,6 +293,25 @@ describe('Coordination panel', () => {
     expect(await within(delivery).findByText('Deliver target is not an agent')).toBeTruthy();
   });
 
+  it('shows only the agents of the project, not the whole registry', async () => {
+    const outsider = {
+      name: 'outsider',
+      project: 'Other',
+      role: 'developer',
+      capabilities: ['read'],
+      presence: { state: 'live', lastActivityAt: null, detail: null },
+      workload: { openTasks: 0, activeTasks: 0 },
+      lastSeenAt: null,
+    };
+    stubFetch((url) =>
+      url === '/api/coordination/agents' ? jsonResponse(200, [...AGENTS, outsider]) : null,
+    );
+    const panel = await openPanel(['read']);
+    const agents = await within(panel).findByRole('region', { name: 'Coordination agents' });
+    await waitFor(() => expect(within(agents).getByText('dev')).toBeTruthy());
+    expect(within(agents).queryByText('outsider')).toBeNull();
+  });
+
   it('renders history newest first', async () => {
     stubFetch();
     const panel = await openPanel(['read']);

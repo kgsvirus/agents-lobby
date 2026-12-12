@@ -60,7 +60,6 @@ export function CoordinationPanel({
   const canRead = capabilities.includes('read');
   const canCoordinate = capabilities.includes('assign') || capabilities.includes('plan');
   const canDeliver = capabilities.includes('assign');
-
   const [agents, setAgents] = useState<CoordinationAgent[] | null>(null);
   const [agentsError, setAgentsError] = useState('');
   const [blockers, setBlockers] = useState<Blocker[] | null>(null);
@@ -75,6 +74,9 @@ export function CoordinationPanel({
   const [delivery, setDelivery] = useState<TaskDelivery | null>(null);
   const [deliveryError, setDeliveryError] = useState('');
   const [deliverBusy, setDeliverBusy] = useState(false);
+  // The panel is project-scoped: a human/boss API caller receives every
+  // registry agent, but this view only shows the project team.
+  const agentsInProject = (agents ?? []).filter((agent) => agent.project === project);
 
   useEffect(() => {
     if (!canRead) return;
@@ -200,7 +202,7 @@ export function CoordinationPanel({
           <p className="mt-1 text-sm text-destructive">{agentsError}</p>
         ) : agents === null ? (
           <p className="mt-1 text-sm text-muted-foreground">Loading agents...</p>
-        ) : agents.length === 0 ? (
+        ) : agentsInProject.length === 0 ? (
           <p className="mt-1 text-sm text-muted-foreground">No agents visible.</p>
         ) : (
           <table className="mt-1 w-full text-left text-sm">
@@ -214,7 +216,7 @@ export function CoordinationPanel({
               </tr>
             </thead>
             <tbody>
-              {agents.map((agent) => (
+              {agentsInProject.map((agent) => (
                 <tr key={agent.name}>
                   <td>{agent.name}</td>
                   <td>{agent.role === null || agent.role === '' ? '-' : agent.role}</td>
