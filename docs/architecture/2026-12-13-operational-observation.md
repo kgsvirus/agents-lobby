@@ -227,3 +227,11 @@ probe-error logging would only restate the timeout, so no supervisor change is
 justified now. If the pattern returns, the useful instrument is server-side
 (event-loop lag or sweep duration), which is a separate change and needs its own
 authorization.
+
+## Checkpoint 3: 2026-12-13 02:15 +08 (OPS-06 quiet)
+
+Zero supervisor lines between 16:45:05Z and 18:15Z - 89 minutes with no
+readiness failure, no restart, no child exit and no SIGKILL. No consecutive
+failure, no availability impact and no new evidence; the anomaly has not
+returned. Classification and evidence remain as recorded in checkpoint 2. Next
+checkpoint stays human-triggered.
