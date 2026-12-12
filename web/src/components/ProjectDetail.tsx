@@ -6,6 +6,7 @@ import { fetchTasks, type TaskCounts, type TaskListItem } from '../lib/tasks';
 import { BacklogPanel } from './BacklogPanel';
 import { SprintPanel } from './SprintPanel';
 import { ReportsPanel } from './ReportsPanel';
+import { CoordinationPanel } from './CoordinationPanel';
 import { Button } from './ui/button';
 import { FlowBoard } from './FlowBoard';
 import { OfflineBanner } from './OfflineBanner';
@@ -45,6 +46,7 @@ export function ProjectDetail({
   const [backlogOpen, setBacklogOpen] = useState(false);
   const [sprintsOpen, setSprintsOpen] = useState(false);
   const [reportsOpen, setReportsOpen] = useState(false);
+  const [coordinationOpen, setCoordinationOpen] = useState(false);
   const [listFailed, setListFailed] = useState(false);
   const [listKey, setListKey] = useState(0);
   // A task link change changes the linked-task counts the panels render.
@@ -134,6 +136,13 @@ export function ProjectDetail({
           <Button variant="outline" size="sm" onClick={() => setReportsOpen((open) => !open)}>
             Reports
           </Button>
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => setCoordinationOpen((open) => !open)}
+          >
+            Coordination
+          </Button>
           <Button variant="outline" size="sm" disabled title="Not wired yet">
             Open folder
           </Button>
@@ -161,6 +170,15 @@ export function ProjectDetail({
           project={project}
           capabilities={capabilities}
           reloadKey={reloadKey + version + linkedKey}
+        />
+      )}
+
+      {coordinationOpen && (
+        <CoordinationPanel
+          project={project}
+          capabilities={capabilities}
+          reloadKey={reloadKey + version + linkedKey}
+          tasks={items.map(({ id, title, assignee }) => ({ id, title, assignee }))}
         />
       )}
 
