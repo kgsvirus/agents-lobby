@@ -37,6 +37,8 @@ documents. Dispositions: **fixed** (verified), **accepted** (intended/ tolerable
 | OPS-10 | Delivery to a Done task was accepted and prompted the assignee; the Coordination picker offered Done tasks (found by the scan: delivery id 2, task 6, 2026-12-12T22:27:46Z) | Conditional INSERT on `status <> 'Done'` plus a UI filter; 409 `task_terminal`, no row, no prompt; load-bearing API and panel tests | A completed task could be re-prompted; the delivery history looked active after Done | No | **fixed** | Released `7ba3403`; live check returns 409 and the row count stays 2 |
 | OPS-11 | TaskFlow was registered with the legacy relative path `projects\TaskFlow` while other projects are absolute; path resolution depended on the working directory | `registered_projects` id 2 before the fix; registration now accepts only offered absolute paths (characterization test) | Fragile path resolution if the server ran from another directory | No | **fixed** | One-off in-place update to the absolute path at deployment; identity, membership, tasks and reports unchanged; integrity ok |
 
+| OPS-12 | `BOARD.md` is stale: it lists six capabilities and none of the claim/sprint/backlog/review/approval/coordination routes; agents that fetch `/board.md` get an old contract | Compared `BOARD.md` with the live routes and the capability matrix on 2026-12-13 | Agents following the document can misread their capabilities and miss routes | No | **open** | Update or retire `BOARD.md` in a follow-up; until then the live API and `SCRUM-OPERATIONS.md` are the reference |
+
 ## Owner decisions required
 
 Consolidated decision pack (recommendation, alternatives, consequences, minimum
