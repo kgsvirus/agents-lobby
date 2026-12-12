@@ -34,6 +34,10 @@ documents. Dispositions: **fixed** (verified), **accepted** (intended/ tolerable
 | OPS-08 | Agent delivery path unexercised since the pilot, so session liveness is unverified | No message sent to an agent since 2026-12-11; verifying needs a prompt send; `config/agents.json` lists 10 sessions and `role_permissions` defines their capabilities | An assignment could fail silently against a stale session; every adoption step depends on this path | No | **open observation** | Verify on the first authorized send and record the outcome in the observation record |
 ## Owner decisions required
 
+Consolidated decision pack (recommendation, alternatives, consequences, minimum
+implementation): 2026-12-13-governance-decision-pack.md. Awaiting owner decision;
+nothing below is approved.
+
 - **OD-1** - May agents self-claim, and may agents hand off to each other
   (`assign` per role)? Default today: human assigns.
 - **OD-2** - May a `qa-reviewer` agent approve another agent's work without a
