@@ -1,0 +1,236 @@
+# Agents-Lobby - Scrum and SDLC operating rules
+
+Status: **awaiting human approval.** This document is not binding until the
+human owner approves it. It describes the deployed platform (migration 18,
+terminal-delivery fix `7ba3403` included). Each rule is tagged:
+
+- **[code]** enforced by the deployed API, service or database; a violation is
+  refused.
+- **[policy]** an agreed working rule, enforced by operating discipline and
+  review, not necessarily by code.
+- **[owner]** reserved to the human owner.
+- **[gap]** a known gap, cap or defect; do not assume the capability exists.
+
+Related documents: `PROTOCOL.md` (messaging, identity, refusals),
+`BOARD.md` (board contract - stale, see section 13),
+`.opencode/agents/boss.md` (Boss behavior), the governance decision pack
+(`2026-12-13-governance-decision-pack.md`, OD-1 to OD-4) and the Phase 1
+acceptance checklist (`2026-12-13-phase-1-acceptance-checklist.md`).
+
+## 1. Roles and authority
+
+| Role | Decides | Capabilities |
+|---|---|---|
+| **Human owner** | Governance, permissions, registrations, OD decisions, exclusions | approve, assign, create, update, move, plan, read, comment |
+| **Boss** | Portfolio priorities inside approved governance, coordination, release and deployment, approval | same as human |
+| **Scrum-master** (project head) | Sprint goal/plan, backlog items, task breakdown, assignment, project reporting | assign, create, update, move, plan, read, comment |
+| **Coordinator** | Task creation and assignment, moves, comments | assign, create, update, move, read, comment |
+| **Product-architect** | Task content and design notes | create, update, read, comment |
+| **Developer** | Own work; self-claim of eligible tasks | read, update, move, comment, claim |
+| **QA reviewer** | Approval under the revision-bound workflow | read, update, move, comment, approve |
+| **DevOps maintainer** | Operational tasks, comments, moves | read, move, comment |
+| **System** | Event bookkeeping | read, comment |
+
+- **[code]** Capabilities come from the role matrix; a role-less agent has none.
+  An agent acts only inside its registered project(s) on work routes; a missing
+  capability or membership is refused there. Some reads are open - see section 10.
+- **[policy]** Only the human owns permissions, registrations and governance.
+  Boss exercises executive authority within those boundaries; Boss and Human are
+  not interchangeable. **[owner]** Role, permission, registration and governance
+  changes require the human.
+
+## 2. Work item lifecycle
+
+**Backlog item [code]:** open -> ready -> done, or dropped. Only a ready item can
+be scheduled into a sprint. An item is done only when it has at least one linked
+task and every linked task is Done, unless the human or Boss overrides with a
+recorded reason. A drop records the time; **no drop reason is stored [gap]**.
+
+**Task [code]:** To do -> On-going -> Ready for testing -> Testing -> For
+approval -> Done. A forward move carries `expected_status` and requires every
+dependency gate. Editing a bump-matrix field (title, description, assignee, tag,
+phase, backlog item, implementation_ref) increments the revision; status-only
+moves do not.
+
+## 3. Definition of Ready
+
+**Backlog item:** **[code]** `project` and `type` are required at creation; a
+non-empty acceptance criterion is required before the item can be marked ready
+(creation itself allows none). **[policy]** a meaningful description; estimate
+optional.
+
+**Task [policy]:** a clear title, description with acceptance criteria, project,
+assignee (or an explicit self-claim target), and the implementation context
+needed to start. A task without acceptance criteria is not ready; do not start
+work on it.
+
+## 4. Definition of Done
+
+- **[code]** Approval bound to the task's exact revision and
+  `implementation_ref_norm`; dependencies satisfied; Done only through the move
+  gate; refusals `approval_required`, `approval_rejected`, `approval_stale`.
+- **[policy]** `implementation_ref` set to the commit or artifact that contains
+  the work; evidence in a task comment; tests and builds reported; the
+  implementer never marks its own work Done because coding finished.
+- **[code]** A developer cannot approve (no `approve`); self-approval by the
+  assignee or creator is refused even when the role allows approval.
+- **[policy]** The backlog item is completed after its tasks are Done; the sprint
+  is closed with a review and retrospective.
+
+## 5. Sprint rules
+
+- **[code]** One active sprint per project: starting a second answers
+  `sprint_already_active`. Adding items to a *planned* sprint is allowed while
+  another sprint is active; only a second active sprint is refused.
+  **[policy]** Keep one active sprint deliberately.
+- **[code]** A sprint needs a name and a non-empty goal; it starts only with at
+  least one scheduled item. Readiness is not rechecked at start **[gap]**: a
+  scheduled item that became Done before the start still counts.
+- **[code]** Terminal sprints accept one immutable review and one retrospective;
+  retrospective actions carry an owner and a status and cannot be deleted.
+- **[policy]** Sprint review and retrospective are mandatory for every completed
+  sprint. Dates are planned; actual start/end are timestamps. Carryover is
+  recorded, never invented.
+
+## 6. Assignment and delivery
+
+- **[code]** Human, Boss, coordinator and scrum-master assign.
+- **[code]** A developer may self-claim an unassigned, non-Done task in its own
+  project, atomically (revision bump, `assigned` task event). No cross-project
+  claim, no claiming work assigned to another agent, no reassignment or handoff
+  authority through claim.
+- **[code]** Delivery requires `assign` and membership, needs an assignee, and
+  refuses a target registered in another project. A delivery record is committed
+  before the prompt is sent. Delivery to a Done task is refused `task_terminal`,
+  atomically with the insert: row creation and the terminal check are one
+  statement.
+- **[code]** A delivery is `accepted` or `failed` at transport level; `acked` is
+  target-only; `processed` is derived from a later assignee task event.
+- **[policy]** Accepted is not processed. Never report a queued prompt as work
+  done. One attempt per delivery call; no automatic retry; a re-delivery is a
+  deliberate decision.
+- **[policy]** Coordination is pull-based (OD-3): a delivery is an explicit
+  prompt, otherwise an agent discovers work by reading the board. No push
+  notification exists.
+- **[code]** Handoff is a pending request between agents of the same project;
+  only the target accepts, atomically fenced on the current owner; decline is
+  target-only; there is no co-ownership.
+
+## 7. Agent execution discipline
+
+**[policy]** An agent:
+
+- works only on assigned or legitimately self-claimed tasks;
+- reads the task description and acceptance criteria before implementing;
+- does not silently change scope; a scope change is a task update and a comment;
+- reports blockers honestly and promptly;
+- keeps status aligned with reality (no Done before the gate);
+- records evidence and sets an implementation reference;
+- never approves its own work and never bypasses review or completion gates;
+- discloses incomplete work and failed checks instead of hiding them;
+- distinguishes a queued delivery from an acknowledged or processed instruction.
+
+## 8. QA and approval
+
+- **[policy]** Independent QA is mandatory before Done. QA is a different agent
+  or person from the implementer.
+- **[code]** Approval comes from human, Boss or a `qa-reviewer` agent (OD-2);
+  it binds the exact `(revision, implementation_ref)`; editing the task after
+  approval returns `approval_stale`; a rejected decision is append-only;
+  self-approval is refused.
+- **[code]** Bypass authorizations are created by the human only, expire, and are
+  consumed by Boss only; they never erase the audit trail.
+- **[policy]** Any change after review requires a new QA pass on the new
+  revision; non-blocking findings stay recorded.
+
+## 9. Blockers and escalation
+
+- **[code]** Raising a blocker requires `comment` + membership and writes a
+  `blocked` task event; resolving writes `unblocked` and requires the raiser,
+  assignee, coordinator, scrum-master, Boss or human.
+- **[code]** Escalation records a tier (2 = project head, 3 = Boss) in the
+  escalation table, idempotently per blocker and tier. Only the human, Boss,
+  coordinator or scrum-master may escalate; a developer is refused `not_allowed`.
+- **[policy]** Escalate an **unowned** blocker to tier 2; a blocker **older than
+  one working day** to tier 2; a blocker **threatening a sprint commitment** to
+  tier 2 immediately. Escalate to tier 3 when the tier-2 owner is the blocked
+  party, when the blocker crosses projects, or when it remains unresolved after
+  another working day. Record the reason for every escalation.
+- **[policy]** Escalation never changes ownership, priority or sprint scope.
+- **[gap]** Escalation records are not delivered as notifications: no push
+  channel exists. Recording an escalation and notifying someone are separate
+  operations; do not claim someone was notified.
+
+## 10. Cross-project rules
+
+- **[code]** Work data (tasks, backlog, sprints, coordination blockers and
+  history) is membership-scoped. The coordination portfolio
+  (`/api/coordination/portfolio`) is human/Boss only; the reporting portfolio
+  (`/api/reporting/portfolio`) is membership-scoped, so an agent sees its own
+  project. The event stream, `/api/agents` (the full roster) and `/api/projects` are **not**
+  scoped - do not put project-confidential data in them; `/api/coordination/agents`
+  is membership-scoped.
+- **[owner]** Cross-project allocation is deferred (OD-4): no automatic
+  reassignment, shared-agent staffing or priority change. Any cross-project
+  allocation remains an owner decision.
+- **[policy]** Each project keeps its own backlog, sprints, tasks, reviews and
+  team; the portfolio is read-only coordination.
+
+## 11. Change and release
+
+- **[policy]** Development happens on a branch/worktree, never in the canonical
+  runtime.
+- **[policy]** Gates: full test suite, server and web typechecks, production
+  build and static export, authorization/isolation tests, migration parity;
+  independent QA acceptance; blocking findings fixed and re-reviewed.
+- **[policy]** Merge to `main` is a fast-forward from an accepted branch.
+  Deployment: stop the supervisor, take a fresh verified backup, checkout,
+  rebuild the static export, start, verify ready/health, database integrity, and
+  the live feature.
+- **[policy]** Rollback is code-first and must be schema-compatible. Never assume
+  a code rollback reverses a migration; a database restore must account for
+  writes made after the backup and is a deliberate, recorded decision.
+- **[policy]** No deploy with a known blocking defect. No self-certification.
+
+## 12. Exclusions and current limitations
+
+- **Office module [owner]:** excluded; do not implement.
+- **ImmigApp [owner]:** unregistered. Revisit only after ownership, repository
+  readiness, a marvin role and a genuine work item are established.
+- **Universal Coordination Rules:** a separate draft standard; not binding and
+  not implied by this document.
+- **OPS-06 [gap]:** the server event loop blocks for 6.19-6.45 s roughly once a
+  minute (observed 2026-12-13 22:54-22:55Z; `/api/health`, which does not touch
+  the database, also stalls). The root cause is not established. Do not silence
+  it with longer timeouts.
+- **Presence [gap]:** the newest 300 sessions are read; an agent outside that
+  window reads `unavailable` even if its session is alive.
+- **Delivery visibility [gap]:** the derived `processed` state is not counted in
+  the portfolio; the stored state can be `accepted` or `acked`.
+- **Handoff and blockers:** implemented and covered by tests; not yet exercised
+  by real agent events.
+- **Phase 1 browser acceptance:** pending with the human; not claimed. See
+  `2026-12-13-phase-1-acceptance-checklist.md`.
+- **Operational intelligence [gap]:** current and historical reporting works and
+  open-blocker age is computed; cycle time, lead time, review turnaround,
+  time-to-resolve and commitment-versus-completion are not.
+- **Scrum polish [gap]:** no drop reason; retrospective actions change status but
+  cannot be deleted.
+- **TaskFlow path:** normalized to an absolute path (fixed 2026-12-13); no longer
+  a limitation.
+
+## 13. Document authority
+
+- `PROTOCOL.md` governs messaging, identity, refusals and reporting; it remains
+  binding for every agent. This document does not change it.
+- The live API's refusal is the contract for board behavior. `BOARD.md` is stale
+  (it lists six capabilities and omits claim/sprint/backlog/review/approval and
+  coordination routes); the live API and this document's matrix are the
+  reference until `BOARD.md` is updated. The discrepancy is recorded as OPS-12
+  in the issue register.
+- This document governs Scrum, SDLC and agent operating rules. It adds no
+  capability. Where it disagrees with the running API, the API wins; the
+  disagreement is a documentation defect to fix.
+- The Universal Coordination Rules remain a separate draft; this document does
+  not make them binding.
+- The human owner approves this document and any change to it. Boss maintains it.
