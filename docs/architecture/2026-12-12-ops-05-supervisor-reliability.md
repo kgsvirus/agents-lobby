@@ -2,18 +2,27 @@
 
 Date: 2026-12-12
 
-Status: **fixed in `fix/ops-05-supervisor`; independent QA pending final re-verification. Not deployed.**
+Status: **fixed in `fix/ops-05-supervisor`; independently accepted (ACCEPT WITH NON-BLOCKING FINDINGS). Not deployed.**
 
 ## Incident evidence (canonical `.data/supervisor.log`, read-only)
 
-Three occurrences of a child being SIGKILLed ~5 s after a SIGTERM, landing on a
-child that had been started 1-3 s after the exit:
+Seventeen occurrences in the retained log of a child being SIGKILLed 2.9-4.1 s
+after a SIGTERM, landing on a replacement started 1-2 s after the exit: two on
+2026-12-09 (22:42:46, 23:02:17), eleven on 12-10, one on 12-11 (15:03:55), and
+three on 12-12 (13:27:06, 14:08:58, 14:33:29). A legitimate force-kill cannot
+be younger than the 5 s grace, so every one of these is the stale timer. The
+five most recent:
 
 | SIGTERM | replacement started | SIGKILL | killee age |
 |---|---|---|---|
+| 12-10 21:29:18.146 | 21:29:19.166 (24176) | 21:29:23.263 | 4.1 s |
 | 12-11 15:03:50.368 | 15:03:51.519 (20588) | 15:03:55.335 | 3.8 s |
 | 12-12 13:27:01.227 | 13:27:02.346 (23584) | 13:27:06.480 | 4.1 s |
 | 12-12 14:08:53.461 | 14:08:54.593 (32680) | 14:08:58.185 | 3.6 s |
+| 12-12 14:33:24.699 | 14:33:25.812 (7876) | 14:33:29.530 | 3.7 s |
+
+The earlier 12-10 entries predate the Phase 1 work; the supervisor was unfixed
+the whole time, so they are the same defect, not a different one.
 
 Startup failures logged 0.8 s / 3.5 s / 7.5 s after a child start, before it could
 bind. Boot times from 30 pairs: median 3.2 s, p90 11.9 s, max 12.8 s.
