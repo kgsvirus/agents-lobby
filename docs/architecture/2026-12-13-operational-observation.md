@@ -261,3 +261,25 @@ This is the first time the accepted limitation produced actual restarts on the
 deployed release. OPS-06 stays open. The useful next instrument is server-side
 (event-loop lag or sweep duration), which the owner has not authorized; the
 recommendation stands at observe-and-record until it is.
+
+## Checkpoint 5: 2026-12-13 04:20 +08 (load-induced restarts continue)
+
+After the OD-1 deployment the supervisor restarted the canonical child three
+more times while independent QA ran the 117-file suite on the same host:
+
+- 19:54:41Z: child exit at the deployment stop (STATUS_CONTROL_C_EXIT) - the
+  controlled cutover, not a fault; the release child started 19:56:18Z.
+- 20:07:44Z 1/2, 2/2 -> restart, child pid 6668.
+- 20:10:14Z 1/2, 2/2 -> child pid 23776.
+- 20:14:44Z 1/2, 2/2 -> child pid 12512 (current).
+
+Each restart is the designed path (SIGTERM, attempt 1, child healthy after);
+there was no SIGKILL and no data change. The pattern is now clearly tied to
+host CPU contention from local builds/tests - the canonical server shares the
+machine with worktree builds. It is the same 5 s probe boundary documented in
+OPS-06, not a new defect.
+
+Consequence for operations: do not run full suites or production builds on this
+host while the canonical runtime must stay untouched, or accept these restarts.
+A durable fix would be either isolating the runtime host or raising the probe
+tolerance (a deliberate reliability trade-off), and remains an owner decision.
