@@ -5,6 +5,9 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { buildApp } from '../src/app.js';
+import { openDatabase, runMigrations, migrationsFolder } from '../src/infrastructure/database/client.js';
+import { seedTaskDefaults } from '../src/modules/tasks/infrastructure/seed.js';
+import { TaskRepository } from '../src/modules/tasks/infrastructure/task-repository.js';
 import { fakeOpenCode } from './chat-fakes.js';
 import { makeConfig, registerProject, tempDir } from './helpers.js';
 
@@ -125,11 +128,11 @@ describe('OD-1 scoped self-claim', () => {
     expect((await detail(app, id)).assignee).toBeNull();
   });
 
-  it('refuses roles without the claim capability, including human and coordinator', async () => {
+  it('refuses roles without the claim capability, including human and boss', async () => {
     const { app } = await setupApp();
     const id = await createTask(app);
 
-    for (const token of ['tok-qa', 'tok-coord', 'tok-human']) {
+    for (const token of ['tok-qa', 'tok-coord', 'tok-human', 'tok-boss']) {
       const res = await claim(app, id, token);
       expect(res.statusCode).toBe(403);
       expect(res.json().error.code).toBe('missing_capability');
@@ -150,8 +153,7 @@ describe('OD-1 scoped self-claim', () => {
     expect(body.revision).toBe(2);
   });
 
-  it('refuses a claim on a Done task', async () => {
-    const { app } = await setupApp();
+  it('refuses a claim on a Done task', async () => {    const { app } = await setupApp();
     const id = await createTask(app);
 
     // Reach Done through the real gate: bind evidence, approve, then move.
@@ -180,5 +182,31 @@ describe('OD-1 scoped self-claim', () => {
     const res = await claim(app, id, 'tok-dev');
     expect(res.statusCode).toBe(409);
     expect(res.json().error.code).toBe('task_terminal');
+  });
+
+  it('the conditional update itself refuses a second claim across two connections', () => {
+    // The HTTP test cannot interleave two claims (the critical section is
+    // synchronous), so this guards the atomic WHERE clause directly: a second
+    // connection must see the committed assignee and refuse the update.
+    const path = join(tempDir(), 'claim.db');
+    const { sqlite: sqliteA, db } = openDatabase(path);
+    runMigrations(db, migrationsFolder());
+    seedTaskDefaults(sqliteA);
+    const { sqlite: sqliteB } = openDatabase(path);
+    const projectId = Number(
+      sqliteA
+        .prepare('INSERT INTO registered_projects (name, path, created_at, created_by) VALUES (?, ?, ?, ?)')
+        .run('Claim', '/claim', new Date().toISOString(), 'human').lastInsertRowid,
+    );
+    const storeA = new TaskRepository(sqliteA);
+    const storeB = new TaskRepository(sqliteB);
+    const task = storeA.insert({ projectId, phase: 1, title: 'Store-level claim' });
+
+    expect(storeA.claim(task.id, 'dev')).toBe(true);
+    expect(storeB.claim(task.id, 'devb')).toBe(false);
+    expect(storeB.findById(task.id)?.assignee).toBe('dev');
+    expect(storeB.findById(task.id)?.revision).toBe(2);
+    sqliteA.close();
+    sqliteB.close();
   });
 });

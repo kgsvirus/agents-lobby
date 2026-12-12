@@ -36,10 +36,12 @@ database is untouched until a deployment starts the new code.
   devops-maintainer keep their exact capability sets; none can call the route.
   A human or boss still assigns through `PATCH /api/tasks/:id` as before.
 - The route refuses with `task_already_assigned` (409) when the task has an
-  assignee, `task_terminal` (409) when it is Done, and `project_forbidden` (403)
-  outside the caller's membership. A successful claim writes an `assigned` task
-  event with `actor_kind = agent`, `old_value` null and the caller as
-  `new_value`, and publishes `task.updated`.
+  assignee (the assignee check runs first, so a Done task that still has an
+  assignee reports `task_already_assigned`), `task_terminal` (409) for an
+  unassigned Done task, and `project_forbidden` (403) outside the caller's
+  membership. A successful claim writes an `assigned` task event with
+  `actor_kind = agent`, `old_value` null and the caller as `new_value`, and
+  publishes `task.updated`.
 - Concurrency: the single conditional UPDATE means exactly one concurrent
   claimer can change the row; the loser re-reads and gets 409. Because the
   revision bumps, any approval recorded against the previous revision becomes
