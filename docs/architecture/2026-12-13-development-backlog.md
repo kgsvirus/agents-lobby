@@ -45,7 +45,7 @@ or refuse an item without another analysis pass.
   it at its next turn.
 - **Evidence:** OD-3 in the issue register - "pull at turn start (current, zero
   cost) or push a prompt per assignment (token cost, needs delivery wiring)";
-  coordination deliveries are transport bookkeeping only (1328 rows, no agent
+  coordination deliveries are transport bookkeeping only (over 1,300 rows, no agent
   retrieval in the portfolio window).
 - **Impact:** unknown until agents actually run; pull is adequate when a session
   is active, useless when it is idle.
@@ -86,7 +86,7 @@ or refuse an item without another analysis pass.
 - **Evidence:** `2026-12-13-operational-observation.md`, checkpoint 2: request
   arrives 0.12-0.64 s after a 5 s abort on the same keep-alive connection;
   `journal_mode=delete`, `busy_timeout=5000`; 60 s synchronous sweeps.
-- **Impact:** currently none (no recurrence in 89 minutes, no restart).
+- **Impact:** currently none (no recurrence in about 90 minutes, no restart).
 - **Smallest effective change if funded:** a server-side signal (event-loop lag
   or sweep duration logged once per sweep). Probe-error logging is not
   recommended: it would restate a timeout already established.

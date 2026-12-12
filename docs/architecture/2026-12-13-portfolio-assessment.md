@@ -48,7 +48,7 @@ anywhere in the portfolio.
 - Zero tasks, backlog items and sprints.
 - Repository: last commit 2026-11-01; 9 uncommitted entries, all graphify or
   obsidian output plus `AGENTS.md`; no source change.
-- Agent registered: porty (`coordinator`). Same conclusion: no work exists.
+- Agent registered: porty, with no role (the registry has no role for it and `role_seat_overrides` is empty), so it holds no role-derived capabilities. Same conclusion: no work exists.
 
 ### ImmigApp (registry note, not part of the portfolio)
 
@@ -64,7 +64,7 @@ Capabilities come from `role_permissions` in the deployed database.
 | Agent | Project | Role | Capabilities |
 |---|---|---|---|
 | greg, ruben, Dummy | TaskFlow | coordinator | assign, comment, create, move, read, update |
-| porty | second-project | coordinator | assign, comment, create, move, read, update |
+| porty | second-project | - | none (no role assigned, grants nothing) |
 | Sumit | Agents-Lobby | scrum-master | assign, comment, create, move, plan, read, update |
 | Mani | Agents-Lobby | developer | comment, move, read, update |
 | Jap | Agents-Lobby | product-architect | comment, create, read, update |
@@ -109,7 +109,7 @@ The legitimate next steps need the owner, not code:
 
 ## OPS-06 at this checkpoint
 
-Zero supervisor lines since 16:45:05Z (89 minutes to 18:15Z): no readiness
+Zero supervisor lines since 16:45:05Z (about 90 minutes to 18:15Z): no readiness
 failure, no restart, no SIGKILL. The anomaly has not returned; there is no
 consecutive failure and no availability impact to report. The classification
 and evidence remain as recorded in `2026-12-13-operational-observation.md`.
