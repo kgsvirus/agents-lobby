@@ -5,7 +5,12 @@
 // bounded activity feed. Absent data is labelled "not recorded", never zero.
 import { useEffect, useState } from 'react';
 import { ApiError } from '../lib/api';
-import { fetchScrumsReport, type ScrumsReport } from '../lib/reporting';
+import {
+  fetchPortfolio,
+  fetchScrumsReport,
+  type PortfolioReport,
+  type ScrumsReport,
+} from '../lib/reporting';
 
 const failureText = (err: unknown, fallback: string): string =>
   err instanceof ApiError ? err.message : fallback;
@@ -21,6 +26,7 @@ export function ReportsPanel({
 }) {
   const canRead = capabilities.includes('read');
   const [report, setReport] = useState<ScrumsReport | null>(null);
+  const [portfolio, setPortfolio] = useState<PortfolioReport | null>(null);
   const [error, setError] = useState('');
 
   useEffect(() => {
@@ -40,6 +46,23 @@ export function ReportsPanel({
       live = false;
     };
   }, [project, canRead, reloadKey]);
+
+  useEffect(() => {
+    if (!canRead) return;
+    let live = true;
+    fetchPortfolio()
+      .then((next) => {
+        if (live) setPortfolio(next);
+      })
+      .catch(() => {
+        // The portfolio is a secondary view; a failure here must not hide the
+        // project report that did load.
+        if (live) setPortfolio(null);
+      });
+    return () => {
+      live = false;
+    };
+  }, [canRead, reloadKey]);
 
   if (!canRead) {
     return (
@@ -93,6 +116,52 @@ export function ReportsPanel({
             open items · {report.active_sprint.linked_tasks_done}/{report.active_sprint.linked_tasks}{' '}
             linked tasks Done
           </p>
+        )}
+      </section>
+
+      <section aria-label="Operations" className="rounded-md border border-border bg-background p-2">
+        <h3 className="text-xs font-semibold tracking-[0.04em] uppercase">Operations</h3>
+        <p className="mt-1 text-sm">
+          {report.operations.tasks.total === 0
+            ? 'No tasks.'
+            : `${report.operations.tasks.total} tasks: ${Object.entries(
+                report.operations.tasks.by_status,
+              )
+                .map(([status, count]) => `${count} ${status}`)
+                .join(' · ')}`}
+        </p>
+        <p className="text-xs text-muted-foreground">
+          {report.operations.tasks.unassigned} unassigned · {report.operations.blocked.length} blocked ·{' '}
+          {report.operations.review_queue.length} awaiting review · {report.operations.stale.length} stale (
+          {report.operations.stale_after_days}+ days)
+        </p>
+        {report.operations.blocked.length > 0 && (
+          <ul className="mt-1 flex flex-col gap-0.5 text-xs">
+            {report.operations.blocked.map((task) => (
+              <li key={task.id}>
+                Blocked #{task.id} {task.title} ·{' '}
+                {task.blocked_by.map((dep) => `#${dep.id} ${dep.status}`).join(', ')}
+              </li>
+            ))}
+          </ul>
+        )}
+        {report.operations.review_queue.length > 0 && (
+          <ul className="mt-1 flex flex-col gap-0.5 text-xs">
+            {report.operations.review_queue.map((task) => (
+              <li key={task.id}>
+                Review #{task.id} {task.title} · r{task.revision} · {task.implementation_ref ?? 'no ref'}
+              </li>
+            ))}
+          </ul>
+        )}
+        {report.operations.stale.length > 0 && (
+          <ul className="mt-1 flex flex-col gap-0.5 text-xs text-muted-foreground">
+            {report.operations.stale.map((task) => (
+              <li key={task.id}>
+                Stale #{task.id} {task.title} · {task.status} · {task.age_days}d
+              </li>
+            ))}
+          </ul>
         )}
       </section>
 
@@ -223,6 +292,32 @@ export function ReportsPanel({
           </ul>
         )}
       </section>
+
+      {portfolio !== null && (
+        <section aria-label="Portfolio" className="rounded-md border border-border bg-background p-2">
+          <h3 className="text-xs font-semibold tracking-[0.04em] uppercase">Portfolio</h3>
+          {portfolio.projects.length === 0 ? (
+            <p className="mt-1 text-sm text-muted-foreground">No projects visible.</p>
+          ) : (
+            <ul className="mt-1 flex flex-col gap-1 text-sm">
+              {portfolio.projects.map((entry) => (
+                <li key={entry.project}>
+                  {entry.project} · {entry.backlog.total} backlog ({entry.backlog.done} done) ·{' '}
+                  {entry.tasks.total} tasks · {entry.blocked} blocked · {entry.review_queue} review ·{' '}
+                  {entry.approvals} approvals
+                  {entry.active_sprint !== null ? ` · sprint #${entry.active_sprint.number}` : ''}
+                  {entry.last_activity !== null
+                    ? ` · last ${entry.last_activity}`
+                    : ' · no recorded activity'}
+                </li>
+              ))}
+            </ul>
+          )}
+          <p className="mt-1 text-xs text-muted-foreground">
+            Agent availability is not shown: the platform has no reliable presence signal.
+          </p>
+        </section>
+      )}
 
       <section aria-label="Not recorded" className="rounded-md border border-dashed border-border p-2">
         <h3 className="text-xs font-semibold tracking-[0.04em] uppercase">Not recorded</h3>

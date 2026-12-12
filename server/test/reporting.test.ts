@@ -18,6 +18,7 @@ const REGISTRY = {
     { name: 'qa', project: 'TaskFlow', session: 'ses_qa', role: 'qa-reviewer' },
     { name: 'dev', project: 'TaskFlow', session: 'ses_dev', role: 'developer' },
     { name: 'outsider', project: 'Other', session: 'ses_out', role: 'developer' },
+    { name: 'ghost', project: 'Ghost', session: 'ses_ghost', role: 'developer' },
   ],
 };
 
@@ -28,6 +29,7 @@ const PEER_AUTH = {
     'tok-qa': { name: 'qa', kind: 'agent' },
     'tok-dev': { name: 'dev', kind: 'agent' },
     'tok-outsider': { name: 'outsider', kind: 'agent' },
+    'tok-ghost': { name: 'ghost', kind: 'agent' },
   },
 };
 
@@ -481,6 +483,150 @@ describe('project Scrum reporting', () => {
       const unknown = await get(app, '/api/reporting/scrums?project=Nope');
       expect(unknown.statusCode).toBe(404);
       expect(unknown.json().error.code).toBe('project_not_found');
+    } finally {
+      await app.close();
+    }
+  });
+});
+
+describe('project operations and portfolio', () => {
+  it('reports task operations from authoritative rows: counts, blockers, review queue', async () => {
+    const { app } = await setupApp();
+    try {
+      await app.ready();
+      const blocker = await task(app, 'Blocker');
+      const blocked = await task(app, 'Blocked by the other');
+      const dependency = await post(app, `/api/tasks/${blocked.id}/dependencies`, {
+        depends_on_task_id: blocker.id,
+        gate_status: 'Done',
+      });
+      expect(dependency.statusCode).toBe(200);
+
+      // A third task waiting at For approval, so the review queue is non-empty.
+      const review = await task(app, 'Waiting for review');
+      expect((await move(app, review.id, 'For approval', 'To do')).statusCode).toBe(200);
+
+      const body = await report(app);
+      const ops = body.operations;
+      expect(ops.tasks.total).toBe(3);
+      expect(ops.tasks.by_status['To do']).toBe(2);
+      expect(ops.tasks.by_status['For approval']).toBe(1);
+      expect(ops.tasks.unassigned).toBe(3);
+      expect(ops.blocked).toEqual([
+        {
+          id: blocked.id,
+          title: 'Blocked by the other',
+          status: 'To do',
+          assignee: null,
+          blocked_by: [{ id: blocker.id, status: 'To do', gate_status: 'Done' }],
+        },
+      ]);
+      expect(ops.review_queue).toHaveLength(1);
+      expect(ops.review_queue[0]).toMatchObject({ id: review.id, revision: 1 });
+      expect(ops.stale).toEqual([]);
+      expect(ops.stale_after_days).toBe(7);
+    } finally {
+      await app.close();
+    }
+  });
+
+  it('scopes the portfolio to the caller membership and never mutates', async () => {
+    const { app } = await setupApp();
+    try {
+      await app.ready();
+      const boss = await get(app, '/api/reporting/portfolio', 'tok-boss');
+      expect(boss.statusCode).toBe(200);
+      const bossBody = boss.json() as Record<string, any>;
+      // The portfolio covers every project the caller can see; the three
+      // registered fixtures must be there (the registry may add more).
+      expect(bossBody.projects.map((p: any) => p.project)).toEqual(
+        expect.arrayContaining(['Empty', 'Other', 'TaskFlow']),
+      );
+
+      const dev = await get(app, '/api/reporting/portfolio', 'tok-dev');
+      expect(dev.statusCode).toBe(200);
+      expect(dev.json().projects.map((p: any) => p.project)).toEqual(['TaskFlow']);
+
+      const outsider = await get(app, '/api/reporting/portfolio', 'tok-outsider');
+      expect(outsider.json().projects.map((p: any) => p.project)).toEqual(['Other']);
+
+      const later = await get(app, '/api/reporting/portfolio', 'tok-boss');
+      expect(later.json().projects.map((p: any) => p.project)).toEqual(
+        bossBody.projects.map((p: any) => p.project),
+      );
+      // No task rows were created by the reads.
+      const again = await report(app);
+      expect(again.operations.tasks.total).toBe(0);
+    } finally {
+      await app.close();
+    }
+  });
+});
+
+describe('operations edge cases', () => {
+  it('flags stale work from updated_at, and never a Done task', async () => {
+    const { app, config } = await setupApp();
+    try {
+      await app.ready();
+      const old = await task(app, 'Old work');
+      const finished = await task(app, 'Finished work');
+      expect((await move(app, finished.id, 'For approval', 'To do')).statusCode).toBe(200);
+      expect((await approve(app, finished.id)).statusCode).toBe(200);
+      expect((await move(app, finished.id, 'Done', 'For approval')).statusCode).toBe(200);
+
+      const db = raw(config);
+      try {
+        // Only updated_at changes: T18 allows it because no matrix field moved.
+        db.prepare("UPDATE tasks SET updated_at = datetime('now','-8 days') WHERE id IN (?, ?)").run(
+          old.id,
+          finished.id,
+        );
+      } finally {
+        db.close();
+      }
+
+      const body = await report(app);
+      expect(body.operations.stale).toHaveLength(1);
+      expect(body.operations.stale[0]).toMatchObject({ id: old.id, status: 'To do' });
+      expect(body.operations.stale[0].age_days).toBeGreaterThanOrEqual(7);
+      expect(body.operations.stale_after_days).toBe(7);
+    } finally {
+      await app.close();
+    }
+  });
+
+  it('never lists a Done task as blocked, even with an unsatisfied dependency', async () => {
+    const { app } = await setupApp();
+    try {
+      await app.ready();
+      const prerequisite = await task(app, 'Open prerequisite');
+      const finished = await task(app, 'Done then depended on');
+      expect((await move(app, finished.id, 'For approval', 'To do')).statusCode).toBe(200);
+      expect((await approve(app, finished.id)).statusCode).toBe(200);
+      expect((await move(app, finished.id, 'Done', 'For approval')).statusCode).toBe(200);
+      // A dependency added after completion: allowed by the API, and it must
+      // not make a terminal task look blocked.
+      const dep = await post(app, `/api/tasks/${finished.id}/dependencies`, {
+        depends_on_task_id: prerequisite.id,
+        gate_status: 'Done',
+      });
+      expect(dep.statusCode).toBe(200);
+
+      const body = await report(app);
+      expect(body.operations.blocked).toEqual([]);
+      expect(body.operations.tasks.by_status['Done']).toBe(1);
+    } finally {
+      await app.close();
+    }
+  });
+
+  it('gives an agent with no registered project an empty portfolio', async () => {
+    const { app } = await setupApp();
+    try {
+      await app.ready();
+      const res = await get(app, '/api/reporting/portfolio', 'tok-ghost');
+      expect(res.statusCode).toBe(200);
+      expect(res.json().projects).toEqual([]);
     } finally {
       await app.close();
     }
