@@ -301,3 +301,23 @@ tolerance (a deliberate reliability trade-off), and remains an owner decision.
   the sprint closed with a review, retrospective and action.
 - The agent finding (Coordination panel showed all registry agents in a project
   view) was real and is fixed in f19a6e8 with a regression test.
+
+## Checkpoint 7: 2026-12-13 07:12 +08 (terminal fix deployed, OPS-06 diagnosed as event-loop block)
+
+- Released `7ba3403`: delivery to a Done task is refused with 409 `task_terminal`
+  and writes no delivery row or prompt; the Coordination picker excludes Done
+  tasks. TaskFlow path normalized to an absolute path. Runtime ready/health 200,
+  listener 31112, 18 migrations, integrity ok, no data lost.
+- OPS-06 bounded diagnostic: `/api/health` (which does not touch the database)
+  stalled 6.45 s at 22:54:37.7-22:54:44.2Z and 6.19 s at 22:55:37.7-22:55:43.9Z.
+  The server request log has no arrival line at all inside those windows and the
+  first request after the gap completes in under 1 ms, so requests were not
+  served: the main thread was blocked. A database-only lock cannot explain a
+  stalled health route. The supervisor shows a 1/2 -> 2/2 restart at 22:53:20Z
+  (child 20816) but no failure during the two stalls; the probe and the server
+  share this host, so client starvation cannot be fully excluded without a
+  second witness.
+- Root cause is not established by existing logs. OPS-06 stays open. Next
+  instrument, if authorized: server-side event-loop lag (monitorEventLoopDelay
+  histogram, logged per minute) plus the supervisor probe send/abort timestamps.
+  Do not raise timeouts or suppress failures.
