@@ -1,8 +1,8 @@
 # Agents-Lobby - Scrum and SDLC operating rules
 
-Status: **awaiting human approval.** This document is not binding until the
-human owner approves it. It describes the deployed platform (migration 18,
-terminal-delivery fix `7ba3403` included). Each rule is tagged:
+Status: **approved by the human owner on 2026-12-13**; binding from this commit.
+It describes the deployed platform (migration 18, terminal-delivery fix
+`7ba3403` included). Rules are tagged where the distinction matters:
 
 - **[code]** enforced by the deployed API, service or database; a violation is
   refused.
@@ -47,8 +47,8 @@ task and every linked task is Done, unless the human or Boss overrides with a
 recorded reason. A drop records the time; **no drop reason is stored [gap]**.
 
 **Task [code]:** To do -> On-going -> Ready for testing -> Testing -> For
-approval -> Done. A forward move carries `expected_status` and requires every
-dependency gate. Editing a bump-matrix field (title, description, assignee, tag,
+approval -> Done. Every move carries `expected_status` and a forward move
+requires every dependency gate. Editing a bump-matrix field (title, description, assignee, tag,
 phase, backlog item, implementation_ref) increments the revision; status-only
 moves do not.
 
@@ -74,8 +74,10 @@ work on it.
   implementer never marks its own work Done because coding finished.
 - **[code]** A developer cannot approve (no `approve`); self-approval by the
   assignee or creator is refused even when the role allows approval.
-- **[policy]** The backlog item is completed after its tasks are Done; the sprint
-  is closed with a review and retrospective.
+- **[code]** A backlog item completes only when it has at least one linked task
+  and every linked task is Done; otherwise completion is refused
+  `item_not_completable`. The human or Boss may override with a recorded reason.
+- **[policy]** The sprint is closed with a review and retrospective.
 
 ## 5. Sprint rules
 
@@ -151,12 +153,25 @@ work on it.
 - **[code]** Escalation records a tier (2 = project head, 3 = Boss) in the
   escalation table, idempotently per blocker and tier. Only the human, Boss,
   coordinator or scrum-master may escalate; a developer is refused `not_allowed`.
+- **[code]** The escalation row stores a `reason` (NOT NULL) that is the
+  blocker's own reason, copied when the escalation is created. The escalate
+  request carries only the target (`to`), so a separate escalation rationale
+  cannot be stored on the escalation row.
+- **[code]** Blockers are project-scoped records: each belongs to one task in one
+  project, and raising, resolving and escalating all require access to that
+  project. There is no shared cross-project blocker record.
 - **[policy]** Escalate an **unowned** blocker to tier 2; a blocker **older than
   one working day** to tier 2; a blocker **threatening a sprint commitment** to
   tier 2 immediately. Escalate to tier 3 when the tier-2 owner is the blocked
-  party, when the blocker crosses projects, or when it remains unresolved after
-  another working day. Record the reason for every escalation.
-- **[policy]** Escalation never changes ownership, priority or sprint scope.
+  party, when the blocker remains unresolved after another working day, or when
+  a project-scoped blocker creates a cross-project impact.
+- **[policy]** Because the escalation row cannot carry a new rationale, record
+  the escalation reason in a task comment on the affected task before escalating.
+- **[policy]** When a blocker in one project affects another project's dependency
+  or commitment, describe the affected project in that comment and escalate to
+  tier 3. The blocker is not moved, merged or duplicated into the other project;
+  the original blocker stays with its own project, and escalation never changes
+  ownership, priority or sprint scope.
 - **[gap]** Escalation records are not delivered as notifications: no push
   channel exists. Recording an escalation and notifying someone are separate
   operations; do not claim someone was notified.
@@ -199,14 +214,15 @@ work on it.
   readiness, a marvin role and a genuine work item are established.
 - **Universal Coordination Rules:** a separate draft standard; not binding and
   not implied by this document.
-- **OPS-06 [gap]:** the server event loop blocks for 6.19-6.45 s roughly once a
-  minute (observed 2026-12-13 22:54-22:55Z; `/api/health`, which does not touch
-  the database, also stalls). The root cause is not established. Do not silence
-  it with longer timeouts.
-- **Presence [gap]:** the newest 300 sessions are read; an agent outside that
-  window reads `unavailable` even if its session is alive.
+- **OPS-06 [gap]:** `/api/health` experienced response stalls of 6.19-6.45
+  seconds during observations on 2026-12-13. These observations are consistent
+  with server event-loop blocking, but the root cause is unconfirmed because
+  independent client-side timing evidence is unavailable. Instrumentation is
+  required before attributing the cause.
+- **Presence [gap]:** at most 300 sessions are read (three pages of 100); an
+  agent outside that window reads `unavailable` even if its session is alive.
 - **Delivery visibility [gap]:** the derived `processed` state is not counted in
-  the portfolio; the stored state can be `accepted` or `acked`.
+  the portfolio; the stored state can be `accepted`, `failed` or `acked`.
 - **Handoff and blockers:** implemented and covered by tests; not yet exercised
   by real agent events.
 - **Phase 1 browser acceptance:** pending with the human; not claimed. See
