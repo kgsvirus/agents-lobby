@@ -954,7 +954,7 @@ describe('backlog - meta', () => {
       expect(human.json().caller_kind).toBe('human');
 
       const developer = await app.inject({ method: 'GET', url: '/api/planning/meta', headers: auth('tok-dev') });
-      expect(developer.json().capabilities).toEqual(['read', 'update', 'move', 'comment']);
+      expect(developer.json().capabilities).toEqual(['read', 'update', 'claim', 'move', 'comment']);
       expect(developer.json().caller_kind).toBe('agent');
     } finally {
       await app.close();

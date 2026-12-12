@@ -23,12 +23,13 @@ describe('task domain vocabulary', () => {
     expect(isPhase(-1)).toBe(false);
   });
 
-  it('lists the eight capabilities', () => {
+  it('lists the nine capabilities', () => {
     expect(CAPABILITIES).toEqual([
       'read',
       'create',
       'update',
       'assign',
+      'claim',
       'move',
       'comment',
       'plan',

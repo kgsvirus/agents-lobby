@@ -114,6 +114,7 @@ export class TaskRepository implements TaskStore {
   readonly #statusCountsStmt: Database.Statement;
   readonly #projectCountStmt: Database.Statement;
   readonly #moveStmt: Database.Statement;
+  readonly #claimStmt: Database.Statement;
   readonly #backlogItemStmt: Database.Statement;
   readonly #linkedTasksStmt: Database.Statement;
   readonly #depsStmt: Database.Statement;
@@ -168,6 +169,13 @@ export class TaskRepository implements TaskStore {
       `SELECT COUNT(*) AS n FROM ${TASK_FROM} WHERE rp.name = ?`,
     );
     this.#moveStmt = db.prepare('UPDATE tasks SET status = ?, updated_at = ? WHERE id = ?');
+    // OD-1: the conditional WHERE is the whole concurrency story - only the
+    // first claimer sees assignee IS NULL, and the bump keeps T18 satisfied.
+    this.#claimStmt = db.prepare(
+      `UPDATE tasks SET assignee = ?, revision = revision + 1,
+         implementation_ref_norm = coalesce(implementation_ref, ''), updated_at = ?
+       WHERE id = ? AND assignee IS NULL AND status <> 'Done'`,
+    );
     this.#backlogItemStmt = db.prepare(
       'SELECT id, project_id AS projectId FROM backlog_items WHERE id = ?',
     );
@@ -358,6 +366,11 @@ export class TaskRepository implements TaskStore {
 
   move(id: number, status: Status): void {
     this.#moveStmt.run(status, now(), id);
+  }
+
+  /** OD-1: atomic self-claim; false means someone else won or the task closed. */
+  claim(id: number, assignee: string): boolean {
+    return this.#claimStmt.run(assignee, now(), id).changes === 1;
   }
 
   dependenciesOf(taskId: number): DependencyRow[] {

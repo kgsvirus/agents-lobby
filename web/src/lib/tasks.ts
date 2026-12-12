@@ -123,6 +123,7 @@ export const CAPABILITIES = [
   'create',
   'update',
   'assign',
+  'claim',
   'move',
   'comment',
   'plan',

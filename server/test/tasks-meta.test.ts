@@ -183,6 +183,7 @@ describe('task counts and meta', () => {
       expect((await meta('tok-dev')).capabilities).toEqual([
         'read',
         'update',
+        'claim',
         'move',
         'comment',
       ]);

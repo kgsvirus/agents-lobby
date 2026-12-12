@@ -133,7 +133,7 @@ describe('task store', () => {
 
   it('replaces a role matrix row set', () => {
     const { store } = makeStore();
-    expect(store.roles().developer).toEqual(['read', 'update', 'move', 'comment']);
+    expect(store.roles().developer).toEqual(['read', 'update', 'move', 'comment', 'claim']);
 
     store.setRoleCapabilities('developer', ['read']);
     const roles = store.roles();

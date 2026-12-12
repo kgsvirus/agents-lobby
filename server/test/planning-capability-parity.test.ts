@@ -19,6 +19,7 @@ describe('capability parity', () => {
       'create',
       'update',
       'assign',
+      'claim',
       'move',
       'comment',
       'plan',
@@ -39,6 +40,11 @@ describe('capability parity', () => {
       .prepare("SELECT role FROM role_permissions WHERE capability = 'approve' ORDER BY role")
       .all() as Array<{ role: string }>;
     expect(approvals.map((row) => row.role)).toEqual(['boss', 'human', 'qa-reviewer']);
+    // OD-1: self-claim is a developer-only capability.
+    const claims = handle.sqlite
+      .prepare("SELECT role FROM role_permissions WHERE capability = 'claim' ORDER BY role")
+      .all() as Array<{ role: string }>;
+    expect(claims.map((row) => row.role)).toEqual(['developer']);
     // Coordinator keeps the six pre-0012 capabilities (unchanged).
     const coordinator = handle.sqlite
       .prepare("SELECT capability FROM role_permissions WHERE role = 'coordinator' ORDER BY rowid")
@@ -51,7 +57,7 @@ describe('capability parity', () => {
       'move',
       'comment',
     ]);
-    expect(handle.sqlite.prepare('SELECT COUNT(*) AS n FROM role_permissions').get()).toEqual({ n: 47 });
+    expect(handle.sqlite.prepare('SELECT COUNT(*) AS n FROM role_permissions').get()).toEqual({ n: 48 });
     handle.sqlite.close();
   });
 });

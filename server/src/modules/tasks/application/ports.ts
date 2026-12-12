@@ -55,6 +55,8 @@ export interface TaskStore {
   update(id: number, patch: TaskPatch): void;
   /** Sets status plus updated_at. */
   move(id: number, status: Status): void;
+  /** OD-1: atomic self-claim; true only when the row was unassigned. */
+  claim(id: number, assignee: string): boolean;
   dependenciesOf(taskId: number): DependencyRow[];
   addDependency(taskId: number, dependsOnTaskId: number, gateStatus: Status): void;
   setGate(taskId: number, dependsOnTaskId: number, gateStatus: Status): void;

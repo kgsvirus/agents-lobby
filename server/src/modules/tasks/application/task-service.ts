@@ -539,6 +539,48 @@ export class TaskService {
     return this.#toEvent(this.#store.eventsOf(id).at(-1)!);
   }
 
+  /**
+   * OD-1: a developer claims an unassigned task in its own registered project.
+   * The authorisation is a capability (`claim`, seeded for developers only) plus
+   * the membership gate; the store's conditional UPDATE is what makes the claim
+   * atomic, and the revision bump plus the task event keep it auditable and
+   * stale any approval bound to the previous revision.
+   */
+  async claimTask(caller: Caller, id: number): Promise<TaskListItem> {
+    this.#require(caller, 'claim');
+    const task = this.#taskOr404(id);
+    requireProjectAccess(caller, task.project);
+    if (task.assignee !== null) {
+      throw new AppError(409, 'task_already_assigned', `task ${id} is already assigned`);
+    }
+    if (task.status === 'Done') {
+      throw new AppError(409, 'task_terminal', `task ${id} is Done and cannot be claimed`);
+    }
+
+    this.#bus.transaction((persist) => {
+      if (!this.#store.claim(id, caller.name)) {
+        // Lost a race, or the task was assigned or closed after the read.
+        const current = this.#taskOr404(id);
+        if (current.status === 'Done') {
+          throw new AppError(409, 'task_terminal', `task ${id} is Done and cannot be claimed`);
+        }
+        throw new AppError(409, 'task_already_assigned', `task ${id} is already assigned`);
+      }
+      this.#store.insertEvent({
+        taskId: id,
+        actor: caller.name,
+        actorKind: caller.kind,
+        kind: 'assigned',
+        field: 'assignee',
+        oldValue: null,
+        newValue: caller.name,
+      });
+      persist('task.updated', { taskId: id, field: 'assignee', actor: caller.name });
+    });
+
+    return this.#toListItem(this.#store.findById(id)!, this.#tagsById());
+  }
+
   async addDependency(
     caller: Caller,
     taskId: number,

@@ -51,7 +51,7 @@ async function setupApp() {
 const auth = (token: string) => ({ authorization: `Bearer ${token}` });
 
 // The client-known vocabulary every settings save now carries (D8).
-const VOCABULARY = ['read', 'create', 'update', 'assign', 'move', 'comment', 'plan', 'approve'];
+const VOCABULARY = ['read', 'create', 'update', 'assign', 'claim', 'move', 'comment', 'plan', 'approve'];
 
 async function tags(app: FastifyInstance): Promise<Array<{ id: number; name: string }>> {
   const res = await app.inject({
@@ -252,9 +252,9 @@ describe('settings', () => {
         'designer',
       ]);
       const byRole = Object.fromEntries(rows.map((row) => [row.role, row.capabilities]));
-      expect(byRole.human).toEqual([...VOCABULARY]);
+      expect(byRole.human).toEqual(VOCABULARY.filter((capability) => capability !== 'claim'));
       expect(byRole.system).toEqual(['read', 'comment']);
-      expect(byRole.developer).toEqual(['read', 'update', 'move', 'comment']);
+      expect(byRole.developer).toEqual(['read', 'update', 'claim', 'move', 'comment']);
       expect(byRole['devops-maintainer']).toEqual(['read', 'move', 'comment']);
       expect(byRole.designer).toEqual([]);
     } finally {
@@ -318,7 +318,7 @@ describe('settings', () => {
       expect(refused.json().error.code).toBe('immutable_role');
 
       const human = (await roles(app)).find((row) => row.role === 'human');
-      expect(human?.capabilities).toEqual([...VOCABULARY]);
+      expect(human?.capabilities).toEqual(VOCABULARY.filter((capability) => capability !== 'claim'));
     } finally {
       await app.close();
     }
@@ -481,7 +481,7 @@ describe('settings - vocabulary guard and seat overrides (D8 / R-58)', () => {
       expect(stale.json().error.code).toBe('client_outdated');
       // Nothing changed and no override was written.
       const developer = (await roles(app)).find((row) => row.role === 'developer');
-      expect(developer?.capabilities).toEqual(['read', 'update', 'move', 'comment']);
+      expect(developer?.capabilities).toEqual(['read', 'update', 'claim', 'move', 'comment']);
       expect(overrideRows(config)).toEqual([]);
     } finally {
       await app.close();
@@ -521,7 +521,7 @@ describe('settings - vocabulary guard and seat overrides (D8 / R-58)', () => {
       ]);
 
       const added = await put(app, 'developer', {
-        capabilities: ['read', 'update', 'move', 'comment', 'plan'],
+        capabilities: ['read', 'update', 'move', 'comment', 'claim', 'plan'],
         vocabulary: VOCABULARY,
       });
       expect(added.statusCode).toBe(200);

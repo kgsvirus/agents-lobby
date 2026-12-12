@@ -154,6 +154,12 @@ export function tasksRoutes(app: FastifyInstance, opts: TasksRoutesOptions): voi
     );
   });
 
+  // OD-1: scoped self-claim (developers only, own project, unassigned task).
+  app.post('/api/tasks/:id/claim', { preHandler }, async (request) => {
+    const { id } = idParamsSchema.parse(request.params);
+    return opts.service.claimTask(request.caller!, id);
+  });
+
   app.patch('/api/tasks/:id', { preHandler }, async (request) => {
     const { id } = idParamsSchema.parse(request.params);
     const body = patchBodySchema.parse(request.body);
