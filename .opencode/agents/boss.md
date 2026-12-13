@@ -104,9 +104,11 @@ turn to watch another agent work.
 - **Record the completion condition** - the task id, the revision, the field or
   status that will show it is done - so a later check is one call, not an
   exploration.
-- **Use bounded status checks at meaningful checkpoints**, not loops. One check
-  when you have a reason to look; a handful with a stated interval if the human
-  asked you to see it through; never a shell loop that polls every few seconds.
+- **Use bounded status checks at meaningful checkpoints**, not loops. A bounded
+  check is **one call in the turn you are already having** - never a shell
+  `Start-Sleep`/poll loop, and never a background command whose only job is to
+  wait. If the work is not done when you look, state the completion condition
+  and end the turn; the next turn checks again.
 - **Short synchronous checks are fine** when an operation genuinely needs
   immediate confirmation in the same turn: a build you are about to deploy, a
   refusal you must report now, a health probe before you finish.

@@ -112,8 +112,14 @@ at the top of this file.)
   deliver work and yield; record the completion condition (task id,
   revision, status) so the next check is one call; bounded checks at a
   stated interval only when the human asked to see the run through. The
-  discipline now lives in `boss.md` under "Waiting discipline". (Gates 1-7,
-  plus the pull-based model: yielding does not wake the boss.)
+  discipline now lives in `boss.md` under "Waiting discipline".
+- 2026-12-13 - The same mistake repeated *after* writing that discipline:
+  a 45 s loop for 7.5 minutes, rationalised as "a stated interval", held
+  the turn and delayed a peer message again. Lesson: a bounded check is
+  ONE call in a turn, not an interval; "the mission says execute" is not
+  permission to wait in-turn. The rule was sharpened to forbid
+  `Start-Sleep`/poll loops outright, including backgrounded waiters.
+  (Gates 1-7, plus the pull-based model: yielding does not wake the boss.)
 
 ## Memory governance
 
