@@ -373,7 +373,7 @@ POST /api/coordination/blockers/:id/resolve    { "resolution" }
 POST /api/coordination/blockers/:id/escalate   { "to": "project-head"|"boss" }
 GET  /api/coordination/blockers?project=<name>[&status=open|resolved]
 GET  /api/coordination/task-deliveries?project=<name>[&limit=1..200]   (default 50)
-GET  /api/coordination/history?project=<name>[&limit=1..200]   (default 50)
+GET  /api/coordination/history?project=<name>[&limit=1..200][&offset=0..]   (defaults 50, 0)
 GET  /api/coordination/portfolio
 ```
 
@@ -423,6 +423,10 @@ GET  /api/coordination/portfolio
 - **Portfolio** - `/api/coordination/portfolio` is human/boss only
   (`403 human_only`); it reports workload, open blockers, pending handoffs,
   delivery counts and cross-project conflicts. Read-only: no allocation.
+- **History** - `/api/coordination/history` merges the five sources newest
+  first. `limit` (1..200, default 50) is the page size; `offset` (>= 0, default
+  0) is additive paging, and the page is `[offset, offset + limit)`. Omitting
+  `offset` keeps the newest-`limit` behaviour unchanged.
 
 ## Reporting
 

@@ -760,12 +760,20 @@ export class AcmService {
     };
   }
 
-  async history(caller: Caller, project: string, limit: number): Promise<HistoryEntry[]> {
+  async history(
+    caller: Caller,
+    project: string,
+    limit: number,
+    offset = 0,
+  ): Promise<HistoryEntry[]> {
     this.#require(caller, 'read');
     await this.#projectOr404(project);
     requireProjectAccess(caller, project);
+    // Each source must yield enough rows to fill [offset, offset + limit), so it
+    // is asked for that many; the merged sort then windows the page.
+    const window = offset + limit;
     const entries: HistoryEntry[] = [
-      ...this.#store.historyTaskEvents(project, limit).map((event) => {
+      ...this.#store.historyTaskEvents(project, window).map((event) => {
         const parts = [event.kind];
         if (event.field !== null) parts.push(event.field);
         if (event.oldValue !== null || event.newValue !== null) {
@@ -780,28 +788,28 @@ export class AcmService {
           summary: parts.join(' '),
         };
       }),
-      ...this.#store.historyDeliveries(project, limit).map((delivery) => ({
+      ...this.#store.historyDeliveries(project, window).map((delivery) => ({
         type: 'delivery' as const,
         at: delivery.createdAt,
         actor: delivery.createdBy,
         taskId: delivery.taskId,
         summary: `delivery ${delivery.state} to ${delivery.toAgent}`,
       })),
-      ...this.#store.historyHandoffs(project, limit).map((handoff) => ({
+      ...this.#store.historyHandoffs(project, window).map((handoff) => ({
         type: 'handoff' as const,
         at: handoff.createdAt,
         actor: handoff.createdBy,
         taskId: handoff.taskId,
         summary: `handoff ${handoff.state} ${handoff.fromAgent} -> ${handoff.toAgent}`,
       })),
-      ...this.#store.historyBlockers(project, limit).map((blocker) => ({
+      ...this.#store.historyBlockers(project, window).map((blocker) => ({
         type: 'blocker' as const,
         at: blocker.createdAt,
         actor: blocker.raisedBy,
         taskId: blocker.taskId,
         summary: `blocker ${blocker.status} (${blocker.severity}): ${blocker.reason}`,
       })),
-      ...this.#store.historyEscalations(project, limit).map((escalation) => ({
+      ...this.#store.historyEscalations(project, window).map((escalation) => ({
         type: 'escalation' as const,
         at: escalation.raisedAt,
         actor: escalation.raisedBy,
@@ -815,7 +823,7 @@ export class AcmService {
         a.type.localeCompare(b.type) ||
         a.summary.localeCompare(b.summary),
     );
-    return entries.slice(0, limit);
+    return entries.slice(offset, offset + limit);
   }
 
   #require(caller: Caller, capability: Capability): void {

@@ -27,6 +27,9 @@ import { Input } from './ui/input';
 const failureText = (err: unknown, fallback: string): string =>
   err instanceof ApiError ? err.message : fallback;
 
+/** The contract caps one request at 200 rows; All walks pages of this size. */
+const ALL_PAGE = 200;
+
 const PRESENCE_CLASS: Record<PresenceState, string> = {
   thinking: 'bg-violet-100 text-violet-800 dark:bg-violet-900/40 dark:text-violet-200',
   typing: 'bg-blue-100 text-blue-800 dark:bg-blue-900/40 dark:text-blue-200',
@@ -70,6 +73,10 @@ export function CoordinationPanel({
   const [blockersError, setBlockersError] = useState('');
   const [history, setHistory] = useState<CoordinationHistoryEntry[] | null>(null);
   const [historyError, setHistoryError] = useState('');
+  // History paging: the page size the reader picked and the 1-based page. A
+  // page-size change returns to page 1 (newest first).
+  const [historyPageSize, setHistoryPageSize] = useState<number | 'all'>(20);
+  const [historyPage, setHistoryPage] = useState(1);
   const [notice, setNotice] = useState('');
   const [actionError, setActionError] = useState('');
   const [drafts, setDrafts] = useState<Record<number, string>>({});
@@ -96,6 +103,7 @@ export function CoordinationPanel({
     // instead of rendering them under the new header until the refetch lands.
     setBlockers(null);
     setHistory(null);
+    setHistoryPage(1);
   }, [project]);
 
   useEffect(() => {
@@ -142,20 +150,39 @@ export function CoordinationPanel({
   useEffect(() => {
     if (!canRead) return;
     let live = true;
-    fetchCoordinationHistory(project, 20)
-      .then((next) => {
+    const load = async (): Promise<void> => {
+      // Paging goes through the contract; All walks 200-row pages until one
+      // comes back short, never one unbounded request.
+      if (historyPageSize === 'all') {
+        const all: CoordinationHistoryEntry[] = [];
+        for (let offset = 0; ; offset += ALL_PAGE) {
+          const rows = await fetchCoordinationHistory(project, ALL_PAGE, offset);
+          all.push(...rows);
+          if (rows.length < ALL_PAGE) break;
+        }
         if (live) {
-          setHistory(next);
+          setHistory(all);
           setHistoryError('');
         }
-      })
-      .catch((err: unknown) => {
-        if (live) setHistoryError(failureText(err, 'Could not load the coordination history'));
-      });
+        return;
+      }
+      const rows = await fetchCoordinationHistory(
+        project,
+        historyPageSize,
+        (historyPage - 1) * historyPageSize,
+      );
+      if (live) {
+        setHistory(rows);
+        setHistoryError('');
+      }
+    };
+    void load().catch((err: unknown) => {
+      if (live) setHistoryError(failureText(err, 'Could not load the coordination history'));
+    });
     return () => {
       live = false;
     };
-  }, [project, canRead, reloadKey]);
+  }, [project, canRead, reloadKey, historyPageSize, historyPage]);
 
   const act = async (fallback: string, action: () => Promise<string>): Promise<void> => {
     setBusy(true);
@@ -395,7 +422,53 @@ export function CoordinationPanel({
         aria-label="Coordination history"
         className="rounded-md border border-border bg-background p-2"
       >
-        <h3 className="text-xs font-semibold tracking-[0.04em] uppercase">History</h3>
+        <div className="flex flex-wrap items-center gap-2">
+          <h3 className="text-xs font-semibold tracking-[0.04em] uppercase">History</h3>
+          <div className="ml-auto flex flex-wrap items-center gap-1.5 text-[11px] text-muted-foreground">
+            <label className="flex items-center gap-1">
+              Show
+              <select
+                aria-label="History page size"
+                value={String(historyPageSize)}
+                onChange={(event) => {
+                  const value = event.target.value;
+                  setHistoryPageSize(value === 'all' ? 'all' : Number(value));
+                  // A new page size always starts at the newest page.
+                  setHistoryPage(1);
+                }}
+                className="h-6 cursor-pointer rounded-md border border-border bg-background px-1 text-[11px] text-foreground focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none"
+              >
+                <option value="20">20</option>
+                <option value="50">50</option>
+                <option value="100">100</option>
+                <option value="all">All</option>
+              </select>
+            </label>
+            {historyPageSize !== 'all' && (
+              <>
+                <button
+                  type="button"
+                  aria-label="Previous history page"
+                  disabled={historyPage <= 1}
+                  onClick={() => setHistoryPage((page) => Math.max(1, page - 1))}
+                  className="h-6 cursor-pointer rounded-md border border-border bg-background px-1.5 text-[11px] text-foreground hover:bg-accent disabled:cursor-default disabled:opacity-50 focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none"
+                >
+                  Prev
+                </button>
+                <span aria-live="polite">Page {historyPage}</span>
+                <button
+                  type="button"
+                  aria-label="Next history page"
+                  disabled={history === null || history.length < historyPageSize}
+                  onClick={() => setHistoryPage((page) => page + 1)}
+                  className="h-6 cursor-pointer rounded-md border border-border bg-background px-1.5 text-[11px] text-foreground hover:bg-accent disabled:cursor-default disabled:opacity-50 focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none"
+                >
+                  Next
+                </button>
+              </>
+            )}
+          </div>
+        </div>
         {historyError !== '' ? (
           <p className="mt-1 text-sm text-destructive">{historyError}</p>
         ) : history === null ? (

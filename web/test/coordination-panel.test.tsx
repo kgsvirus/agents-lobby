@@ -415,6 +415,92 @@ describe('Coordination panel', () => {
     expect(items[1]?.textContent).toMatch(/blocker\.opened/);
   });
 
+  it('pages newest-first at 20/50/100 and returns to page 1 on a size change', async () => {
+    const rows = Array.from({ length: 30 }, (_, index) => ({
+      type: 'task_event',
+      at: new Date(Date.UTC(2026, 11, 14, 12, 0, 0) - index * 60_000).toISOString(),
+      actor: 'human',
+      taskId: 1,
+      summary: `row ${index + 1}`,
+    }));
+    const requested: string[] = [];
+    stubFetch((url) => {
+      if (!url.startsWith('/api/coordination/history')) return null;
+      requested.push(url);
+      const parsed = new URL(url, 'http://lobby');
+      const limit = Number(parsed.searchParams.get('limit'));
+      const offset = Number(parsed.searchParams.get('offset') ?? '0');
+      return jsonResponse(200, rows.slice(offset, offset + limit));
+    });
+
+    const panel = await openPanel(['read']);
+    const history = await within(panel).findByRole('region', { name: 'Coordination history' });
+    await waitFor(() => expect(within(history).getAllByRole('listitem')).toHaveLength(20));
+
+    // Page 1 is the newest 20; no offset is sent on the first page.
+    expect(requested[0]).toBe('/api/coordination/history?project=TaskFlow&limit=20');
+    expect(within(history).getAllByRole('listitem')[0]?.textContent).toContain('row 1');
+    expect(within(history).getByText('Page 1')).toBeTruthy();
+    expect(
+      (within(history).getByRole('button', { name: 'Previous history page' }) as HTMLButtonElement)
+        .disabled,
+    ).toBe(true);
+
+    fireEvent.click(within(history).getByRole('button', { name: 'Next history page' }));
+    await waitFor(() => expect(within(history).getAllByRole('listitem')).toHaveLength(10));
+    expect(requested.at(-1)).toBe('/api/coordination/history?project=TaskFlow&limit=20&offset=20');
+    expect(within(history).getByText('Page 2')).toBeTruthy();
+    // A short page means there is nothing after it.
+    expect(
+      (within(history).getByRole('button', { name: 'Next history page' }) as HTMLButtonElement)
+        .disabled,
+    ).toBe(true);
+
+    // A page-size change goes back to page 1 and asks for the bigger window.
+    fireEvent.change(within(history).getByLabelText('History page size'), {
+      target: { value: '50' },
+    });
+    await waitFor(() => expect(within(history).getAllByRole('listitem')).toHaveLength(30));
+    expect(requested.at(-1)).toBe('/api/coordination/history?project=TaskFlow&limit=50');
+    expect(within(history).getByText('Page 1')).toBeTruthy();
+    expect(within(history).getAllByRole('listitem')[0]?.textContent).toContain('row 1');
+  });
+
+  it('All walks 200-row pages through the contract until a short page', async () => {
+    const rows = Array.from({ length: 205 }, (_, index) => ({
+      type: 'task_event',
+      at: new Date(Date.UTC(2026, 11, 14, 12, 0, 0) - index * 60_000).toISOString(),
+      actor: 'human',
+      taskId: 1,
+      summary: `row ${index + 1}`,
+    }));
+    const requested: string[] = [];
+    stubFetch((url) => {
+      if (!url.startsWith('/api/coordination/history')) return null;
+      requested.push(url);
+      const parsed = new URL(url, 'http://lobby');
+      const limit = Number(parsed.searchParams.get('limit'));
+      const offset = Number(parsed.searchParams.get('offset') ?? '0');
+      return jsonResponse(200, rows.slice(offset, offset + limit));
+    });
+
+    const panel = await openPanel(['read']);
+    const history = await within(panel).findByRole('region', { name: 'Coordination history' });
+    fireEvent.change(await within(history).findByLabelText('History page size'), {
+      target: { value: 'all' },
+    });
+
+    await waitFor(() => expect(within(history).getAllByRole('listitem')).toHaveLength(205));
+    // Two bounded requests, never one unbounded one.
+    expect(requested).toEqual([
+      '/api/coordination/history?project=TaskFlow&limit=20',
+      '/api/coordination/history?project=TaskFlow&limit=200',
+      '/api/coordination/history?project=TaskFlow&limit=200&offset=200',
+    ]);
+    expect(within(history).getAllByRole('listitem')[0]?.textContent).toContain('row 1');
+    expect(within(history).queryByText(/^Page /)).toBeNull();
+  });
+
   it('shows each empty state', async () => {
     stubFetch((url) => {
       if (url === '/api/tasks?project=TaskFlow') return jsonResponse(200, []);

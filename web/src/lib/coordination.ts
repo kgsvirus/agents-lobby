@@ -109,8 +109,10 @@ export const escalateBlocker = async (id: number, to: EscalationTarget): Promise
 export const fetchCoordinationHistory = async (
   project: string,
   limit = 20,
+  offset = 0,
 ): Promise<CoordinationHistoryEntry[]> => {
   const params = new URLSearchParams({ project, limit: String(limit) });
+  if (offset > 0) params.set('offset', String(offset));
   return withReconnect(() =>
     requestJson<CoordinationHistoryEntry[]>(`/api/coordination/history?${params}`, {
       headers: writeHeaders(),

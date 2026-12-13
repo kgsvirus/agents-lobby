@@ -1368,6 +1368,46 @@ describe('ACM portfolio and history', () => {
       });
       expect(outsider.statusCode).toBe(403);
       expect(outsider.json().error.code).toBe('project_forbidden');
+
+      // Offset is additive: the same newest-first order, windowed. Omitting it
+      // keeps the old behaviour exactly (offset 0).
+      const firstPage = await app.inject({
+        method: 'GET',
+        url: '/api/coordination/history?project=TaskFlow&limit=2',
+        headers: auth('tok-boss'),
+      });
+      expect(firstPage.statusCode).toBe(200);
+      const firstTwo = firstPage.json() as Array<{ at: string; summary: string }>;
+      expect(firstTwo).toHaveLength(2);
+      expect(firstTwo).toEqual(entries.slice(0, 2));
+
+      const secondPage = await app.inject({
+        method: 'GET',
+        url: '/api/coordination/history?project=TaskFlow&limit=2&offset=2',
+        headers: auth('tok-boss'),
+      });
+      expect(secondPage.statusCode).toBe(200);
+      const nextTwo = secondPage.json() as Array<{ at: string; summary: string }>;
+      expect(nextTwo).toEqual(entries.slice(2, 4));
+      // Disjoint windows, still newest first.
+      const firstLabels = new Set(firstTwo.map((entry) => `${entry.at}/${entry.summary}`));
+      expect(nextTwo.every((entry) => !firstLabels.has(`${entry.at}/${entry.summary}`))).toBe(true);
+
+      const beyond = await app.inject({
+        method: 'GET',
+        url: `/api/coordination/history?project=TaskFlow&limit=2&offset=${entries.length + 5}`,
+        headers: auth('tok-boss'),
+      });
+      expect(beyond.statusCode).toBe(200);
+      expect(beyond.json()).toEqual([]);
+
+      const negative = await app.inject({
+        method: 'GET',
+        url: '/api/coordination/history?project=TaskFlow&limit=2&offset=-1',
+        headers: auth('tok-boss'),
+      });
+      expect(negative.statusCode).toBe(400);
+      expect(negative.json().error.code).toBe('validation_error');
     } finally {
       await app.close();
     }

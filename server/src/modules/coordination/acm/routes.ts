@@ -41,6 +41,8 @@ const blockersQuerySchema = z.object({
 const historyQuerySchema = z.object({
   project: z.string().min(1),
   limit: z.coerce.number().int().positive().max(200).optional(),
+  /** Additive paging: 0 (the default) keeps the old newest-N behaviour. */
+  offset: z.coerce.number().int().min(0).optional(),
 });
 
 const deliveriesQuerySchema = z.object({
@@ -128,6 +130,6 @@ export function acmRoutes(app: FastifyInstance, opts: AcmRoutesOptions): void {
     if (limit > 200) {
       throw new AppError(400, 'validation_error', 'limit must be between 1 and 200');
     }
-    return opts.service.history(request.caller!, query.project, limit);
+    return opts.service.history(request.caller!, query.project, limit, query.offset ?? 0);
   });
 }
