@@ -1,19 +1,62 @@
 {
   "human": [
     "boss",
+    "scrum-master",
     "coordinator",
-    "developer"
+    "product-architect",
+    "developer",
+    "qa-reviewer",
+    "devops-maintainer"
   ],
   "boss": [
     "human",
-    "coordinator"
+    "scrum-master",
+    "coordinator",
+    "product-architect",
+    "developer",
+    "qa-reviewer",
+    "devops-maintainer"
   ],
   "coordinator": [
     "human",
-    "boss"
+    "boss",
+    "scrum-master",
+    "product-architect",
+    "developer",
+    "qa-reviewer",
+    "devops-maintainer"
   ],
   "developer": [
     "human",
-    "coordinator"
+    "scrum-master",
+    "coordinator",
+    "boss"
+  ],
+  "scrum-master": [
+    "human",
+    "boss",
+    "coordinator",
+    "product-architect",
+    "developer",
+    "qa-reviewer",
+    "devops-maintainer"
+  ],
+  "product-architect": [
+    "human",
+    "boss",
+    "scrum-master",
+    "developer"
+  ],
+  "qa-reviewer": [
+    "human",
+    "boss",
+    "scrum-master",
+    "developer"
+  ],
+  "devops-maintainer": [
+    "human",
+    "boss",
+    "scrum-master",
+    "developer"
   ]
 }
