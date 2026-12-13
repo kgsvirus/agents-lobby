@@ -219,9 +219,11 @@ work on it.
   with server event-loop blocking, but the root cause is unconfirmed. From
   2026-12-13 the server logs event-loop lag once per minute when it crosses
   500 ms, and the supervisor logs each failed readiness probe with its duration
-  and error. The next stall settles the cause: a matching lag line means the
-  loop was blocked; no lag line means the process kept serving and the probe or
-  the host was starved.
+  and error. First readings: one ~6.7 s block per minute with p99 19 ms either
+  side, while readiness kept answering in 13-15 ms - so a single periodic block
+  is established, but blocked loop versus process throttling is not. OPS-06
+  stays open until that is separated (checkpoint 8 in the operational
+  observation record).
 - **Presence [gap]:** at most 300 sessions are read (three pages of 100); an
   agent outside that window reads `unavailable` even if its session is alive.
 - **Delivery visibility [gap]:** the derived `processed` state is not counted in

@@ -321,3 +321,29 @@ tolerance (a deliberate reliability trade-off), and remains an owner decision.
   instrument, if authorized: server-side event-loop lag (monitorEventLoopDelay
   histogram, logged per minute) plus the supervisor probe send/abort timestamps.
   Do not raise timeouts or suppress failures.
+
+## Checkpoint 8: 2026-12-13 09:36 +08 (first readings from the OPS-06 instrumentation)
+
+- The event-loop monitor produced two lines after the 09:32 restart, one minute
+  apart:
+
+  ```
+  [diagnostics] event loop lag max=6778ms p99=19ms p50=16ms   (2026-12-13T01:33:13.790Z)
+  [diagnostics] event loop lag max=6698ms p99=19ms p50=16ms   (2026-12-13T01:34:13.801Z)
+  ```
+
+- Shape: a single ~6.7 s block inside each minute, with p50 16 ms and p99 19 ms
+  either side. That is not sustained lag; it is one long synchronous stall per
+  minute, and it matches the pre-instrumentation /api/health stalls (6.19 s and
+  6.45 s, also ~59 s apart).
+- What it does not yet show: the request log for the same window has no gap. The
+  readiness probe completed every 10 s at 13-15 ms across 01:33:00-01:35:00Z,
+  including 01:33:12.437Z and 01:33:22.441Z around the first diagnostics line.
+  So either the block happened in a window with no arriving request, or the
+  process (not the loop) was throttled and the histogram attributed it to lag.
+  The monitor cannot separate those two yet.
+- Next measurement, not yet made: log the monitor interval's own wall-clock
+  duration next to the lag reading (expected 60000 ms), and record the probe
+  timestamp immediately after the diagnostics line. A short interval with a
+  large max means the loop was blocked; a long interval with a large max means
+  the process was throttled. OPS-06 stays open until that is separated.
