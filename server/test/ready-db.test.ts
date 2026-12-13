@@ -12,7 +12,12 @@ function healthyDb(): string {
   const db = new Database(file);
   db.exec('CREATE TABLE t (id INTEGER PRIMARY KEY, body TEXT)');
   const insert = db.prepare('INSERT INTO t (body) VALUES (?)');
-  for (let i = 0; i < 500; i += 1) insert.run('x'.repeat(200));
+  // One transaction: 500 autocommit inserts meant 500 fsync'd commits per
+  // fixture, ~1500 across the file, and it timed out under suite load
+  // (backlog #15). The probe under test is unchanged - same rows, same file.
+  db.transaction(() => {
+    for (let i = 0; i < 500; i += 1) insert.run('x'.repeat(200));
+  })();
   db.close();
   return file;
 }

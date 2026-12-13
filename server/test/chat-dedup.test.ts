@@ -23,7 +23,7 @@ import { ChatMessageRepository } from '../src/modules/chat/infrastructure/messag
 import { ChatService } from '../src/modules/chat/application/chat-service.js';
 import type { ChatMessageStore } from '../src/modules/chat/application/ports.js';
 import { exampleRegistry, fakeOpenCode, fakeRegistry } from './chat-fakes.js';
-import { tempDir } from './helpers.js';
+import { sleep, tempDir } from './helpers.js';
 
 /** Two independent handles over ONE db file - the dual-instance model. */
 function openSharedDb(
@@ -52,7 +52,12 @@ describe('insert-dedup guard (event captures only, repository insert boundary)',
       const [repo] = repos;
       const original = repo.insert({ ts: iso(), from: 'greg', to: 'boss', body: 'same text', sessionId: 'ses_x' }, true);
       expect(original.inserted).toBe(true); // the repository reports WHICH outcome happened
-      const attempted = repo.insert({ ts: iso(4), from: 'greg', to: 'boss', body: 'same text', sessionId: 'ses_x' }, true);
+      // The duplicate ts derives from the STORED row, not from a fresh
+      // Date.now(): the window covers capture skew, not this insert's latency.
+      const attempted = repo.insert(
+        { ts: new Date(Date.parse(original.row.time) + 4).toISOString(), from: 'greg', to: 'boss', body: 'same text', sessionId: 'ses_x' },
+        true,
+      );
       // Skip: no new row - the ORIGINAL row is returned, untouched (same id/fields).
       expect(attempted.inserted).toBe(false);
       expect(attempted.row).toEqual(original.row);
@@ -71,7 +76,10 @@ describe('insert-dedup guard (event captures only, repository insert boundary)',
     try {
       const [instanceA, instanceB] = repos;
       const original = instanceA.insert({ ts: iso(), from: 'porty', to: null, body: 'webhook echo', sessionId: null }, true);
-      const attempted = instanceB.insert({ ts: iso(4), from: 'porty', to: null, body: 'webhook echo', sessionId: null }, true);
+      const attempted = instanceB.insert(
+        { ts: new Date(Date.parse(original.row.time) + 4).toISOString(), from: 'porty', to: null, body: 'webhook echo', sessionId: null },
+        true,
+      );
       expect(attempted.inserted).toBe(false); // skipped: instance B saw instance A's row
       expect(attempted.row).toEqual(original.row);
       const rows = instanceA.query({ view: 'all', after: 0, before: 0, limit: 100, agents: [] }).rows;
@@ -220,7 +228,7 @@ describe('insert-dedup guard (event captures only, repository insert boundary)',
   });
 
 
-  it('the ingest transaction takes the write lock at BEGIN (BEGIN IMMEDIATE): a concurrent connection cannot interleave its dedup check, and after the winner commits the loser sees the duplicate (review fix 4)', () => {
+  it('the ingest transaction takes the write lock at BEGIN (BEGIN IMMEDIATE): a concurrent connection cannot interleave its dedup check, and after the winner commits the loser sees the duplicate (review fix 4)', async () => {
     const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
     const file = join(tempDir(), 'dedup-atomic.db');
     const a = openDatabase(file);
@@ -250,8 +258,17 @@ describe('insert-dedup guard (event captures only, repository insert boundary)',
       expect(busyCode).toBe('SQLITE_BUSY');
       original = repoA.insert({ ...row }).row;
     });
-    // A committed. B now evaluates its check (the post-wait state) and skips:
-    const attempted = repoB.insert({ ...row, ts: iso(1) }, true);
+    // A committed. Wait longer than the capture window before B evaluates: the
+    // window is anchored on CAPTURE time, so a slow commit must not change the
+    // outcome. Under suite load this gap reached ~350 ms and the old
+    // Date.now()-anchored row slipped outside it (backlog #15).
+    await sleep(150);
+    // B now evaluates its check (the post-wait state) and skips. Its ts is
+    // anchored on A's stored row, so the 150 ms gap above cannot matter.
+    const attempted = repoB.insert(
+      { ...row, ts: new Date(Date.parse(original.time) + 1).toISOString() },
+      true,
+    );
     expect(attempted.inserted).toBe(false);
     expect(attempted.row).toEqual(original);
     expect(warnSpy).toHaveBeenCalledTimes(1);
