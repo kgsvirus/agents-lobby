@@ -28,11 +28,10 @@ posting there returns 404/405.
   **refusal** is not a retry case: see "A refused send stops the task".
 - Replies are explicit: to answer a peer, send it a new `/send`. The lobby does
   not auto-forward your turn text.
-- **A `/send` to `boss` prompts the boss session; nothing else does.** No task
-  event - created, moved, commented, approved, sprint changed - wakes an agent or
-  the boss; those are read from the board. A message typed in the dashboard's
-  Boss chat arrives unprefixed and is attributed to the human. Your session text
-  never wakes anyone and is not chat history.
+- **Board writes wake nobody.** A message to an agent prompts that agent's
+  session; a delivered task prompts its assignee; no task or sprint event does.
+  If nobody is prompted, the board is still the way they find out. Your session
+  text is not captured and is not forwarded - if you do not send, nobody learns.
 
 ## The task board
 
@@ -84,7 +83,7 @@ applies to a recipient that cannot be addressed at all (an agent without a
 ## Reporting
 
 - **The board is the record.** A task's evidence lives in its comment and the
-  status shows where it stands. Board writes wake nobody - they are read.
+  status shows where it stands.
 - **Report completion to your project's scrum-master** with **one `/send`** when
   the task is done, or when you are blocked. That message is a pointer, not a
   copy: the commit, files and test output belong in the task comment.
