@@ -78,7 +78,7 @@ describe('migration 0011 upgrade', () => {
 
     runMigrations(handle.db, migrationsFolder());
 
-    expect(migrationRows(handle.sqlite)).toBe(19);
+    expect(migrationRows(handle.sqlite)).toBe(20);
     expect(columns(handle.sqlite)).toEqual(expect.arrayContaining(['cancelled_by', 'cancel_reason']));
     expect(
       (handle.sqlite.prepare('SELECT COUNT(*) n FROM coordination_deliveries').get() as { n: number }).n,
@@ -156,7 +156,7 @@ describe('migration 0011 on a fresh database', () => {
     const handle = openDatabase(join(dir, 'fresh.db'));
     runMigrations(handle.db, migrationsFolder());
 
-    expect(migrationRows(handle.sqlite)).toBe(19);
+    expect(migrationRows(handle.sqlite)).toBe(20);
     expect(columns(handle.sqlite)).toEqual(expect.arrayContaining(['cancelled_by', 'cancel_reason']));
     const system = handle.sqlite
       .prepare("SELECT COUNT(*) n FROM role_permissions WHERE role = 'system'")

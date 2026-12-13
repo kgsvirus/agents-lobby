@@ -44,7 +44,8 @@ acceptance checklist (`2026-12-13-phase-1-acceptance-checklist.md`).
 **Backlog item [code]:** open -> ready -> done, or dropped. Only a ready item can
 be scheduled into a sprint. An item is done only when it has at least one linked
 task and every linked task is Done, unless the human or Boss overrides with a
-recorded reason. A drop records the time; **no drop reason is stored [gap]**.
+recorded reason. A drop records the time and an optional reason (stored as
+`dropped_reason`); a reasonless drop stores none.
 
 **Task [code]:** To do -> On-going -> Ready for testing -> Testing -> For
 approval -> Done. Every move carries `expected_status` and a forward move
@@ -263,8 +264,8 @@ prompts the assignee.
   carries `sample` and `sufficient`; below 3 complete intervals the UI shows the
   sample, never an average. A missing endpoint is null, never zero. No trend,
   ranking or prediction is computed.
-- **Scrum polish [gap]:** no drop reason; retrospective actions change status but
-  cannot be deleted.
+- **Scrum polish [gap]:** retrospective actions change status but cannot be
+  deleted.
 - **TaskFlow path:** normalized to an absolute path (fixed 2026-12-13); no longer
   a limitation.
 

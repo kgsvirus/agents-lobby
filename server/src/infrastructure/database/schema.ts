@@ -414,6 +414,7 @@ export const backlogItems = sqliteTable(
     createdAt: text('created_at').notNull(),
     updatedAt: text('updated_at').notNull(),
     droppedAt: text('dropped_at'),
+    droppedReason: text('dropped_reason'),
   },
   (table) => [
     uniqueIndex('idx_backlog_project_number').on(table.projectId, table.number),

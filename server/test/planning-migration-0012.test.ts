@@ -126,6 +126,7 @@ describe('migration 0012 - planning foundation', () => {
       ['created_at', 'TEXT', 1, 0],
       ['updated_at', 'TEXT', 1, 0],
       ['dropped_at', 'TEXT', 0, 0],
+      ['dropped_reason', 'TEXT', 0, 0],
     ]);
 
     expect(columns(db, 'role_seat_overrides').map((c) => [c.name, c.type, c.notnull, c.pk])).toEqual([

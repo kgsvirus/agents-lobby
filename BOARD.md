@@ -280,7 +280,7 @@ POST  /api/backlog   { "project", "title", "type", "description"?, "acceptance_c
 PATCH /api/backlog/:id   (title, description, type, estimate, acceptance_criteria)
 POST  /api/backlog/:id/move   { "after_id": <id|null> }     (reorder)
 POST  /api/backlog/:id/ready      (no body)
-POST  /api/backlog/:id/drop       (no body)
+POST  /api/backlog/:id/drop       { "reason"?: "..." }
 POST  /api/backlog/:id/done       { "override_reason"?: "..." }
 POST  /api/backlog/:id/reopen     (no body)
 ```
@@ -290,7 +290,8 @@ POST  /api/backlog/:id/reopen     (no body)
   `acceptance_criteria` is required by the **ready** transition
   (`400 validation_error`). Creation itself allows no acceptance criteria.
 - `ready` is refused from `dropped` (`409 item_dropped`) and from `done`
-  (`409 status_conflict`). `drop` stores `dropped_at` and no reason; it is
+  (`409 status_conflict`). `drop` stores `dropped_at` and an optional `reason`
+  (returned as `dropped_reason`; a reasonless drop stores null); it is
   refused for a done item (`409 status_conflict`) and for a scheduled item
   (`409 item_scheduled`). `reopen` is human/boss only.
 - `done` requires a **ready** item (`409 item_not_ready` from open, `409

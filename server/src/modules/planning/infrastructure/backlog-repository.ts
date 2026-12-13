@@ -16,7 +16,7 @@ const ITEM_COLS = `b.id, b.project_id AS projectId, rp.name AS project, b.number
   b.status, b.done_override_actor AS doneOverrideActor,
   b.done_override_reason AS doneOverrideReason, b.done_override_at AS doneOverrideAt,
   b.created_by AS createdBy, b.created_at AS createdAt, b.updated_at AS updatedAt,
-  b.dropped_at AS droppedAt,
+  b.dropped_at AS droppedAt, b.dropped_reason AS droppedReason,
   (SELECT COUNT(*) FROM tasks t WHERE t.backlog_item_id = b.id) AS linkedTaskCount,
   (SELECT COUNT(*) FROM tasks t WHERE t.backlog_item_id = b.id AND t.status = 'Done') AS linkedTaskDoneCount,
   s.id AS sprintId, s.number AS sprintNumber, s.name AS sprintName, s.status AS sprintStatus`;
@@ -127,7 +127,7 @@ export class BacklogRepository implements BacklogStore {
       "UPDATE backlog_items SET status = 'ready', updated_at = ? WHERE id = ?",
     );
     this.#setDroppedStmt = db.prepare(
-      "UPDATE backlog_items SET status = 'dropped', dropped_at = ?, updated_at = ? WHERE id = ?",
+      "UPDATE backlog_items SET status = 'dropped', dropped_at = ?, dropped_reason = ?, updated_at = ? WHERE id = ?",
     );
     this.#setDoneStmt = db.prepare(
       "UPDATE backlog_items SET status = 'done', updated_at = ? WHERE id = ?",
@@ -138,7 +138,7 @@ export class BacklogRepository implements BacklogStore {
     );
     this.#setOpenStmt = db.prepare(
       `UPDATE backlog_items SET status = 'open', done_override_actor = NULL,
-         done_override_reason = NULL, done_override_at = NULL, dropped_at = NULL,
+         done_override_reason = NULL, done_override_at = NULL, dropped_at = NULL, dropped_reason = NULL,
          updated_at = ? WHERE id = ?`,
     );
     this.#rolesStmt = db.prepare('SELECT role, capability FROM role_permissions ORDER BY rowid');
@@ -219,9 +219,9 @@ export class BacklogRepository implements BacklogStore {
     this.#setReadyStmt.run(now(), id);
   }
 
-  setDropped(id: number): void {
+  setDropped(id: number, reason: string | null): void {
     const ts = now();
-    this.#setDroppedStmt.run(ts, ts, id);
+    this.#setDroppedStmt.run(ts, reason, ts, id);
   }
 
   setDone(id: number, override: CompletionOverride | null): void {

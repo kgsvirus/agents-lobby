@@ -81,6 +81,7 @@ interface Item {
   created_at: string;
   updated_at: string;
   dropped_at: string | null;
+  dropped_reason: string | null;
 }
 
 async function create(
@@ -706,6 +707,64 @@ describe('backlog - item lifecycle', () => {
       expect(db.prepare('SELECT status, dropped_at FROM backlog_items WHERE id = ?').get(item.id)).toEqual({
         status: 'dropped',
         dropped_at: expect.any(String),
+      });
+      db.close();
+    } finally {
+      await app.close();
+    }
+  });
+
+  it('stores a drop reason and returns it in the payload', async () => {
+    const { app, config } = await setupApp();
+    try {
+      await app.ready();
+      const withReason = await create(app, { title: 'superseded' });
+      const dropped = await app.inject({
+        method: 'POST',
+        url: `/api/backlog/${withReason.id}/drop`,
+        headers: auth('tok-human'),
+        payload: { reason: 'superseded by #12' },
+      });
+      expect(dropped.statusCode).toBe(200);
+      expect(dropped.json()).toMatchObject({
+        status: 'dropped',
+        dropped_reason: 'superseded by #12',
+        dropped_at: expect.any(String),
+      });
+
+      const list = await app.inject({
+        method: 'GET',
+        url: '/api/backlog?project=TaskFlow',
+        headers: auth('tok-human'),
+      });
+      expect(list.statusCode).toBe(200);
+      const fromList = (list.json() as Item[]).find((entry) => entry.id === withReason.id)!;
+      expect(fromList.dropped_reason).toBe('superseded by #12');
+
+      // No reason (and no body at all): the drop still works and stores none.
+      const bare = await create(app, { title: 'no reason' });
+      const bareDrop = await app.inject({
+        method: 'POST',
+        url: `/api/backlog/${bare.id}/drop`,
+        headers: auth('tok-human'),
+      });
+      expect(bareDrop.statusCode).toBe(200);
+      expect(bareDrop.json().dropped_reason).toBeNull();
+
+      // A blank reason is no reason.
+      const blank = await create(app, { title: 'blank reason' });
+      const blankDrop = await app.inject({
+        method: 'POST',
+        url: `/api/backlog/${blank.id}/drop`,
+        headers: auth('tok-human'),
+        payload: { reason: '   ' },
+      });
+      expect(blankDrop.statusCode).toBe(200);
+      expect(blankDrop.json().dropped_reason).toBeNull();
+
+      const db = rows(config);
+      expect(db.prepare('SELECT dropped_reason FROM backlog_items WHERE id = ?').get(withReason.id)).toEqual({
+        dropped_reason: 'superseded by #12',
       });
       db.close();
     } finally {

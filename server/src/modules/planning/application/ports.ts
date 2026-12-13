@@ -50,7 +50,7 @@ export interface BacklogStore {
   /** Writes positions 1..N for the given id order (caller's transaction). */
   applyPositions(projectId: number, ids: readonly number[]): void;
   setReady(id: number): void;
-  setDropped(id: number): void;
+  setDropped(id: number, reason: string | null): void;
   setDone(id: number, override: CompletionOverride | null): void;
   setOpen(id: number): void;
   /** Role -> capabilities, the same matrix the tasks module reads. */

@@ -48,6 +48,10 @@ const doneBodySchema = z.object({
   override_reason: z.string().optional(),
 });
 
+const dropBodySchema = z.object({
+  reason: z.string().optional(),
+});
+
 const emptyBody = (request: FastifyRequest): unknown => request.body ?? {};
 
 /** Wire shape: snake_case like the tasks API. */
@@ -70,6 +74,7 @@ function toView(item: BacklogItemRecord): Record<string, unknown> {
     created_at: item.createdAt,
     updated_at: item.updatedAt,
     dropped_at: item.droppedAt,
+    dropped_reason: item.droppedReason,
     linked_tasks: item.linkedTaskCount,
     linked_tasks_done: item.linkedTaskDoneCount,
     sprint: item.sprint,
@@ -142,7 +147,8 @@ export function planningRoutes(app: FastifyInstance, opts: PlanningRoutesOptions
 
   app.post('/api/backlog/:id/drop', { preHandler }, async (request) => {
     const { id } = idParamsSchema.parse(request.params);
-    return toView(await opts.service.drop(request.caller!, id));
+    const body = dropBodySchema.parse(emptyBody(request));
+    return toView(await opts.service.drop(request.caller!, id, body.reason));
   });
 
   app.post('/api/backlog/:id/done', { preHandler }, async (request) => {

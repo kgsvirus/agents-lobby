@@ -240,10 +240,12 @@ export class PlanningService {
     );
   }
 
-  async drop(caller: Caller, id: number): Promise<BacklogItemRecord> {
+  async drop(caller: Caller, id: number, reasonInput?: string): Promise<BacklogItemRecord> {
     this.#require(caller, 'plan');
     const item = this.#itemOr404(id);
     this.#requireAccess(caller, item.project);
+    // A blank reason is no reason; the column stays null for a reasonless drop.
+    const reason = reasonInput === undefined || reasonInput.trim() === '' ? null : reasonInput.trim();
     return this.#write(() =>
       this.#store.transaction(() => {
         const current = this.#itemOr404(id);
@@ -254,7 +256,7 @@ export class PlanningService {
         if (this.#membershipsOf(id).some((membership) => membership.removedAt === null)) {
           throw new AppError(409, 'item_scheduled', 'a scheduled item cannot be dropped');
         }
-        this.#store.setDropped(id);
+        this.#store.setDropped(id, reason);
         return this.#itemOr404(id);
       }),
     );

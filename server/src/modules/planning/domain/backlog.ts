@@ -33,6 +33,8 @@ export interface BacklogItemRecord {
   createdAt: string;
   updatedAt: string;
   droppedAt: string | null;
+  /** Why the item was dropped; null when dropped without a reason (0019). */
+  droppedReason: string | null;
   /** 0014: tasks linked to this item and how many of them are Done. */
   linkedTaskCount: number;
   linkedTaskDoneCount: number;
