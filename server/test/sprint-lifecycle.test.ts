@@ -150,3 +150,26 @@ describe('sprint completion gate', () => {
     handle.sqlite.close();
   });
 });
+
+describe('sprint start readiness gate', () => {
+  it('refuses the start when a scheduled item is no longer ready and leaves the sprint planned', async () => {
+    const handle = seeded();
+    const store = service(handle.sqlite);
+    const closedEarly = addItem(handle.sqlite, 1, 'closed before the start');
+    const sprint = await store.create(HUMAN, { project: 'P', name: 'readiness', goal: 'g' });
+    await store.addItem(HUMAN, sprint.id, closedEarly);
+
+    // The item moves on between scheduling and the start.
+    handle.sqlite.prepare("UPDATE backlog_items SET status = 'done' WHERE id = ?").run(closedEarly);
+
+    await expect(store.start(HUMAN, sprint.id)).rejects.toMatchObject({
+      statusCode: 409,
+      code: 'sprint_items_not_ready',
+    });
+    expect((await store.detail(HUMAN, sprint.id)).status).toBe('planned');
+    expect(
+      handle.sqlite.prepare('SELECT started_at FROM sprints WHERE id = ?').get(sprint.id),
+    ).toEqual({ started_at: null });
+    handle.sqlite.close();
+  });
+});

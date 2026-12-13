@@ -326,8 +326,9 @@ DELETE /api/sprints/:id/items/:itemId   (no body)
   project is enforced in code.
 - Only a **ready** item can be scheduled (`409 item_not_ready`); adding an item
   to a *planned* sprint while another sprint is active is allowed.
-- Readiness is **not** rechecked at start: an item that became Done before the
-  start still counts.
+- **Readiness is rechecked at start** (`409 sprint_items_not_ready`, with
+  `details.item_numbers`): a scheduled item that was done or dropped after it was
+  scheduled refuses the start, and the sprint stays `planned`.
 - `complete` classifies each open membership from the item's stored status:
   `done` -> `completed`, `dropped` -> `dropped`, otherwise `carried`. The outcome
   row is what reporting reads.
@@ -481,6 +482,7 @@ Envelope: `{ "error": { "code": "...", "message": "...", "details"?: {...} } }`.
 | `task_already_assigned` | 409 | a claim for a task another agent already owns |
 | `duplicate_ref` | 409 | this `(project, external_ref)` exists; `details.taskId` is the task |
 | `sprint_not_ready` / `sprint_already_active` / `sprint_not_terminal` / `sprint_conflict` | 409 | sprint start/complete preconditions |
+| `sprint_items_not_ready` | 409 | a scheduled item is no longer ready at start (`details.item_numbers`) |
 | `item_not_ready` / `item_not_completable` / `item_dropped` / `item_scheduled` / `project_mismatch` | 409 | backlog and carryover transitions |
 | `review_exists` / `retro_exists` | 409 | a second review or retrospective |
 | `handoff_pending` / `handoff_not_pending` / `handoff_stale` / `handoff_same_assignee` / `handoff_target_invalid` | 409 | handoff lifecycle |

@@ -435,12 +435,13 @@ describe('sprint/task integration', () => {
       const sprint = (
         await post(app, '/api/sprints', { project: 'TaskFlow', name: 'closing', goal: 'g' })
       ).json() as { id: number };
-      // Schedule while both items are still ready, then finish one.
+      // Schedule while both items are still ready and start, then finish one
+      // mid-sprint: readiness is rechecked at start.
       expect((await post(app, `/api/sprints/${sprint.id}/items`, { backlog_item_id: finished.id })).statusCode).toBe(200);
       expect((await post(app, `/api/sprints/${sprint.id}/items`, { backlog_item_id: carried.id })).statusCode).toBe(200);
+      expect((await post(app, `/api/sprints/${sprint.id}/start`, {})).statusCode).toBe(200);
       expect((await move(app, finishedTask.id, 'Done', 'To do')).statusCode).toBe(200);
       expect((await post(app, `/api/backlog/${finished.id}/done`, {})).statusCode).toBe(200);
-      expect((await post(app, `/api/sprints/${sprint.id}/start`, {})).statusCode).toBe(200);
       const successor = (
         await post(app, '/api/sprints', { project: 'TaskFlow', name: 'next', goal: 'g' })
       ).json() as { id: number };

@@ -126,10 +126,12 @@ describe('project Scrum reporting', () => {
       const dropped = await item(app, 'Dropped item', false);
       expect((await post(app, `/api/backlog/${dropped.id}/drop`, {})).statusCode).toBe(200);
 
-      // Schedule while the items are still ready, then finish item 1.
+      // Schedule while the items are still ready, start, then finish item 1
+      // mid-sprint: readiness is rechecked at start.
       const s1 = await sprint(app, 'Sprint One');
       expect((await add(app, s1.id, finished.id)).statusCode).toBe(200);
       expect((await add(app, s1.id, carried.id)).statusCode).toBe(200);
+      expect((await start(app, s1.id)).statusCode).toBe(200);
 
       const finishedTask = await task(app, 'Finished task', finished.id);
       expect((await approve(app, finishedTask.id)).statusCode).toBe(200);
@@ -138,7 +140,6 @@ describe('project Scrum reporting', () => {
       await task(app, 'Open task', activeItem.id);
 
       // Sprint 1 completes with completed + carried; sprint 2 carries again.
-      expect((await start(app, s1.id)).statusCode).toBe(200);
       const s2 = await sprint(app, 'Sprint Two');
       expect((await complete(app, s1.id, s2.id)).statusCode).toBe(200);
       expect((await start(app, s2.id)).statusCode).toBe(200);

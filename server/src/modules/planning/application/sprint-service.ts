@@ -121,8 +121,22 @@ export class SprintService {
         if (current.goal === null || current.goal.trim() === '') {
           throw new AppError(409, 'sprint_not_ready', 'a sprint needs a goal to start');
         }
-        if (this.#store.openItems(id).length === 0) {
+        const scheduled = this.#store.openItems(id);
+        if (scheduled.length === 0) {
           throw new AppError(409, 'sprint_not_ready', 'a sprint needs at least one scheduled item to start');
+        }
+        // Readiness is rechecked: an item can close or open between scheduling
+        // and the start, and a sprint must not start on one that did.
+        const notReady = scheduled.filter((membership) => membership.itemStatus !== 'ready');
+        if (notReady.length > 0) {
+          throw new AppError(
+            409,
+            'sprint_items_not_ready',
+            `schedule out these items that are no longer ready: ${notReady
+              .map((membership) => `#${membership.itemNumber}`)
+              .join(', ')}`,
+            { item_numbers: notReady.map((membership) => membership.itemNumber).sort((a, b) => a - b) },
+          );
         }
         if (this.#store.countActive(current.projectId) > 0) {
           throw new AppError(409, 'sprint_already_active', 'the project already has an active sprint');

@@ -86,8 +86,9 @@ work on it.
   another sprint is active; only a second active sprint is refused.
   **[policy]** Keep one active sprint deliberately.
 - **[code]** A sprint needs a name and a non-empty goal; it starts only with at
-  least one scheduled item. Readiness is not rechecked at start **[gap]**: a
-  scheduled item that became Done before the start still counts.
+  least one scheduled item, and every scheduled item must still be `ready`.
+  Readiness is rechecked at start: an item done or dropped after it was scheduled
+  refuses the start `sprint_items_not_ready` and the sprint stays `planned`.
 - **[code]** Terminal sprints accept one immutable review and one retrospective;
   retrospective actions carry an owner and a status and cannot be deleted.
 - **[policy]** Sprint review and retrospective are mandatory for every completed
