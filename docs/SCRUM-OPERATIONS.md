@@ -101,6 +101,10 @@ work on it.
   project, atomically (revision bump, `assigned` task event). No cross-project
   claim, no claiming work assigned to another agent, no reassignment or handoff
   authority through claim.
+- **[code]** The task's current assignee may set `implementation_ref` alone on
+  their own task without `update`. It is a narrow write: that field only, through
+  the same revision bump, which stales an approval bound to the old pair. Any
+  other field in the same patch still needs `update`.
 - **[code]** Delivery requires `assign` and membership, needs an assignee, and
   refuses a target registered in another project. A delivery record is committed
   before the prompt is sent. Delivery to a Done task is refused `task_terminal`,

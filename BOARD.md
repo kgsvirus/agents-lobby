@@ -145,7 +145,10 @@ PATCH /api/tasks/:id
 ```
 
 Any subset. `assignee` (including `null` to unassign) needs `assign`; the other
-fields need `update`. `status` is **not** updatable here - use `move`.
+fields need `update`, with one narrow exception: the task's **current assignee**
+may set `implementation_ref` **alone** without `update`. A patch that carries any
+other field needs `update` again, so nothing else is reachable through that path.
+`status` is **not** updatable here - use `move`.
 An unknown field is refused rather than ignored. One `task.updated` event per
 changed field (`assigned` for the assignee).
 

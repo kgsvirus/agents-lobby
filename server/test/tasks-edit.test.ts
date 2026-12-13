@@ -13,13 +13,21 @@ import { makeConfig, registerProject, tempDir } from './helpers.js';
 const REGISTRY = {
   serverUrl: 'http://localhost:4096',
   boss: { name: 'boss', project: 'Agents-Lobby', session: 'ses_boss' },
-  agents: [{ name: 'dev', project: 'TaskFlow', session: 'ses_dev', role: 'developer' }],
+  agents: [
+    { name: 'dev', project: 'TaskFlow', session: 'ses_dev', role: 'developer' },
+    // devops-maintainer carries neither update nor assign: the narrow
+    // implementation_ref write is the only edit it can make.
+    { name: 'ops', project: 'TaskFlow', session: 'ses_ops', role: 'devops-maintainer' },
+    { name: 'ops2', project: 'TaskFlow', session: 'ses_ops2', role: 'devops-maintainer' },
+  ],
 };
 
 const PEER_AUTH = {
   tokens: {
     'tok-human': { name: 'human', kind: 'human' },
     'tok-dev': { name: 'dev', kind: 'agent' },
+    'tok-ops': { name: 'ops', kind: 'agent' },
+    'tok-ops2': { name: 'ops2', kind: 'agent' },
     'tok-boss': { name: 'boss', kind: 'boss' },
   },
 };
@@ -183,6 +191,98 @@ describe('task edits', () => {
       expect(
         (await detail(app, task.id)).events.map((e: TaskEventJson) => e.kind),
       ).toEqual(['created', 'updated', 'assigned']);
+    } finally {
+      await app.close();
+    }
+  });
+
+  it('lets the current assignee record implementation_ref without the update capability', async () => {
+    const { app } = await setupApp();
+    try {
+      await app.ready();
+      const task = await createTask(app, { title: 'Needs a ref', assignee: 'ops' });
+
+      const res = await patchTask(app, task.id, { implementation_ref: 'abc1234' }, 'tok-ops');
+
+      expect(res.statusCode).toBe(200);
+      expect(res.json()).toMatchObject({ implementation_ref: 'abc1234', revision: 2, assignee: 'ops' });
+      const after = await detail(app, task.id);
+      expect(after).toMatchObject({ implementation_ref: 'abc1234', revision: 2 });
+      expect(after.events.at(-1)).toMatchObject({
+        kind: 'updated',
+        field: 'implementation_ref',
+        old_value: null,
+        new_value: 'abc1234',
+        actor: 'ops',
+      });
+    } finally {
+      await app.close();
+    }
+  });
+
+  it('refuses implementation_ref from a non-assignee without update, and the narrow path writes no other field', async () => {
+    const { app } = await setupApp();
+    try {
+      await app.ready();
+      const task = await createTask(app, { title: 'Owned by ops', assignee: 'ops' });
+
+      const outsider = await patchTask(app, task.id, { implementation_ref: 'abc1234' }, 'tok-ops2');
+      expect(outsider.statusCode).toBe(403);
+      expect(outsider.json().error).toMatchObject({
+        code: 'missing_capability',
+        details: { capability: 'update' },
+      });
+
+      // The assignee's narrow path accepts implementation_ref and nothing else.
+      const mixed = await patchTask(
+        app,
+        task.id,
+        { implementation_ref: 'abc1234', title: 'Smuggled' },
+        'tok-ops',
+      );
+      expect(mixed.statusCode).toBe(403);
+      expect(mixed.json().error).toMatchObject({
+        code: 'missing_capability',
+        details: { capability: 'update' },
+      });
+
+      const after = await detail(app, task.id);
+      expect(after).toMatchObject({ implementation_ref: null, title: 'Owned by ops', revision: 1 });
+      expect(after.events).toHaveLength(1);
+    } finally {
+      await app.close();
+    }
+  });
+
+  it('the assignee ref write bumps the revision and stales an approval for the old pair', async () => {
+    const { app } = await setupApp();
+    try {
+      await app.ready();
+      const task = await createTask(app, {
+        title: 'Approved then re-refed',
+        assignee: 'ops',
+        implementation_ref: 'aaaaaaa',
+      });
+      const approved = await app.inject({
+        method: 'POST',
+        url: `/api/tasks/${task.id}/approvals`,
+        headers: auth('tok-human'),
+        payload: { decision: 'approved' },
+      });
+      expect([200, 201]).toContain(approved.statusCode);
+
+      const res = await patchTask(app, task.id, { implementation_ref: 'bbbbbbb' }, 'tok-ops');
+      expect(res.statusCode).toBe(200);
+      expect(res.json()).toMatchObject({ implementation_ref: 'bbbbbbb', revision: 2 });
+
+      const done = await app.inject({
+        method: 'POST',
+        url: `/api/tasks/${task.id}/move`,
+        headers: auth('tok-boss'),
+        payload: { to_status: 'Done', expected_status: 'To do' },
+      });
+      expect(done.statusCode).toBe(409);
+      expect(done.json().error.code).toBe('approval_stale');
     } finally {
       await app.close();
     }

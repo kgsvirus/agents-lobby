@@ -413,6 +413,11 @@ export class TaskService {
   /** Accepts title, description, assignee, tag_id and phase (status is not
    *  updatable here; use move). One event and one bus event per changed field. */
   async updateTask(caller: Caller, id: number, patch: TaskPatch): Promise<TaskListItem> {
+    // Narrow assignee write (backlog #12): the current assignee may record the
+    // commit ref on their own task without `update`. The patch must carry that
+    // one field only, so no other column is reachable through this path.
+    const assigneeRefOnly =
+      patch.implementationRef !== undefined && Object.keys(patch).length === 1;
     const touchesOther =
       patch.title !== undefined ||
       patch.description !== undefined ||
@@ -421,7 +426,9 @@ export class TaskService {
       patch.backlogItemId !== undefined ||
       patch.implementationRef !== undefined;
     if (patch.assignee !== undefined) this.#require(caller, 'assign');
-    if (touchesOther || patch.assignee === undefined) this.#require(caller, 'update');
+    if (!assigneeRefOnly && (touchesOther || patch.assignee === undefined)) {
+      this.#require(caller, 'update');
+    }
     if (patch.title !== undefined && (patch.title.length < 1 || patch.title.length > 200)) {
       throw new AppError(400, 'validation_error', 'title must be 1 to 200 characters');
     }
@@ -431,6 +438,8 @@ export class TaskService {
     this.#validateImplementationRef(patch.implementationRef);
     const task = this.#taskOr404(id);
     requireProjectAccess(caller, task.project);
+    // Only the current assignee gets the narrow path; everyone else needs update.
+    if (assigneeRefOnly && task.assignee !== caller.name) this.#require(caller, 'update');
     this.#assertTagExists(patch.tagId);
     this.#assertBacklogItem(patch.backlogItemId, task.projectId);
 
