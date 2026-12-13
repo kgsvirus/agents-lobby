@@ -130,12 +130,12 @@ export function ReportsPanel({
       <section aria-label="Overview" className="rounded-md border border-border bg-background p-2">
         <h3 className="text-xs font-semibold tracking-[0.04em] uppercase">Backlog</h3>
         <p className="mt-1 text-sm">
-          {backlog.total} items · {backlog.open} open · {backlog.ready} ready · {backlog.done} done ·{' '}
+          {backlog.total} items - {backlog.open} open - {backlog.ready} ready - {backlog.done} done -{' '}
           {backlog.dropped} dropped
         </p>
         <p className="text-xs text-muted-foreground">
-          {backlog.linked_to_tasks} linked to tasks · {backlog.with_incomplete_linked_tasks} with incomplete
-          linked tasks · {backlog.scheduled_now} scheduled now · {backlog.carried_ever} carried ever
+          {backlog.linked_to_tasks} linked to tasks - {backlog.with_incomplete_linked_tasks} with incomplete
+          linked tasks - {backlog.scheduled_now} scheduled now - {backlog.carried_ever} carried ever
         </p>
       </section>
 
@@ -145,8 +145,8 @@ export function ReportsPanel({
           <p className="mt-1 text-sm text-muted-foreground">No active sprint.</p>
         ) : (
           <p className="mt-1 text-sm">
-            #{report.active_sprint.number} {report.active_sprint.name} · {report.active_sprint.open_items}{' '}
-            open items · {report.active_sprint.linked_tasks_done}/{report.active_sprint.linked_tasks}{' '}
+            #{report.active_sprint.number} {report.active_sprint.name} - {report.active_sprint.open_items}{' '}
+            open items - {report.active_sprint.linked_tasks_done}/{report.active_sprint.linked_tasks}{' '}
             linked tasks Done
           </p>
         )}
@@ -161,18 +161,18 @@ export function ReportsPanel({
                 report.operations.tasks.by_status,
               )
                 .map(([status, count]) => `${count} ${status}`)
-                .join(' · ')}`}
+                .join(' - ')}`}
         </p>
         <p className="text-xs text-muted-foreground">
-          {report.operations.tasks.unassigned} unassigned · {report.operations.blocked.length} blocked ·{' '}
-          {report.operations.review_queue.length} awaiting review · {report.operations.stale.length} stale (
+          {report.operations.tasks.unassigned} unassigned - {report.operations.blocked.length} blocked -{' '}
+          {report.operations.review_queue.length} awaiting review - {report.operations.stale.length} stale (
           {report.operations.stale_after_days}+ days)
         </p>
         {report.operations.blocked.length > 0 && (
           <ul className="mt-1 flex flex-col gap-0.5 text-xs">
             {report.operations.blocked.map((task) => (
               <li key={task.id}>
-                Blocked #{task.id} {task.title} ·{' '}
+                Blocked #{task.id} {task.title} -{' '}
                 {task.blocked_by.map((dep) => `#${dep.id} ${dep.status}`).join(', ')}
               </li>
             ))}
@@ -182,7 +182,7 @@ export function ReportsPanel({
           <ul className="mt-1 flex flex-col gap-0.5 text-xs">
             {report.operations.review_queue.map((task) => (
               <li key={task.id}>
-                Review #{task.id} {task.title} · r{task.revision} · {task.implementation_ref ?? 'no ref'}
+                Review #{task.id} {task.title} - r{task.revision} - {task.implementation_ref ?? 'no ref'}
               </li>
             ))}
           </ul>
@@ -191,7 +191,7 @@ export function ReportsPanel({
           <ul className="mt-1 flex flex-col gap-0.5 text-xs text-muted-foreground">
             {report.operations.stale.map((task) => (
               <li key={task.id}>
-                Stale #{task.id} {task.title} · {task.status} · {task.age_days}d
+                Stale #{task.id} {task.title} - {task.status} - {task.age_days}d
               </li>
             ))}
           </ul>
@@ -206,15 +206,15 @@ export function ReportsPanel({
           <ul className="mt-1 flex flex-col gap-1 text-sm">
             {report.sprints.map((sprint) => (
               <li key={sprint.id}>
-                #{sprint.number} {sprint.name} · {sprint.status} · {sprint.outcomes.completed} completed ·{' '}
-                {sprint.outcomes.carried} carried · {sprint.outcomes.dropped} dropped
+                #{sprint.number} {sprint.name} - {sprint.status} - {sprint.outcomes.completed} completed -{' '}
+                {sprint.outcomes.carried} carried - {sprint.outcomes.dropped} dropped
                 {sprint.carryover_to !== null
-                  ? ` · carried over to #${sprint.carryover_to.number}`
+                  ? ` - carried over to #${sprint.carryover_to.number}`
                   : ''}
                 {sprint.status === 'completed' || sprint.status === 'cancelled'
                   ? sprint.review === null
-                    ? ' · review not recorded'
-                    : ` · review ${sprint.review.review_date}`
+                    ? ' - review not recorded'
+                    : ` - review ${sprint.review.review_date}`
                   : ''}
               </li>
             ))}
@@ -240,8 +240,8 @@ export function ReportsPanel({
                   <p className="text-xs text-muted-foreground">Review not recorded.</p>
                 ) : (
                   <p className="text-xs">
-                    Review: {entry.review.outcome} · {entry.review.completed_summary} /{' '}
-                    {entry.review.incomplete_summary} · participants {entry.review.participants.join(', ')}
+                    Review: {entry.review.outcome} - {entry.review.completed_summary} /{' '}
+                    {entry.review.incomplete_summary} - participants {entry.review.participants.join(', ')}
                   </p>
                 )}
                 {entry.retrospective === null ? (
@@ -255,9 +255,9 @@ export function ReportsPanel({
                   <ul className="mt-1 flex flex-col gap-0.5 text-xs">
                     {entry.actions.map((action) => (
                       <li key={action.id}>
-                        {action.text} · {action.owner} · {action.status}
+                        {action.text} - {action.owner} - {action.status}
                         {action.backlog_item !== null
-                          ? ` · backlog #${action.backlog_item.number} ${action.backlog_item.title}`
+                          ? ` - backlog #${action.backlog_item.number} ${action.backlog_item.title}`
                           : ''}
                       </li>
                     ))}
@@ -277,16 +277,16 @@ export function ReportsPanel({
           <ul className="mt-1 flex flex-col gap-1 text-sm">
             {report.approvals.map((entry) => (
               <li key={entry.id}>
-                #{entry.task_id} {entry.task_title} · r{entry.revision} · {entry.decision}
-                {entry.bypass_kind !== null ? ` (${entry.bypass_kind})` : ''} · {entry.actor} (
-                {entry.actor_kind}) · {entry.ts}
+                #{entry.task_id} {entry.task_title} - r{entry.revision} - {entry.decision}
+                {entry.bypass_kind !== null ? ` (${entry.bypass_kind})` : ''} - {entry.actor} (
+                {entry.actor_kind}) - {entry.ts}
                 {entry.settled
-                  ? ' · current'
+                  ? ' - current'
                   : entry.superseded_by !== null
-                    ? ` · superseded by ${entry.superseded_by}`
-                    : ' · not current'}
+                    ? ` - superseded by ${entry.superseded_by}`
+                    : ' - not current'}
                 {entry.decision === 'bypass'
-                  ? ` · human ${entry.human_authorizer ?? 'not recorded'} · boss ${entry.boss_actor ?? 'not recorded'}`
+                  ? ` - human ${entry.human_authorizer ?? 'not recorded'} - boss ${entry.boss_actor ?? 'not recorded'}`
                   : ''}
               </li>
             ))}
@@ -302,8 +302,8 @@ export function ReportsPanel({
           <ul className="mt-1 flex flex-col gap-1 text-sm">
             {report.authorizations.map((entry) => (
               <li key={entry.id}>
-                #{entry.id} task #{entry.task_id} · r{entry.revision} · {entry.authorized_by} authorized{' '}
-                {entry.authorized_boss} · {entry.terminal_kind ?? (entry.expired_now ? 'expired' : 'live')} ·
+                #{entry.id} task #{entry.task_id} - r{entry.revision} - {entry.authorized_by} authorized{' '}
+                {entry.authorized_boss} - {entry.terminal_kind ?? (entry.expired_now ? 'expired' : 'live')} -
                 expires {entry.expires_at}
               </li>
             ))}
@@ -319,7 +319,7 @@ export function ReportsPanel({
           <ul className="mt-1 flex flex-col gap-0.5 text-xs">
             {report.activity.map((entry, index) => (
               <li key={`${entry.ts}-${entry.kind}-${index}`}>
-                {entry.ts} · {entry.kind} · {entry.actor ?? 'actor not recorded'} · {entry.target.label}
+                {entry.ts} - {entry.kind} - {entry.actor ?? 'actor not recorded'} - {entry.target.label}
               </li>
             ))}
           </ul>
@@ -335,13 +335,13 @@ export function ReportsPanel({
             <ul className="mt-1 flex flex-col gap-1 text-sm">
               {portfolio.projects.map((entry) => (
                 <li key={entry.project}>
-                  {entry.project} · {entry.backlog.total} backlog ({entry.backlog.done} done) ·{' '}
-                  {entry.tasks.total} tasks · {entry.blocked} blocked · {entry.review_queue} review ·{' '}
+                  {entry.project} - {entry.backlog.total} backlog ({entry.backlog.done} done) -{' '}
+                  {entry.tasks.total} tasks - {entry.blocked} blocked - {entry.review_queue} review -{' '}
                   {entry.approvals} approvals
-                  {entry.active_sprint !== null ? ` · sprint #${entry.active_sprint.number}` : ''}
+                  {entry.active_sprint !== null ? ` - sprint #${entry.active_sprint.number}` : ''}
                   {entry.last_activity !== null
-                    ? ` · last ${entry.last_activity}`
-                    : ' · no recorded activity'}
+                    ? ` - last ${entry.last_activity}`
+                    : ' - no recorded activity'}
                 </li>
               ))}
             </ul>

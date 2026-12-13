@@ -27,22 +27,22 @@ describe('bubbleMeta', () => {
   });
 
   it('agent-directed traffic carries direction in every view', () => {
-    expect(bubbleMeta(msg(1, 'taskflow', 'boss'), false).meta).toBe(`taskflow → boss · ${time}`);
-    expect(bubbleMeta(msg(2, 'human', 'taskflow'), false).meta).toBe(`${time} · taskflow ← human`);
+    expect(bubbleMeta(msg(1, 'taskflow', 'boss'), false).meta).toBe(`taskflow -> boss - ${time}`);
+    expect(bubbleMeta(msg(2, 'human', 'taskflow'), false).meta).toBe(`${time} - taskflow <- human`);
   });
 
-  it('non-directional views (Boss) keep the plain sender · time label for the human channel', () => {
-    expect(bubbleMeta(msg(1, 'boss', 'human'), false).meta).toBe(`Boss · ${time}`);
-    expect(bubbleMeta(msg(2, 'human', null), false).meta).toBe(`Human · ${time}`);
+  it('non-directional views (Boss) keep the plain sender - time label for the human channel', () => {
+    expect(bubbleMeta(msg(1, 'boss', 'human'), false).meta).toBe(`Boss - ${time}`);
+    expect(bubbleMeta(msg(2, 'human', null), false).meta).toBe(`Human - ${time}`);
   });
 
   it('human prompts to boss are directional in non-boss views', () => {
-    expect(bubbleMeta(msg(1, 'human', 'boss'), true).meta).toBe(`${time} · boss ← human`);
+    expect(bubbleMeta(msg(1, 'human', 'boss'), true).meta).toBe(`${time} - boss <- human`);
   });
 
   it('labels boss traffic to a project as directional', () => {
     expect(bubbleMeta(msg(1, 'boss', 'taskflow, lobby'), false).meta).toBe(
-      `boss → taskflow, lobby · ${time}`,
+      `boss -> taskflow, lobby - ${time}`,
     );
   });
 });

@@ -23,7 +23,7 @@ interface Props {
   onAddProject: () => void;
 }
 
-// Projects → phases. The chevron sits at the far right of the project row
+// Projects -> phases. The chevron sits at the far right of the project row
 // (it replaced the old "N agents" label); phases are indented under it and
 // selecting one swaps the flow board.
 export function ProjectsNav({
@@ -124,7 +124,7 @@ export function ProjectsNav({
                     </span>
                     <span className="mt-0.5 block truncate text-[11px] text-muted-foreground">
                       {list.length > 0
-                        ? `${list.length} agent${list.length === 1 ? '' : 's'} · last activity ${stampOf(project) || '-'}`
+                        ? `${list.length} agent${list.length === 1 ? '' : 's'} - last activity ${stampOf(project) || '-'}`
                         : 'No agents registered'}
                     </span>
                   </span>
@@ -166,7 +166,7 @@ export function ProjectsNav({
                           }`}
                         >
                           <span className="truncate">
-                            Phase {index + 1} · {label}
+                            Phase {index + 1} - {label}
                           </span>
                           {count !== undefined && (
                             <span className="ml-auto shrink-0 text-[10px]">{count}</span>

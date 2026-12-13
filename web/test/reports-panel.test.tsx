@@ -274,24 +274,24 @@ describe('Reports panel', () => {
     stubFetch();
     const panel = await openReports(['read', 'plan']);
     const overview = within(panel).getByRole('region', { name: 'Overview' });
-    expect(within(overview).getByText(/6 items · 2 open · 2 ready · 1 done · 1 dropped/)).toBeTruthy();
+    expect(within(overview).getByText(/6 items - 2 open - 2 ready - 1 done - 1 dropped/)).toBeTruthy();
     expect(within(overview).getByText(/1 carried ever/)).toBeTruthy();
 
     expect(within(panel).getByText(/Active sprint/)).toBeTruthy();
-    expect(within(panel).getByText(/#3 Sprint Three · 1 open items · 0\/1 linked tasks Done/)).toBeTruthy();
-    expect(within(panel).getByText(/#1 Sprint One · completed · 1 completed · 1 carried · 0 dropped/)).toBeTruthy();
+    expect(within(panel).getByText(/#3 Sprint Three - 1 open items - 0\/1 linked tasks Done/)).toBeTruthy();
+    expect(within(panel).getByText(/#1 Sprint One - completed - 1 completed - 1 carried - 0 dropped/)).toBeTruthy();
     expect(within(panel).getByText(/carried over to #2/)).toBeTruthy();
 
-    expect(within(panel).getByText(/Review: shipped · all \/ none · participants human, qa/)).toBeTruthy();
+    expect(within(panel).getByText(/Review: shipped - all \/ none - participants human, qa/)).toBeTruthy();
     expect(within(panel).getByText(/Retro: focus \/ latency/)).toBeTruthy();
-    expect(within(panel).getByText(/Improve tests · qa · done · backlog #6 Improve tests/)).toBeTruthy();
+    expect(within(panel).getByText(/Improve tests - qa - done - backlog #6 Improve tests/)).toBeTruthy();
 
-    expect(within(panel).getByText(/#1 Task A · r2 · approved/)).toBeTruthy();
-    expect(within(panel).getByText(/#1 task #1 · r1 · human authorized boss/)).toBeTruthy();
+    expect(within(panel).getByText(/#1 Task A - r2 - approved/)).toBeTruthy();
+    expect(within(panel).getByText(/#1 task #1 - r1 - human authorized boss/)).toBeTruthy();
 
     const activity = within(panel).getByRole('region', { name: 'Activity' });
-    expect(within(activity).getByText(/task_created · human · #1 Task A/)).toBeTruthy();
-    expect(within(activity).getByText(/sprint_started · actor not recorded · #1 Sprint One/)).toBeTruthy();
+    expect(within(activity).getByText(/task_created - human - #1 Task A/)).toBeTruthy();
+    expect(within(activity).getByText(/sprint_started - actor not recorded - #1 Sprint One/)).toBeTruthy();
 
     expect(within(panel).getByText('Backlog ready transitions store no actor.')).toBeTruthy();
   });

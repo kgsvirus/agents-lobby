@@ -78,7 +78,7 @@ export function ApprovalPanel({
   return (
     <section aria-label={`Approvals for ${taskTitle}`} className="mt-1 flex flex-col gap-1 border-t border-border pt-1">
       <p className="text-[10.5px] text-muted-foreground">
-        Approval: {decisionText} · revision {view?.revision ?? '-'} · {view?.implementation_ref_norm || 'no ref'}
+        Approval: {decisionText} - revision {view?.revision ?? '-'} - {view?.implementation_ref_norm || 'no ref'}
       </p>
       {error !== '' && <p className="text-[10.5px] text-destructive">{error}</p>}
 
@@ -157,7 +157,7 @@ export function ApprovalPanel({
           {(view?.authorizations ?? []).map((auth) => (
             <li key={auth.id} className="flex flex-wrap items-center gap-1 text-[10.5px] text-muted-foreground">
               <span>
-                #{auth.id} {auth.authorized_boss} · {auth.state} · expires {auth.expires_at}
+                #{auth.id} {auth.authorized_boss} - {auth.state} - expires {auth.expires_at}
               </span>
               {callerKind === 'human' && (auth.state === 'live' || auth.state === 'expired') && (
                 <Button

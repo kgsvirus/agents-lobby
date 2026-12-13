@@ -80,7 +80,7 @@ describe('initial load + stream-open catch-up', () => {
     await waitFor(() => expect(result.current.feed.ready).toBe(true));
     expect(result.current.feed.messages.map((m) => m.id)).toEqual([1, 2]);
 
-    lastEventSource().open(); // stream open → catch-up
+    lastEventSource().open(); // stream open -> catch-up
 
     await waitFor(() => expect(result.current.feed.messages.map((m) => m.id)).toEqual([1, 2, 3]));
     const catchUpCall = calls[calls.length - 1];
@@ -118,7 +118,7 @@ describe('I1 - reconnect resume never skips unfetched backlog', () => {
     const { result } = renderHook(() => useMessages(BOSS, AGENTS));
     await waitFor(() => expect(result.current.feed.ready).toBe(true));
 
-    // First open: catch-up fetch fails → resume cursor stays at the START id.
+    // First open: catch-up fetch fails -> resume cursor stays at the START id.
     handler = (p) => (p.get('after') !== null ? { fail: true, body: null } : { body: page([row(1), row(2)]) });
     lastEventSource().open();
     await waitFor(() => {

@@ -192,8 +192,8 @@ export function SprintReviewPanel({
         {actions.map((action) => (
           <li key={action.id} className="flex flex-wrap items-center gap-1 text-[10.5px]">
             <span className="min-w-0 flex-1 truncate">
-              {action.text} · {action.owner}
-              {action.backlog_item_id !== null ? ` · backlog #${action.backlog_item_id}` : ''}
+              {action.text} - {action.owner}
+              {action.backlog_item_id !== null ? ` - backlog #${action.backlog_item_id}` : ''}
             </span>
             {canPlan ? (
               <select

@@ -222,9 +222,9 @@ export function BacklogPanel({
                 <span className="min-w-0 flex-1 truncate">
                   #{item.number} {item.title}
                   <span className="ml-1.5 text-xs text-muted-foreground">
-                    {item.type} · {item.status} · {item.linked_tasks_done}/{item.linked_tasks} tasks Done
+                    {item.type} - {item.status} - {item.linked_tasks_done}/{item.linked_tasks} tasks Done
                     {item.sprint != null
-                      ? ` · Sprint #${item.sprint.number} ${item.sprint.name}`
+                      ? ` - Sprint #${item.sprint.number} ${item.sprint.name}`
                       : ''}
                   </span>
                 </span>

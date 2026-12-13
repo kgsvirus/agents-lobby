@@ -67,7 +67,7 @@ export function ChatNav({
     return `${m.from === 'human' ? 'You' : m.from}: ${body}`;
   };
 
-  // Boss view includes traffic addressed to boss; a human→agent send must not
+  // Boss view includes traffic addressed to boss; a human->agent send must not
   // surface here as the Boss preview.
   const bossMessages = recents.filter((m) => isVisible(m, { kind: 'boss' }, agents));
   const bossMsg = bossMessages.slice(-1)[0];

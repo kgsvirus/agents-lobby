@@ -271,7 +271,7 @@ export function SprintPanel({
                 <span className="min-w-0 flex-1 truncate">
                   #{sprint.number} {sprint.name}
                   <span className="ml-1.5 text-xs text-muted-foreground">
-                    {sprint.status} · {sprint.item_count} item{sprint.item_count === 1 ? '' : 's'}
+                    {sprint.status} - {sprint.item_count} item{sprint.item_count === 1 ? '' : 's'}
                   </span>
                 </span>
                 <Button
@@ -378,7 +378,7 @@ export function SprintPanel({
       {selected !== null && (
         <section aria-label="Sprint detail" className="mt-3 border-t border-border pt-2">
           <h3 className="text-sm font-semibold text-foreground">
-            #{selected.number} {selected.name} · {selected.status}
+            #{selected.number} {selected.name} - {selected.status}
           </h3>
           <ul aria-label="Sprint items" className="mt-1 flex flex-col gap-1">
             {selected.items.map((item) => (
@@ -387,8 +387,8 @@ export function SprintPanel({
                   #{item.number} {item.title}
                   <span className="ml-1.5 text-xs text-muted-foreground">
                     {item.status}
-                    {item.outcome !== null ? ` · ${item.outcome}` : ''}
-                    {` · ${item.linked_tasks_done}/${item.linked_tasks} Done`}
+                    {item.outcome !== null ? ` - ${item.outcome}` : ''}
+                    {` - ${item.linked_tasks_done}/${item.linked_tasks} Done`}
                   </span>
                 </span>
                 {canPlan && !isTerminal(selected.status) && item.removed_at === null && (
@@ -454,8 +454,8 @@ export function SprintPanel({
           {history.map((sprint) => (
             <li key={sprint.id} className="flex flex-wrap items-center gap-1.5 text-sm">
               <span>
-                #{sprint.number} {sprint.name} · {sprint.status} · {sprint.outcomes.completed} completed ·{' '}
-                {sprint.outcomes.carried} carried · {sprint.outcomes.dropped} dropped
+                #{sprint.number} {sprint.name} - {sprint.status} - {sprint.outcomes.completed} completed -{' '}
+                {sprint.outcomes.carried} carried - {sprint.outcomes.dropped} dropped
               </span>
               <Button
                 size="sm"

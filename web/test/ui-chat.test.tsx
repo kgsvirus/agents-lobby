@@ -114,7 +114,7 @@ describe('MessageBubble', () => {
         <MessageBubble m={msg(2, 'human')} />
       </TooltipProvider>,
     );
-    expect(screen.getByText(/^Boss · \d{2}:\d{2}$/)).toBeTruthy();
+    expect(screen.getByText(/^Boss - \d{2}:\d{2}$/)).toBeTruthy();
     expect(container.querySelector('[data-id="1"]')!.className).not.toContain('ml-auto');
     expect(container.querySelector('[data-id="2"]')!.className).toContain('ml-auto');
   });

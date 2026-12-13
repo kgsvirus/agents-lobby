@@ -13,7 +13,7 @@ const tagOf = (item: TaskListItem): string => item.tag?.name ?? 'No tag';
 const linkLabel = (item: TaskListItem): string => {
   const link = item.backlog_item;
   if (link === null) return 'No backlog link';
-  const sprint = link.sprint === null ? '' : ` · Sprint #${link.sprint.number} ${link.sprint.name}`;
+  const sprint = link.sprint === null ? '' : ` - Sprint #${link.sprint.number} ${link.sprint.name}`;
   return `Backlog #${link.number} ${link.title}${sprint}`;
 };
 
@@ -131,7 +131,7 @@ export function FlowBoard({
           <span className="size-[7px] shrink-0 rounded-full bg-green-500 ring-3 ring-green-500/15" />
           <span className="shrink-0">Flow board</span>
           <span className="truncate font-normal text-muted-foreground">
-            · Phase {phaseIndex + 1}
+            - Phase {phaseIndex + 1}
             {phaseLabel ? ` - ${phaseLabel}` : ''}
           </span>
         </div>
@@ -259,7 +259,7 @@ export function FlowBoard({
                     <p className="mt-0.5 text-[10.5px] text-muted-foreground">{assigneeOf(it)}</p>
                     <p className="mt-0.5 text-[10.5px] text-muted-foreground">{linkLabel(it)}</p>
                     <p className="mt-0.5 text-[10.5px] text-muted-foreground">
-                      Approval: {it.approval.decision ?? 'none'} · revision {it.approval.revision}
+                      Approval: {it.approval.decision ?? 'none'} - revision {it.approval.revision}
                     </p>
                     <div className="mt-1.5 flex flex-wrap items-center gap-1">
                       {it.tag !== null && (
@@ -323,7 +323,7 @@ export function FlowBoard({
                             <option key={candidate.id} value={String(candidate.id)}>
                               #{candidate.number} {candidate.title}
                               {candidate.sprint !== null
-                                ? ` · Sprint #${candidate.sprint.number} ${candidate.sprint.name}`
+                                ? ` - Sprint #${candidate.sprint.number} ${candidate.sprint.name}`
                                 : ''}
                             </option>
                           ))}

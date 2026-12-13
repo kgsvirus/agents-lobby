@@ -126,14 +126,14 @@ describe('ProjectsNav', () => {
     renderNav();
     expect(screen.getByText('TaskFlow')).toBeTruthy();
     expect(screen.getByText('ImmigApp')).toBeTruthy();
-    expect(screen.queryByText(/Phase 1 · Planning/)).toBeNull();
+    expect(screen.queryByText(/Phase 1 - Planning/)).toBeNull();
     expect(screen.getByLabelText('Expand TaskFlow')).toBeTruthy();
   });
 
   it('renders the eight phases under an expanded project', () => {
     renderNav({ expanded: new Set(['TaskFlow']) });
     for (let i = 0; i < PHASES.length; i += 1) {
-      expect(screen.getByText(`Phase ${i + 1} · ${PHASES[i]}`)).toBeTruthy();
+      expect(screen.getByText(`Phase ${i + 1} - ${PHASES[i]}`)).toBeTruthy();
     }
   });
 
@@ -143,16 +143,16 @@ describe('ProjectsNav', () => {
       expanded: new Set(['TaskFlow']),
       phaseCounts: COUNTS.phases,
     });
-    const first = screen.getByText('Phase 1 · Planning').closest('button') as HTMLElement;
-    const last = screen.getByText('Phase 8 · Maintenance').closest('button') as HTMLElement;
+    const first = screen.getByText('Phase 1 - Planning').closest('button') as HTMLElement;
+    const last = screen.getByText('Phase 8 - Maintenance').closest('button') as HTMLElement;
     expect(within(first).getByText('2')).toBeTruthy();
     expect(within(last).getByText('1')).toBeTruthy();
   });
 
   it('shows no count for a phase when the project has none', () => {
     renderNav({ selected: 'TaskFlow', expanded: new Set(['TaskFlow']) });
-    const row = screen.getByText('Phase 1 · Planning').closest('button') as HTMLElement;
-    expect(row.textContent).toBe('Phase 1 · Planning');
+    const row = screen.getByText('Phase 1 - Planning').closest('button') as HTMLElement;
+    expect(row.textContent).toBe('Phase 1 - Planning');
   });
 
   it('paints counts only on the selected project', () => {
@@ -165,18 +165,18 @@ describe('ProjectsNav', () => {
       phaseCounts: COUNTS.phases,
     });
     const [selectedRow, otherRow] = screen
-      .getAllByText('Phase 1 · Planning')
+      .getAllByText('Phase 1 - Planning')
       .map((el) => el.closest('button') as HTMLElement);
 
     expect(within(selectedRow).getByText('2')).toBeTruthy();
-    expect(otherRow.textContent).toBe('Phase 1 · Planning');
+    expect(otherRow.textContent).toBe('Phase 1 - Planning');
     expect(within(otherRow).queryByText('2')).toBeNull();
   });
 
   it('selects a phase by index', () => {
     const onSelect = vi.fn();
     renderNav({ expanded: new Set(['TaskFlow']), onSelect });
-    fireEvent.click(screen.getByText('Phase 4 · Implementation plan'));
+    fireEvent.click(screen.getByText('Phase 4 - Implementation plan'));
     expect(onSelect).toHaveBeenCalledWith('TaskFlow', 3);
   });
 
@@ -193,7 +193,7 @@ describe('ProjectsNav', () => {
     fireEvent.change(screen.getByPlaceholderText('Search projects and phases...'), {
       target: { value: 'test' },
     });
-    fireEvent.click(screen.getByText('Phase 6 · Testing'));
+    fireEvent.click(screen.getByText('Phase 6 - Testing'));
     expect(onSelect).toHaveBeenCalledWith('TaskFlow', 5);
   });
 

@@ -260,7 +260,7 @@ export const subscribeStream = (
   return es;
 };
 
-// Store-backed last-activity stamps: { all, boss, "agent:<name>" } → ISO ts.
+// Store-backed last-activity stamps: { all, boss, "agent:<name>" } -> ISO ts.
 // One fetch on load; project views aggregate their agents client-side.
 export const fetchLastActivity = async (): Promise<Record<string, string | null>> =>
   requestJson<Record<string, string | null>>('/api/last-activity');
@@ -333,7 +333,7 @@ export const defaultTargets = (view: View, agents: Agent[]): string[] => {
 };
 
 // Composer target resolution (legacy Composer.tsx submit rule): the Boss view
-// composes through /prompt (webchat → boss); every other view direct-sends a
+// composes through /prompt (webchat -> boss); every other view direct-sends a
 // `Human:` message to the picked agents via /send - an empty picker in the
 // All view broadcasts to all agents ('all').
 export type ComposeAction = { kind: 'prompt' } | { kind: 'send'; to: string[] | 'all' };
@@ -352,12 +352,12 @@ export const projectGroups = (agents: Agent[]): Record<string, Agent[]> => {
 // Message-bubble presentation rule (legacy MessageBubble.tsx): alignment is
 // fixed by sender identity - Human (you) floats right in every view; agents
 // and the boss float left. Labels:
-// - Directional with time (`from → to · HH:MM`, Human: `HH:MM · to ← human`)
+// - Directional with time (`from -> to - HH:MM`, Human: `HH:MM - to <- human`)
 //   whenever the message has a non-empty recipient - agent-directed traffic
 //   carries direction in every view, and All-project traffic shows direction
 //   when a recipient exists.
-// - Boss↔human channel messages (no recipient / to: boss prompts) keep the
-//   plain `Sender · time` label in the Boss view.
+// - Boss<->human channel messages (no recipient / to: boss prompts) keep the
+//   plain `Sender - time` label in the Boss view.
 export type BubbleKind = 'boss' | 'human' | 'agent';
 
 export interface BubbleMeta {
@@ -375,8 +375,8 @@ export const bubbleMeta = (m: Message, directional: boolean): BubbleMeta => {
   const showDirection = agentDirected || (directional && !!m.to);
   const meta = showDirection
     ? right
-      ? `${hh(m.time)} · ${to} ← human`
-      : `${m.from} → ${to} · ${hh(m.time)}`
-    : `${kind === 'boss' ? 'Boss' : 'Human'} · ${hh(m.time)}`;
+      ? `${hh(m.time)} - ${to} <- human`
+      : `${m.from} -> ${to} - ${hh(m.time)}`
+    : `${kind === 'boss' ? 'Boss' : 'Human'} - ${hh(m.time)}`;
   return { kind, right, meta };
 };

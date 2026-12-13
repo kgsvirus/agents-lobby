@@ -122,7 +122,7 @@ export function ProjectDetail({
         <div className="min-w-0">
           <h1 className="text-lg font-semibold text-foreground">{project}</h1>
           <p className="mt-0.5 text-xs text-muted-foreground">
-            {projectAgents.length} agent{projectAgents.length === 1 ? '' : 's'} · last activity{' '}
+            {projectAgents.length} agent{projectAgents.length === 1 ? '' : 's'} - last activity{' '}
             {stamp ? hh(stamp) : '-'}
           </p>
         </div>

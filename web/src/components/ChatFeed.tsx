@@ -52,7 +52,7 @@ export function ChatFeed({
     // Element anchor: the message the reader was looking at when the
     // older-page load triggered, and where it sat in the viewport. Height
     // deltas are wrong here - live SSE appends grow the BOTTOM between
-    // renders, so `scrollTop += newH − oldH` over-scrolls by exactly the
+    // renders, so `scrollTop += newH - oldH` over-scrolls by exactly the
     // append height (the Chrome-only anchor bug, traced live).
     pending: null as null | { id: number; pos: number },
   });
@@ -107,8 +107,8 @@ export function ChatFeed({
       // Older page landed: put the anchored message back where the reader
       // last saw it - immune to SSE appends that grew the bottom meanwhile.
       // This is also the R2b re-show path: an older-page load in flight at
-      // hide time whose prepend landed while hidden (sequence: hide →
-      // prepend lands, layout effect gated → re-show → the anchored
+      // hide time whose prepend landed while hidden (sequence: hide ->
+      // prepend lands, layout effect gated -> re-show -> the anchored
       // message goes back at its recorded viewport position; a.firstId is
       // still the pre-prepend value because the hidden runs were gated).
       const node = el.querySelector(`[data-id="${a.pending.id}"]`);
