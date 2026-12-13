@@ -378,7 +378,10 @@ GET  /api/coordination/portfolio
   own project's agents, the human and boss see all. Presence is derived from live
   OpenCode sessions (`live` / `unavailable` / `unknown`) and is never inferred
   from configuration. The newest 300 sessions are read; an agent outside that
-  window reads `unavailable`. `/api/agents` is the **unscoped** roster (no
+  window reads `unavailable`. The payload is
+  `{ agents, sessionWindow: { truncated, limit } }`: `truncated` is true when the
+  300-session cap ended the read while the upstream still had more, and null when
+  presence could not be read at all. `/api/agents` is the **unscoped** roster (no
   presence data) and is open.
 - **Delivery** - needs `assign` + membership, an assignee, and a target
   registered in the same project. The delivery row is committed **before** the

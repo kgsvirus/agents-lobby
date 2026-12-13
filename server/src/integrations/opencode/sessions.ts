@@ -17,7 +17,17 @@ export interface OpenCodeSessionSummary {
 /** Presence probe port (ACM). It never invents liveness: a rejected call is a
  *  probe error the caller renders as "unknown", not as offline or online. */
 export interface OpenCodeSessionsPort {
-  listSessions(): Promise<readonly OpenCodeSessionSummary[]>;
+  listSessions(): Promise<OpenCodeSessionWindow>;
+}
+
+/** What one presence read could see: the newest sessions, and whether the cap
+ *  cut the list short (an agent outside a truncated window can only read
+ *  `unavailable`, never `live`). */
+export interface OpenCodeSessionWindow {
+  readonly sessions: readonly OpenCodeSessionSummary[];
+  readonly truncated: boolean;
+  /** How many sessions the window holds at most. */
+  readonly limit: number;
 }
 
 // GET /api/session returns an envelope: `{ data: Session.Info[], cursor: {...} }`.
@@ -39,6 +49,7 @@ const sessionPageSchema = z.looseObject({
 const PAGE_SIZE = 100;
 /** A small cap: the presence read needs liveness, not a full audit export. */
 const MAX_PAGES = 3;
+const WINDOW_LIMIT = PAGE_SIZE * MAX_PAGES;
 
 export function createSessionsPort(client: OpenCodeHttpClient): OpenCodeSessionsPort {
   return {
@@ -46,6 +57,7 @@ export function createSessionsPort(client: OpenCodeHttpClient): OpenCodeSessions
       try {
         const sessions: OpenCodeSessionSummary[] = [];
         let cursor: string | null = null;
+        let truncated = false;
         for (let page = 0; page < MAX_PAGES; page += 1) {
           const query =
             cursor === null
@@ -66,8 +78,10 @@ export function createSessionsPort(client: OpenCodeHttpClient): OpenCodeSessions
           const next = parsed.data.cursor?.next ?? null;
           if (next === null || next === '') break;
           cursor = next;
+          // The cap ended the read while the upstream still had pages.
+          if (page + 1 === MAX_PAGES) truncated = true;
         }
-        return sessions;
+        return { sessions, truncated, limit: WINDOW_LIMIT };
       } catch (err) {
         throw toPortError('session list', err);
       }

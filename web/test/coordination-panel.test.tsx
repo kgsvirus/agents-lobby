@@ -96,7 +96,7 @@ function stubFetch(overrides: (url: string, init?: RequestInit) => Response | nu
     const handled = overrides(url, init);
     if (handled !== null) return handled;
     if (url === '/api/tasks?project=TaskFlow&phase=0') return jsonResponse(200, TASKS);
-    if (url === '/api/coordination/agents') return jsonResponse(200, AGENTS);
+    if (url === '/api/coordination/agents') return jsonResponse(200, { agents: AGENTS, sessionWindow: { truncated: false, limit: 300 } });
     if (url === '/api/coordination/blockers?project=TaskFlow&status=open')
       return jsonResponse(200, BLOCKERS);
     if (url === '/api/coordination/history?project=TaskFlow&limit=20')
@@ -348,7 +348,7 @@ describe('Coordination panel', () => {
       lastSeenAt: null,
     };
     stubFetch((url) =>
-      url === '/api/coordination/agents' ? jsonResponse(200, [...AGENTS, outsider]) : null,
+      url === '/api/coordination/agents' ? jsonResponse(200, { agents: [...AGENTS, outsider], sessionWindow: { truncated: false, limit: 300 } }) : null,
     );
     const panel = await openPanel(['read']);
     const agents = await within(panel).findByRole('region', { name: 'Coordination agents' });
@@ -379,11 +379,9 @@ describe('Coordination panel', () => {
   it('shows each empty state', async () => {
     stubFetch((url) => {
       if (url === '/api/tasks?project=TaskFlow&phase=0') return jsonResponse(200, []);
-      if (url === '/api/coordination/agents') return jsonResponse(200, []);
-      if (url === '/api/coordination/blockers?project=TaskFlow&status=open')
-        return jsonResponse(200, []);
-      if (url === '/api/coordination/history?project=TaskFlow&limit=20')
-        return jsonResponse(200, []);
+      if (url === '/api/coordination/agents') return jsonResponse(200, { agents: [], sessionWindow: { truncated: false, limit: 300 } });
+      if (url === '/api/coordination/blockers?project=TaskFlow&status=open') return jsonResponse(200, []);
+      if (url === '/api/coordination/history?project=TaskFlow&limit=20') return jsonResponse(200, []);
       return null;
     });
     const panel = await openPanel(['read', 'assign']);

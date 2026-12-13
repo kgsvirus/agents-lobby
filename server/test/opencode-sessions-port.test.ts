@@ -36,11 +36,13 @@ describe('createSessionsPort (real envelope)', () => {
         cursor: { next: null },
       },
     ]);
-    const sessions = await createSessionsPort(client).listSessions();
-    expect(sessions).toEqual([
+    const window = await createSessionsPort(client).listSessions();
+    expect(window.sessions).toEqual([
       { id: 'ses_1', updatedAt: new Date(1_700_000_000_000).toISOString() },
       { id: 'ses_2', updatedAt: null },
     ]);
+    expect(window.truncated).toBe(false);
+    expect(window.limit).toBe(300);
     expect(seen).toEqual(['http://x/api/session?limit=100']);
   });
 
@@ -50,13 +52,14 @@ describe('createSessionsPort (real envelope)', () => {
       { data: [{ id: 'ses_a', time: { updated: 1 } }], cursor: { next: 'page-two' } },
       { data: [{ id: 'ses_b', time: { updated: 2 } }], cursor: { next: null } },
     ]);
-    const sessions = await createSessionsPort(client).listSessions();
-    expect(sessions.map((session) => session.id)).toEqual(['ses_a', 'ses_b']);
+    const window = await createSessionsPort(client).listSessions();
+    expect(window.sessions.map((session) => session.id)).toEqual(['ses_a', 'ses_b']);
+    expect(window.truncated).toBe(false);
     expect(seen).toHaveLength(2);
     expect(seen[1]).toBe('http://x/api/session?limit=100&cursor=page-two');
   });
 
-  it('stops at the page cap when the cursor never ends', async () => {
+  it('stops at the page cap and reports the window as truncated', async () => {
     const seen: string[] = [];
     const client = clientWith(seen, [
       { data: [{ id: 'ses_1' }], cursor: { next: 'more' } },
@@ -64,8 +67,10 @@ describe('createSessionsPort (real envelope)', () => {
       { data: [{ id: 'ses_3' }], cursor: { next: 'more' } },
       { data: [{ id: 'ses_4' }], cursor: { next: null } },
     ]);
-    const sessions = await createSessionsPort(client).listSessions();
-    expect(sessions.map((session) => session.id)).toEqual(['ses_1', 'ses_2', 'ses_3']);
+    const window = await createSessionsPort(client).listSessions();
+    expect(window.sessions.map((session) => session.id)).toEqual(['ses_1', 'ses_2', 'ses_3']);
+    expect(window.truncated).toBe(true);
+    expect(window.limit).toBe(300);
     expect(seen).toHaveLength(3);
   });
 

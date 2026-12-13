@@ -59,6 +59,9 @@ interface PresenceProbe {
   readonly ok: boolean;
   readonly sessions: ReadonlyMap<string, string | null>;
   readonly detail: string | null;
+  /** null when no probe ran, so truncation is unknown, not "complete". */
+  readonly truncated: boolean | null;
+  readonly limit: number | null;
 }
 
 export interface AgentPresenceView {
@@ -165,7 +168,12 @@ export class AcmService {
     this.#listProjects = deps.listProjects;
   }
 
-  async listAgents(caller: Caller): Promise<AgentPresenceView[]> {
+  async listAgents(caller: Caller): Promise<{
+    agents: AgentPresenceView[];
+    /** Whether the session window hit its cap. `truncated: null` means presence
+     *  could not be read at all, so truncation is unknown rather than absent. */
+    sessionWindow: { truncated: boolean | null; limit: number | null };
+  }> {
     this.#require(caller, 'read');
     const snapshot = this.#registry();
     const membership = new Set(caller.projects ?? []);
@@ -177,7 +185,7 @@ export class AcmService {
     const workload = this.#workloadByProject(new Set(agents.map((entry) => entry.project)));
     const matrix = this.#tasks.roles();
 
-    return agents.map((entry) => {
+    const views = agents.map((entry): AgentPresenceView => {
       const role = entry.role ?? null;
       const capabilities = capabilitiesOf(
         { name: entry.name, kind: 'agent', role, projects: [entry.project] },
@@ -202,6 +210,11 @@ export class AcmService {
         lastSeenAt: lastActivityAt,
       };
     });
+
+    return {
+      agents: views,
+      sessionWindow: { truncated: probe.truncated, limit: probe.limit },
+    };
   }
 
   async deliver(caller: Caller, taskId: number, noteInput?: string | null): Promise<DeliveryView> {
@@ -810,20 +823,24 @@ export class AcmService {
 
   async #probePresence(): Promise<PresenceProbe> {
     if (this.#sessions === undefined) {
-      return { ok: false, sessions: new Map(), detail: 'no session probe port' };
+      return { ok: false, sessions: new Map(), detail: 'no session probe port', truncated: null, limit: null };
     }
     try {
-      const list = await this.#sessions.listSessions();
+      const window = await this.#sessions.listSessions();
       return {
         ok: true,
-        sessions: new Map(list.map((session) => [session.id, session.updatedAt])),
+        sessions: new Map(window.sessions.map((session) => [session.id, session.updatedAt])),
         detail: null,
+        truncated: window.truncated,
+        limit: window.limit,
       };
     } catch (err) {
       return {
         ok: false,
         sessions: new Map(),
         detail: err instanceof Error ? err.message : String(err),
+        truncated: null,
+        limit: null,
       };
     }
   }

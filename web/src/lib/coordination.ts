@@ -64,9 +64,15 @@ export interface TaskDelivery {
   processedAt: string | null;
 }
 
-export const fetchCoordinationAgents = async (): Promise<CoordinationAgent[]> =>
+/** The presence read: agent rows plus whether the session window was cut short. */
+export interface CoordinationAgentsPayload {
+  agents: CoordinationAgent[];
+  sessionWindow: { truncated: boolean | null; limit: number | null };
+}
+
+export const fetchCoordinationAgents = async (): Promise<CoordinationAgentsPayload> =>
   withReconnect(() =>
-    requestJson<CoordinationAgent[]>('/api/coordination/agents', {
+    requestJson<CoordinationAgentsPayload>('/api/coordination/agents', {
       headers: writeHeaders(),
     }),
   );

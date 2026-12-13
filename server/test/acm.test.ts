@@ -118,11 +118,12 @@ describe('ACM presence', () => {
         headers: auth('tok-human'),
       });
       expect(live.statusCode).toBe(200);
-      const byName = new Map(
-        (live.json() as Array<{ name: string; presence: { state: string; lastActivityAt: string | null }; lastSeenAt: string | null }>).map(
-          (agent) => [agent.name, agent],
-        ),
-      );
+      const liveBody = live.json() as {
+        agents: Array<{ name: string; presence: { state: string; lastActivityAt: string | null }; lastSeenAt: string | null }>;
+        sessionWindow: { truncated: boolean | null; limit: number | null };
+      };
+      expect(liveBody.sessionWindow).toEqual({ truncated: false, limit: 300 });
+      const byName = new Map(liveBody.agents.map((agent) => [agent.name, agent]));
       expect(byName.get('dev')?.presence.state).toBe('live');
       expect(byName.get('dev')?.presence.lastActivityAt).toBe('2026-12-13T01:00:00.000Z');
       expect(byName.get('dev')?.lastSeenAt).toBe('2026-12-13T01:00:00.000Z');
@@ -136,9 +137,14 @@ describe('ACM presence', () => {
         headers: auth('tok-human'),
       });
       expect(unknown.statusCode).toBe(200);
-      for (const agent of unknown.json() as Array<{ presence: { state: string } }>) {
+      const unknownBody = unknown.json() as {
+        agents: Array<{ presence: { state: string } }>;
+        sessionWindow: { truncated: boolean | null; limit: number | null };
+      };
+      for (const agent of unknownBody.agents) {
         expect(agent.presence.state).toBe('unknown');
       }
+      expect(unknownBody.sessionWindow).toEqual({ truncated: null, limit: null });
     } finally {
       await app.close();
     }
@@ -164,7 +170,7 @@ describe('ACM presence', () => {
         headers: auth('tok-dev2'),
       });
       expect(scoped.statusCode).toBe(200);
-      const visible = scoped.json() as Array<{ name: string; project: string }>;
+      const visible = (scoped.json() as { agents: Array<{ name: string; project: string }> }).agents;
       expect(visible.every((agent) => agent.project === 'Second')).toBe(true);
       expect(visible.map((agent) => agent.name)).toContain('dev2');
 
@@ -173,12 +179,42 @@ describe('ACM presence', () => {
         url: '/api/coordination/agents',
         headers: auth('tok-dev'),
       });
-      const dev = (own.json() as Array<{ name: string; role: string | null; capabilities: string[]; workload: { openTasks: number; activeTasks: number } }>).find(
+      const dev = (own.json() as { agents: Array<{ name: string; role: string | null; capabilities: string[]; workload: { openTasks: number; activeTasks: number } }> }).agents.find(
         (agent) => agent.name === 'dev',
       )!;
       expect(dev.role).toBe('developer');
       expect(dev.capabilities).toEqual(['read', 'update', 'claim', 'move', 'comment']);
       expect(dev.workload).toEqual({ openTasks: 1, activeTasks: 1 });
+    } finally {
+      await app.close();
+    }
+  });
+
+  it('says when the session window was truncated and never reports an agent outside it as live', async () => {
+    const { app, fake } = await setupApp();
+    try {
+      await app.ready();
+      // The caps ended the read: only dev's session is in the window.
+      fake.sessionList = [{ id: 'ses_dev', updatedAt: '2026-12-13T01:00:00.000Z' }];
+      fake.sessionWindowTruncated = true;
+
+      const res = await app.inject({
+        method: 'GET',
+        url: '/api/coordination/agents',
+        headers: auth('tok-human'),
+      });
+      expect(res.statusCode).toBe(200);
+      const body = res.json() as {
+        agents: Array<{ name: string; presence: { state: string }; lastSeenAt: string | null }>;
+        sessionWindow: { truncated: boolean | null; limit: number | null };
+      };
+      expect(body.sessionWindow).toEqual({ truncated: true, limit: 300 });
+
+      const byName = new Map(body.agents.map((agent) => [agent.name, agent]));
+      expect(byName.get('dev')?.presence.state).toBe('live');
+      // Outside the truncated window: unavailable, never live, never a timestamp.
+      expect(byName.get('sm')?.presence.state).toBe('unavailable');
+      expect(byName.get('sm')?.lastSeenAt).toBeNull();
     } finally {
       await app.close();
     }

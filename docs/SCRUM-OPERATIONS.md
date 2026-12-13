@@ -245,8 +245,11 @@ prompts the assignee.
   116-130 ms, and the monitor then wrote nothing for ten consecutive intervals,
   where it previously wrote every minute. The monitor stays: a future line above
   500 ms reopens OPS-06 with evidence (checkpoints 8-10).
-- **Presence [gap]:** at most 300 sessions are read (three pages of 100); an
-  agent outside that window reads `unavailable` even if its session is alive.
+- **Presence [code]:** at most 300 sessions are read (three pages of 100). The
+  agents payload carries `sessionWindow: { truncated, limit }`, so a reader can
+  tell a capped window from a complete one; an agent outside the window reads
+  `unavailable` even if its session is alive, and `truncated` is null when
+  presence could not be read at all.
 - **Delivery visibility [gap]:** the derived `processed` state is not counted in
   the portfolio; the stored state can be `accepted`, `failed` or `acked`.
 - **Handoff and blockers:** implemented and covered by tests; not yet exercised

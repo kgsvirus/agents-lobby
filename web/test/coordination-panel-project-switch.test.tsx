@@ -20,7 +20,7 @@ const jsonResponse = (status: number, body: unknown): Response =>
 
 function stub(): void {
   const fetchMock = vi.fn(async (url: string) => {
-    if (url === '/api/coordination/agents') return jsonResponse(200, []);
+    if (url === '/api/coordination/agents') return jsonResponse(200, { agents: [], sessionWindow: { truncated: false, limit: 300 } });
     if (url.startsWith('/api/coordination/blockers')) return jsonResponse(200, []);
     if (url.startsWith('/api/coordination/history')) return jsonResponse(200, []);
     return jsonResponse(404, { error: { code: 'not_found', message: `unexpected ${url}` } });

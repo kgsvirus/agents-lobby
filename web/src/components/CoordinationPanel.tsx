@@ -101,7 +101,7 @@ export function CoordinationPanel({
     fetchCoordinationAgents()
       .then((next) => {
         if (live) {
-          setAgents(next);
+          setAgents(next.agents);
           setAgentsError('');
         }
       })

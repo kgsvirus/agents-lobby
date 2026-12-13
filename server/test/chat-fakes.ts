@@ -28,6 +28,8 @@ export interface FakeOpenCode {
   sessionList: FakeSessionSummary[];
   /** Non-null makes the session-list probe throw (presence = unknown). */
   sessionListError: string | null;
+  /** Whether the fake probe reports its window as cut short by the cap. */
+  sessionWindowTruncated: boolean;
   /** Configure prompt outcomes per session id: undefined = resolve; a code = reject. */
   readonly promptOutcome: Map<string, PortErrorCode>;
   /** Optional hook fired when a prompt starts (before it settles). */
@@ -53,6 +55,7 @@ export function fakeOpenCode(): FakeOpenCode {
   let promptGate: Promise<void> | undefined;
   let sessionList: FakeSessionSummary[] = [];
   let sessionListError: string | null = null;
+  let sessionWindowTruncated = false;
   const integration: OpenCodeIntegration = {
     events: {
       subscribe(h, r) {
@@ -74,7 +77,7 @@ export function fakeOpenCode(): FakeOpenCode {
     sessions: {
       async listSessions() {
         if (sessionListError !== null) throw new PortError('unavailable', sessionListError);
-        return sessionList;
+        return { sessions: sessionList, truncated: sessionWindowTruncated, limit: 300 };
       },
     },
   };
@@ -93,6 +96,12 @@ export function fakeOpenCode(): FakeOpenCode {
     },
     set sessionListError(value) {
       sessionListError = value;
+    },
+    get sessionWindowTruncated() {
+      return sessionWindowTruncated;
+    },
+    set sessionWindowTruncated(value: boolean) {
+      sessionWindowTruncated = value;
     },
     get onPrompt() {
       return onPrompt;
