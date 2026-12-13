@@ -232,7 +232,7 @@ describe('sprint retrospective', () => {
     }
   });
 
-  it('creates actions, changes status and protects deletion (T11)', async () => {
+  it('creates actions and changes status', async () => {
     const { app, config } = await setupApp();
     try {
       await app.ready();
@@ -263,7 +263,12 @@ describe('sprint retrospective', () => {
       expect(invalid.json().error.code).toBe('validation_error');
 
       const raw = direct(config);
-      expect(() => raw.prepare('DELETE FROM sprint_retro_actions WHERE id = ?').run(created.json().id)).toThrow();
+      // #8 / 0020: T11 no longer aborts a delete; the audited route is the
+      // deletion path (see the delete test below). The status update is what
+      // this test pins here.
+      expect(
+        raw.prepare('SELECT status FROM sprint_retro_actions WHERE id = ?').get(created.json().id),
+      ).toEqual({ status: 'in_progress' });
       raw.close();
 
       const listed = (await get(app, `/api/sprints/${id}/retro`)).json() as { actions: Array<Record<string, unknown>> };
@@ -305,6 +310,110 @@ describe('sprint retrospective', () => {
         after.prepare('SELECT backlog_item_id FROM sprint_retro_actions WHERE id = ?').get(action.id),
       ).toEqual({ backlog_item_id: linked.json().item.id });
       after.close();
+    } finally {
+      await app.close();
+    }
+  });
+
+  it('deletes an action, keeps its backlog item and publishes the deletion', async () => {
+    const { app, config } = await setupApp();
+    try {
+      await app.ready();
+      const id = await terminalSprint(app);
+      const review = await post(app, `/api/sprints/${id}/review`, reviewBody);
+      expect(review.statusCode).toBe(200);
+      const retro = await post(app, `/api/sprints/${id}/retro`, retroBody);
+      expect(retro.statusCode).toBe(200);
+      const published: Array<{ type: string; payload: unknown }> = [];
+      app.bus.subscribe((event) => {
+        if (event.type === 'sprint.retro_action.deleted') {
+          published.push({ type: event.type, payload: event.payload });
+        }
+      });
+
+      const action = (
+        await post(app, `/api/sprints/${id}/retro/actions`, { text: 'Add metrics', owner: 'qa' })
+      ).json() as { id: number };
+      const linked = await post(app, `/api/sprints/${id}/retro/actions/${action.id}/backlog`, {});
+      expect(linked.statusCode).toBe(200);
+      const itemId = linked.json().item.id as number;
+
+      const deleted = await app.inject({
+        method: 'DELETE',
+        url: `/api/sprints/${id}/retro/actions/${action.id}`,
+        headers: auth('tok-human'),
+      });
+      expect(deleted.statusCode).toBe(204);
+      expect(deleted.body).toBe('');
+
+      // The retro read no longer lists it; the records themselves are untouched
+      // and still protected (T6/T8), only the action rows may go.
+      const read = await get(app, `/api/sprints/${id}/retro`);
+      expect(read.statusCode).toBe(200);
+      expect(read.json().actions).toEqual([]);
+      expect(read.json().retro).toMatchObject({ id: retro.json().id, sprint_id: id, went_well: 'focus' });
+      const reviewRead = await get(app, `/api/sprints/${id}/review`);
+      expect(reviewRead.statusCode).toBe(200);
+      expect(reviewRead.json()).toMatchObject({ id: review.json().id, outcome: 'shipped' });
+
+      // The deletion is auditable on the event stream.
+      expect(published).toEqual([
+        {
+          type: 'sprint.retro_action.deleted',
+          payload: { sprintId: id, actionId: action.id, project: 'TaskFlow', actor: 'human' },
+        },
+      ]);
+
+      // The linked backlog item survives the action.
+      const backlog = (await get(app, '/api/backlog?project=TaskFlow')).json() as Array<{ id: number }>;
+      expect(backlog.some((item) => item.id === itemId)).toBe(true);
+
+      // The records stay immutable: only the action rows may go.
+      const raw = direct(config);
+      expect(raw.prepare('SELECT COUNT(*) AS n FROM sprint_retro_actions WHERE id = ?').get(action.id)).toEqual({ n: 0 });
+      expect(() => raw.prepare('DELETE FROM sprint_retrospectives WHERE id = ?').run(retro.json().id)).toThrow();
+      expect(() => raw.prepare('DELETE FROM sprint_reviews WHERE id = ?').run(review.json().id)).toThrow();
+      raw.close();
+    } finally {
+      await app.close();
+    }
+  });
+
+  it('refuses an action delete without plan, for the wrong sprint, an unknown action or a bad id', async () => {
+    const { app } = await setupApp();
+    try {
+      await app.ready();
+      const id = await terminalSprint(app);
+      const other = await terminalSprint(app);
+      const action = (
+        await post(app, `/api/sprints/${id}/retro/actions`, { text: 'Improve tests', owner: 'qa' })
+      ).json() as { id: number };
+      const del = (url: string, token = 'tok-human') =>
+        app.inject({ method: 'DELETE', url, headers: auth(token) });
+
+      const noPlan = await del(`/api/sprints/${id}/retro/actions/${action.id}`, 'tok-dev');
+      expect(noPlan.statusCode).toBe(403);
+      expect(noPlan.json().error.code).toBe('missing_capability');
+
+      const wrongSprint = await del(`/api/sprints/${other}/retro/actions/${action.id}`);
+      expect(wrongSprint.statusCode).toBe(404);
+      expect(wrongSprint.json().error.code).toBe('action_not_found');
+
+      const unknownAction = await del(`/api/sprints/${id}/retro/actions/9999`);
+      expect(unknownAction.statusCode).toBe(404);
+      expect(unknownAction.json().error.code).toBe('action_not_found');
+
+      const unknownSprint = await del('/api/sprints/9999/retro/actions/1');
+      expect(unknownSprint.statusCode).toBe(404);
+      expect(unknownSprint.json().error.code).toBe('sprint_not_found');
+
+      const badId = await del(`/api/sprints/${id}/retro/actions/not-a-number`);
+      expect(badId.statusCode).toBe(400);
+      expect(badId.json().error.code).toBe('validation_error');
+
+      // Every refusal left the action in place.
+      const read = (await get(app, `/api/sprints/${id}/retro`)).json() as { actions: Array<{ id: number }> };
+      expect(read.actions.map((entry) => entry.id)).toEqual([action.id]);
     } finally {
       await app.close();
     }

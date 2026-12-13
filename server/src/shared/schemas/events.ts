@@ -153,6 +153,14 @@ export const eventPayloadSchemas = {
     tier: z.number().int(),
     actor: z.string().min(1),
   }),
+  // #8: deleting a retrospective action is auditable here - the action row is
+  // gone, the deletion is the record.
+  'sprint.retro_action.deleted': z.object({
+    sprintId: z.number().int(),
+    actionId: z.number().int(),
+    project: z.string().min(1),
+    actor: z.string().min(1),
+  }),
 } as const satisfies Record<string, z.ZodType>;
 
 export type EventPayloads = typeof eventPayloadSchemas;

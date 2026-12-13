@@ -349,13 +349,15 @@ POST /api/sprints/:id/retro   { "went_well", "did_not_go_well" }
 
 POST  /api/sprints/:id/retro/actions          { "text", "owner" }
 PATCH /api/sprints/:id/retro/actions/:actionId   { "status": "open"|"in_progress"|"done"|"dropped" }
+DELETE /api/sprints/:id/retro/actions/:actionId   (no body)
 POST  /api/sprints/:id/retro/actions/:actionId/backlog   (no body)
 ```
 
 Only a **completed or cancelled** sprint accepts a review or retrospective
 (`409 sprint_not_terminal`); one each (`409 review_exists` / `409 retro_exists`).
-Actions are mutable and cannot be deleted; the backlog route turns an action into
-a backlog item.
+Actions are mutable and deletable: a delete answers `204`, is audited as a
+`sprint.retro_action.deleted` event, and leaves any backlog item the action
+produced in place. The backlog route turns an action into a backlog item.
 
 ## Coordination (ACM)
 
@@ -527,6 +529,7 @@ task.dependency_added  task.dependency_removed  task.dependency_changed
 task.delivery.accepted  task.delivery.failed  task.delivery.acked
 task.handoff.requested  task.handoff.accepted  task.handoff.declined
 task.blocker.raised  task.blocker.resolved  task.blocker.escalated
+sprint.retro_action.deleted
 ```
 
 The event stream is **not** membership-scoped. Do not put project-confidential

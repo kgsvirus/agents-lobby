@@ -158,8 +158,11 @@ describe('migration 0015 - reviews and approvals', () => {
     );
     expect(tableSql(db, 'sprint_reviews')).toContain("json_type");
     expect(triggers(db)).toEqual(
-      expect.arrayContaining(['T6_reviews', 'T6_retros', 'T8_reviews', 'T8_retros', 'T11_retro_actions']),
+      expect.arrayContaining(['T6_reviews', 'T6_retros', 'T8_reviews', 'T8_retros']),
     );
+    // #8 / 0020: T11 aborted every action delete; the audited route replaced
+    // it, so the full chain no longer carries the trigger.
+    expect(triggers(db)).not.toContain('T11_retro_actions');
     db.prepare("INSERT INTO sprints (id, project_id, number, name, status, created_by, created_at, updated_at) VALUES (1, 1, 1, 'S', 'completed', 'human', 't', 't')").run();
     expect(() =>
       db
@@ -184,7 +187,9 @@ describe('migration 0015 - reviews and approvals', () => {
         )
         .run(),
     ).not.toThrow();
-    expect(() => db.prepare('DELETE FROM sprint_retro_actions WHERE id = 1').run()).toThrow();
+    // #8 / 0020: T11 is dropped - actions are deleted through the route, which
+    // publishes sprint.retro_action.deleted; the store-level abort is gone.
+    expect(() => db.prepare('DELETE FROM sprint_retro_actions WHERE id = 1').run()).not.toThrow();
     db.close();
   });
 

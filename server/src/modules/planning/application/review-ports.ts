@@ -46,6 +46,7 @@ export interface ReviewStore {
   findAction(sprintId: number, actionId: number): RetroActionRecord | null;
   insertAction(input: NewRetroAction): RetroActionRecord;
   setActionStatus(sprintId: number, actionId: number, status: RetroActionStatus): void;
+  deleteAction(sprintId: number, actionId: number): boolean;
   linkAction(sprintId: number, actionId: number, backlogItemId: number): void;
   roles(): Record<string, readonly Capability[]>;
 }

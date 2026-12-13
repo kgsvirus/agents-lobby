@@ -91,7 +91,10 @@ work on it.
   Readiness is rechecked at start: an item done or dropped after it was scheduled
   refuses the start `sprint_items_not_ready` and the sprint stays `planned`.
 - **[code]** Terminal sprints accept one immutable review and one retrospective;
-  retrospective actions carry an owner and a status and cannot be deleted.
+  retrospective actions carry an owner and a status and may be deleted; the
+  deletion is audited on the event stream as `sprint.retro_action.deleted`, and
+  a backlog item the action produced stays. The records themselves stay
+  immutable.
 - **[policy]** Sprint review and retrospective are mandatory for every completed
   sprint. Dates are planned; actual start/end are timestamps. Carryover is
   recorded, never invented.

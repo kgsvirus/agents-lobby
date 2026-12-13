@@ -317,6 +317,7 @@ export function buildApp(config: AppConfig, options: BuildAppOptions = {}): Fast
     sprints,
     backlog,
     isKnownPrincipal,
+    bus,
   });
   app.register(reviewRoutes, {
     service: reviewService,

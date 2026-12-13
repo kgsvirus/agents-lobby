@@ -158,6 +158,12 @@ export function reviewRoutes(app: FastifyInstance, opts: ReviewRoutesOptions): v
     return actionView(await opts.service.setActionStatus(request.caller!, id, actionId, body.status));
   });
 
+  app.delete('/api/sprints/:id/retro/actions/:actionId', { preHandler }, async (request, reply) => {
+    const { id, actionId } = actionParamsSchema.parse(request.params);
+    await opts.service.deleteAction(request.caller!, id, actionId);
+    return reply.status(204).send();
+  });
+
   app.post('/api/sprints/:id/retro/actions/:actionId/backlog', { preHandler }, async (request) => {
     const { id, actionId } = actionParamsSchema.parse(request.params);
     const result = await opts.service.linkActionToBacklog(request.caller!, id, actionId);

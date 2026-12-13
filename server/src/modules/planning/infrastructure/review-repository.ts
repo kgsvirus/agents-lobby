@@ -42,6 +42,7 @@ export class ReviewRepository implements ReviewStore {
   readonly #actionStmt: Database.Statement;
   readonly #insertActionStmt: Database.Statement;
   readonly #setStatusStmt: Database.Statement;
+  readonly #deleteActionStmt: Database.Statement;
   readonly #linkStmt: Database.Statement;
   readonly #rolesStmt: Database.Statement;
 
@@ -79,6 +80,11 @@ export class ReviewRepository implements ReviewStore {
     this.#linkStmt = db.prepare(
       `UPDATE sprint_retro_actions SET backlog_item_id = ?, updated_at = ?
        WHERE sprint_id = ? AND id = ? AND backlog_item_id IS NULL`,
+    );
+    // T11 used to abort this at the store; the audit is the event the service
+    // publishes with the delete (#8). A linked backlog item is untouched.
+    this.#deleteActionStmt = db.prepare(
+      'DELETE FROM sprint_retro_actions WHERE sprint_id = ? AND id = ?',
     );
     this.#rolesStmt = db.prepare('SELECT role, capability FROM role_permissions ORDER BY rowid');
   }
@@ -152,6 +158,11 @@ export class ReviewRepository implements ReviewStore {
 
   linkAction(sprintId: number, actionId: number, backlogItemId: number): void {
     this.#linkStmt.run(backlogItemId, new Date().toISOString(), sprintId, actionId);
+  }
+
+  /** False when the row was already gone; the service reports the 404. */
+  deleteAction(sprintId: number, actionId: number): boolean {
+    return this.#deleteActionStmt.run(sprintId, actionId).changes === 1;
   }
 
   roles(): Record<string, readonly Capability[]> {

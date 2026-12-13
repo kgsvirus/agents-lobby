@@ -4,6 +4,7 @@
 // once (T6/T8 enforce immutability). Actions may change after the sprint ends
 // and may become a backlog item exactly once, in one transaction.
 import { AppError } from '../../../shared/errors/index.js';
+import type { EventBus } from '../../../infrastructure/events/bus.js';
 import type { Capability } from '../../tasks/domain/capabilities.js';
 import {
   requireCapability,
@@ -40,6 +41,8 @@ export interface ReviewServiceDeps {
   /** The backlog creator joins this module's transaction. */
   readonly backlog: { create(input: NewBacklogItem): BacklogItemRecord };
   readonly isKnownPrincipal: (name: string) => boolean;
+  /** #8: a deleted action is audited by an event, not by the row. */
+  readonly bus: Pick<EventBus, 'transaction'>;
 }
 
 export class ReviewService {
@@ -47,12 +50,14 @@ export class ReviewService {
   readonly #sprints: ReviewServiceDeps['sprints'];
   readonly #backlog: ReviewServiceDeps['backlog'];
   readonly #isKnownPrincipal: ReviewServiceDeps['isKnownPrincipal'];
+  readonly #bus: ReviewServiceDeps['bus'];
 
   constructor(deps: ReviewServiceDeps) {
     this.#store = deps.store;
     this.#sprints = deps.sprints;
     this.#backlog = deps.backlog;
     this.#isKnownPrincipal = deps.isKnownPrincipal;
+    this.#bus = deps.bus;
   }
 
   async getReview(caller: Caller, sprintId: number): Promise<SprintReviewRecord | null> {
@@ -184,6 +189,30 @@ export class ReviewService {
     }
     this.#store.setActionStatus(sprintId, actionId, status);
     return this.#store.findAction(sprintId, actionId)!;
+  }
+
+  /** #8: the row goes, the deletion stays auditable as an event. Guarded
+   *  exactly like the other action writes (plan + membership). */
+  async deleteAction(caller: Caller, sprintId: number, actionId: number): Promise<void> {
+    this.#require(caller, 'plan');
+    const sprint = this.#sprintOr404(sprintId);
+    requireProjectAccess(caller, sprint.project);
+    if (this.#store.findAction(sprintId, actionId) === null) {
+      throw new AppError(404, 'action_not_found', `action ${actionId} not found`);
+    }
+    this.#write(() =>
+      this.#bus.transaction((persist) => {
+        if (!this.#store.deleteAction(sprintId, actionId)) {
+          throw new AppError(404, 'action_not_found', `action ${actionId} not found`);
+        }
+        persist('sprint.retro_action.deleted', {
+          sprintId,
+          actionId,
+          project: sprint.project,
+          actor: caller.name,
+        });
+      }),
+    );
   }
 
   /** Create the backlog item and link it in one transaction; only once. */
