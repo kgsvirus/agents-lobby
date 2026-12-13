@@ -163,6 +163,27 @@ export class SprintService {
         // N-15: close memberships first (T2 aborts them once the sprint is
         // terminal), then write the terminal state.
         const open = this.#store.openItems(id);
+        // An item whose linked tasks are all Done is eligible for done; closing
+        // the sprint with it still open/ready would record a false carry.
+        const notDone = open
+          .filter(
+            (membership) =>
+              (membership.itemStatus === 'open' || membership.itemStatus === 'ready') &&
+              membership.linkedTaskCount > 0 &&
+              membership.linkedTaskDoneCount === membership.linkedTaskCount,
+          )
+          .map((membership) => membership.itemNumber)
+          .sort((a, b) => a - b);
+        if (notDone.length > 0) {
+          throw new AppError(
+            409,
+            'sprint_items_not_done',
+            `mark these scheduled items done or dropped before completing: ${notDone
+              .map((number) => `#${number}`)
+              .join(', ')}`,
+            { item_numbers: notDone },
+          );
+        }
         const outcomes = new Map<number, Outcome>();
         for (const membership of open) {
           // Classify by the item's stored state: done -> completed, dropped ->

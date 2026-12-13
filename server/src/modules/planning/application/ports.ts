@@ -73,12 +73,16 @@ export interface SprintPatch {
   endDate?: string | null;
 }
 
-/** An open membership row plus the scheduled item's stored status; completion
- *  decides `completed` vs `carried` from it. */
+/** An open membership row plus the scheduled item's stored status and its
+ *  linked-task counts; completion decides `completed` vs `carried` from the
+ *  status and refuses a false carry when every linked task is Done. */
 export interface OpenSprintItem {
   membershipId: number;
   backlogItemId: number;
   itemStatus: string;
+  itemNumber: number;
+  linkedTaskCount: number;
+  linkedTaskDoneCount: number;
 }
 
 export interface SprintStore {
