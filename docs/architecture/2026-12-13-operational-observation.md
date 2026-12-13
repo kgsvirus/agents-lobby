@@ -347,3 +347,31 @@ tolerance (a deliberate reliability trade-off), and remains an owner decision.
   timestamp immediately after the diagnostics line. A short interval with a
   large max means the loop was blocked; a long interval with a large max means
   the process was throttled. OPS-06 stays open until that is separated.
+
+## Checkpoint 9: 2026-12-13 10:30 +08 (OPS-06 separated and traced, sprint #2)
+
+- The interval field settled the question checkpoint 8 left open. On pid 28112:
+
+  ```
+  max=6845ms p99=19ms p50=16ms interval=60011ms
+  max=6291ms p99=16ms p50=16ms interval=60003ms
+  ```
+
+  The timer fired on time (60.011 s, 60.003 s) while the loop maximum inside the
+  interval was 6.3-6.8 s. A throttled process would delay the interval; it did
+  not. The main thread was blocked, once per minute, for about 6.3-6.8 s.
+- Cause, traced by the product-architect agent and verified by independent QA:
+  the 60 s coordination reconcile sweep (`server/src/app.ts:468`) runs two
+  synchronous phases on the main thread. `reconstructMissing` lists every
+  message with no limit and calls `listByMessage` + `refreshMessageProjection`
+  per message, and `coordination_deliveries` has no `message_id` index, so each
+  call is a full scan (O(messages x deliveries) per minute).
+  `correlateSessionRows` opens the OpenCode database read-only per call.
+  Correlation check: diagnostics lines appear in the minutes when a new message
+  exists and are absent in minutes without one.
+- Remediation is task #14 (message_id index, set-based reconstruction, one
+  OpenCode open per sweep, phase timings first). OPS-06 stays open until that
+  lands and the lag drops; no timeout, health check or restart was weakened.
+- Sprint #2 evidence and its disclosed process error (sprint completed before the
+  items were marked done, so its outcome row reads 0 completed / 3 carried):
+  `2026-12-13-sprint-2-record.md`.
