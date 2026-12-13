@@ -239,6 +239,102 @@ describe('ACM delivery and ack', () => {
     }
   });
 
+  it('prefixes the prompt with the human sender and names the project scrum-master', async () => {
+    const { app, fake } = await setupApp();
+    try {
+      await app.ready();
+      const id = await createTask(app, { assignee: 'dev' });
+      const res = await app.inject({
+        method: 'POST',
+        url: `/api/tasks/${id}/deliver`,
+        headers: auth('tok-human'),
+        payload: { note: 'please start now' },
+      });
+      expect(res.statusCode).toBe(200);
+
+      const text = fake.promptCalls[0]?.text ?? '';
+      expect(text.startsWith(`Human: Deliver task #${id}:`)).toBe(true);
+      expect(text).toContain('Human note: please start now');
+      expect(text).not.toContain('Coordinator note');
+      expect(text).toContain('Reply in the lobby to sm (scrum-master) with your progress.');
+    } finally {
+      await app.close();
+    }
+  });
+
+  it('prefixes the prompt with the boss sender and labels its note', async () => {
+    const { app, fake } = await setupApp();
+    try {
+      await app.ready();
+      const id = await createTask(app, { assignee: 'dev' });
+      const res = await app.inject({
+        method: 'POST',
+        url: `/api/tasks/${id}/deliver`,
+        headers: auth('tok-boss'),
+        payload: { note: 'ship it today' },
+      });
+      expect(res.statusCode).toBe(200);
+
+      const text = fake.promptCalls[0]?.text ?? '';
+      expect(text.startsWith(`Boss: Deliver task #${id}:`)).toBe(true);
+      expect(text).toContain('Boss note: ship it today');
+      expect(text).toContain('Reply in the lobby to sm (scrum-master) with your progress.');
+    } finally {
+      await app.close();
+    }
+  });
+
+  it('falls back to the coordinator when the project has no scrum-master', async () => {
+    const { app, config, fake } = await setupApp();
+    try {
+      await app.ready();
+      writeFileSync(
+        config.registryPath,
+        JSON.stringify({ ...REGISTRY, agents: REGISTRY.agents.filter((agent) => agent.name !== 'sm') }),
+      );
+      const id = await createTask(app, { assignee: 'dev' });
+      const res = await app.inject({
+        method: 'POST',
+        url: `/api/tasks/${id}/deliver`,
+        headers: auth('tok-human'),
+        payload: {},
+      });
+      expect(res.statusCode).toBe(200);
+      expect(fake.promptCalls[0]?.text ?? '').toContain(
+        'Reply in the lobby to coord (coordinator) with your progress.',
+      );
+    } finally {
+      await app.close();
+    }
+  });
+
+  it('falls back to boss when the project has neither scrum-master nor coordinator', async () => {
+    const { app, config, fake } = await setupApp();
+    try {
+      await app.ready();
+      writeFileSync(
+        config.registryPath,
+        JSON.stringify({
+          ...REGISTRY,
+          agents: REGISTRY.agents.filter((agent) => agent.name !== 'sm' && agent.name !== 'coord'),
+        }),
+      );
+      const id = await createTask(app, { assignee: 'dev' });
+      const res = await app.inject({
+        method: 'POST',
+        url: `/api/tasks/${id}/deliver`,
+        headers: auth('tok-human'),
+        payload: {},
+      });
+      expect(res.statusCode).toBe(200);
+      expect(fake.promptCalls[0]?.text ?? '').toContain(
+        'Reply in the lobby to boss with your progress.',
+      );
+    } finally {
+      await app.close();
+    }
+  });
+
   it('records a failed delivery when the prompt port refuses, and still writes the row', async () => {
     const { app, fake } = await setupApp();
     try {

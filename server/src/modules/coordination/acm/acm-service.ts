@@ -106,9 +106,31 @@ function text(value: string, label: string): string {
   return trimmed;
 }
 
-function composeDeliveryPrompt(task: TaskRecord, note: string | null): string {
+function senderLabel(caller: Caller): string {
+  if (caller.kind === 'human') return 'Human';
+  if (caller.kind === 'boss') return 'Boss';
+  return `Peer ${caller.name}`;
+}
+
+/** The agent a delivered task reports back to: the project's scrum-master,
+ *  else its coordinator, else the boss. */
+function reportingRecipient(registry: RegistrySnapshot, project: string): string {
+  const agents = registry.agents.filter((agent) => agent.project === project);
+  const scrumMaster = agents.find((agent) => agent.role === 'scrum-master');
+  if (scrumMaster !== undefined) return `${scrumMaster.name} (scrum-master)`;
+  const coordinator = agents.find((agent) => agent.role === 'coordinator');
+  if (coordinator !== undefined) return `${coordinator.name} (coordinator)`;
+  return 'boss';
+}
+
+function composeDeliveryPrompt(
+  task: TaskRecord,
+  note: string | null,
+  sender: string,
+  reportTo: string,
+): string {
   const lines = [
-    `Deliver task #${task.id}: ${task.title}`,
+    `${sender}: Deliver task #${task.id}: ${task.title}`,
     `Project: ${task.project}`,
     `Status: ${task.status}`,
     '',
@@ -118,9 +140,9 @@ function composeDeliveryPrompt(task: TaskRecord, note: string | null): string {
     `Implementation ref: ${task.implementationRef ?? '(none)'}`,
   ];
   if (note !== null) {
-    lines.push('', `Coordinator note: ${note}`);
+    lines.push('', `${sender} note: ${note}`);
   }
-  lines.push('', 'This task is now assigned to you. Reply in the lobby with your progress.');
+  lines.push('', `This task is now assigned to you. Reply in the lobby to ${reportTo} with your progress.`);
   return lines.join('\n');
 }
 
@@ -235,7 +257,15 @@ export class AcmService {
       error = `assignee ${task.assignee} has no registered session`;
     } else {
       try {
-        await this.#prompts.prompt(session, composeDeliveryPrompt(task, note));
+        await this.#prompts.prompt(
+          session,
+          composeDeliveryPrompt(
+            task,
+            note,
+            senderLabel(caller),
+            reportingRecipient(this.#registry(), task.project),
+          ),
+        );
       } catch (err) {
         state = 'failed';
         error = err instanceof Error ? err.message : String(err);
