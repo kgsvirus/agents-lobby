@@ -375,3 +375,21 @@ tolerance (a deliberate reliability trade-off), and remains an owner decision.
 - Sprint #2 evidence and its disclosed process error (sprint completed before the
   items were marked done, so its outcome row reads 0 completed / 3 carried):
   `2026-12-13-sprint-2-record.md`.
+
+## Checkpoint 10: 2026-12-13 11:05 +08 (OPS-06 resolved, sprint #3)
+
+- The reconcile sweep was de-blocked and deployed as `12fe263` (migration 0018,
+  `idx_coord_message`). Measured on a real-database copy: 6719-7092 ms before,
+  116-130 ms after. `EXPLAIN` uses the new index.
+- After the deploy the monitor wrote zero diagnostics lines across ten
+  consecutive 60 s intervals with 64 requests. Before the fix the same monitor
+  wrote a line every minute at 6.3-6.7 s. Silence means no interval reached the
+  500 ms threshold.
+- Falsifier for silence-as-evidence: the monitor code is unchanged from the build
+  that emitted lines, it is unit-tested, and the process was restarted from the
+  merged commit on the same host. Same code, different behaviour.
+- OPS-06 is resolved: the block is gone and its cause (per-message scans with no
+  message_id index, plus a per-call OpenCode connection) is fixed. The monitor
+  stays in place; a future line above 500 ms reopens the question with evidence.
+- Sprint #3 record, including the boss merge-order mistake and the human-token
+  attribution: `2026-12-13-sprint-3-record.md`.

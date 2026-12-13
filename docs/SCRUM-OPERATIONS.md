@@ -219,12 +219,14 @@ work on it.
   with server event-loop blocking, but the root cause is unconfirmed. From
   2026-12-13 the server logs event-loop lag once per minute when it crosses
   500 ms, and the supervisor logs each failed readiness probe with its duration
-  and error. Readings with the interval duration show the timer firing on time while the
-  loop is blocked 6.3-6.8 s, so the main thread blocks rather than the process
-  being throttled. The cause is traced to the 60 s coordination reconcile sweep
-  (a missing `message_id` index and a per-message loop on the main thread) and
-  the fix is open as task #14; OPS-06 stays open until the lag drops
-  (checkpoints 8 and 9 in the operational observation record).
+  and error. Readings with the interval duration showed the timer firing on time while the
+  loop blocked 6.3-6.8 s, so the main thread blocked rather than the process
+  being throttled. The cause was the 60 s coordination reconcile sweep: a
+  per-message loop with no `message_id` index, and an OpenCode connection per
+  call. **Fixed 2026-12-13** (`12fe263`, migration 0018): measured 6719-7092 ms to
+  116-130 ms, and the monitor then wrote nothing for ten consecutive intervals,
+  where it previously wrote every minute. The monitor stays: a future line above
+  500 ms reopens OPS-06 with evidence (checkpoints 8-10).
 - **Presence [gap]:** at most 300 sessions are read (three pages of 100); an
   agent outside that window reads `unavailable` even if its session is alive.
 - **Delivery visibility [gap]:** the derived `processed` state is not counted in
