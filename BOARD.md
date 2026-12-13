@@ -275,7 +275,7 @@ Item statuses: `open` -> `ready` -> `done`, or `dropped` (and back to `open` by
 reopen). Types: `feature`, `bug`, `chore`, `research`.
 
 ```
-GET   /api/backlog?project=<name>[&status=][&type=][&after_position=][&after_id=][&limit=1..100]
+GET   /api/backlog?project=<name>[&status=][&type=][&after_position=][&after_id=][&limit=1..100][&sort=newest|oldest][&after_created_at=]
 POST  /api/backlog   { "project", "title", "type", "description"?, "acceptance_criteria"?, "estimate"? }
 PATCH /api/backlog/:id   (title, description, type, estimate, acceptance_criteria)
 POST  /api/backlog/:id/move   { "after_id": <id|null> }     (reorder)
@@ -302,6 +302,13 @@ POST  /api/backlog/:id/reopen     (no body)
 - `reopen` returns a done or dropped item to open; it is refused for a ready
   item (`409 status_conflict`) and for an item still scheduled in a sprint
   (`409 item_scheduled`).
+- **Order and paging.** Without `sort` a list is `position ASC` and pages on
+  `after_position` (or `after_id` as its anchor) - the pre-sort behaviour,
+  unchanged. `sort=newest|oldest` orders by `created_at` and pages on the
+  `(created_at, id)` **pair**: send `after_created_at` and `after_id`
+  together. The pair makes a tie on `created_at` deterministic - the id breaks
+  it in the sort direction - so paging never repeats or skips a row. `limit`
+  stays 1..100.
 - Items are per project: a backlog list never crosses projects.
 
 ## Sprints

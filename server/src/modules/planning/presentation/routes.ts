@@ -12,14 +12,37 @@ const idParamsSchema = z.object({
   id: z.coerce.number().int().positive(),
 });
 
-const listQuerySchema = z.object({
-  project: z.string().min(1),
-  status: z.enum(ITEM_STATUSES).optional(),
-  type: z.enum(ITEM_TYPES).optional(),
-  after_position: z.coerce.number().int().positive().optional(),
-  after_id: z.coerce.number().int().positive().optional(),
-  limit: z.coerce.number().int().min(1).max(100).optional(),
-});
+const listQuerySchema = z
+  .object({
+    project: z.string().min(1),
+    status: z.enum(ITEM_STATUSES).optional(),
+    type: z.enum(ITEM_TYPES).optional(),
+    after_position: z.coerce.number().int().positive().optional(),
+    after_id: z.coerce.number().int().positive().optional(),
+    limit: z.coerce.number().int().min(1).max(100).optional(),
+    /** Created-at order; absent keeps position ASC and the old cursor. */
+    sort: z.enum(['newest', 'oldest']).optional(),
+    /** The created_at half of the (created_at, id) cursor; paired with after_id. */
+    after_created_at: z.string().min(1).optional(),
+  })
+  .superRefine((value, ctx) => {
+    // Additive: a caller that sends no sort is untouched by these rules.
+    if (value.sort === undefined) return;
+    if (value.after_position !== undefined) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['after_position'],
+        message: 'after_position is only valid without sort',
+      });
+    }
+    if ((value.after_created_at === undefined) !== (value.after_id === undefined)) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['after_created_at'],
+        message: 'after_created_at and after_id must be sent together',
+      });
+    }
+  });
 
 const createBodySchema = z.object({
   project: z.string().min(1),
@@ -106,6 +129,8 @@ export function planningRoutes(app: FastifyInstance, opts: PlanningRoutesOptions
     if (query.after_position !== undefined) filter.afterPosition = query.after_position;
     if (query.after_id !== undefined) filter.afterId = query.after_id;
     if (query.limit !== undefined) filter.limit = query.limit;
+    if (query.sort !== undefined) filter.sort = query.sort;
+    if (query.after_created_at !== undefined) filter.afterCreatedAt = query.after_created_at;
     return (await opts.service.list(request.caller!, filter)).map(toView);
   });
 

@@ -51,6 +51,17 @@ export interface BacklogFilter {
   limit: number;
 }
 
+/** Created-at keyset cursor: the (created_at, id) pair in the sort direction. */
+export interface BacklogCreatedFilter {
+  project: string;
+  status?: ItemStatus;
+  type?: ItemType;
+  afterCreatedAt?: string;
+  afterId?: number;
+  order: 'newest' | 'oldest';
+  limit: number;
+}
+
 /** A terminal-only guard for the links the completion gate reads. */
 export interface LinkedTaskStatus {
   status: string;

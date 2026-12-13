@@ -682,6 +682,112 @@ describe('backlog - item lifecycle', () => {
     }
   });
 
+  it('pages newest and oldest with a (created_at, id) cursor over rows sharing a timestamp', async () => {
+    const { app, config } = await setupApp();
+    try {
+      await app.ready();
+      const created = [];
+      for (let index = 1; index <= 4; index += 1) {
+        created.push(await create(app, { title: `tie ${index}` }));
+      }
+      // Force one shared created_at: created_at alone would repeat or skip rows.
+      const raw = new Database(config.dbPath);
+      raw
+        .prepare('UPDATE backlog_items SET created_at = ?')
+        .run('2026-12-01T00:00:00.000Z');
+      raw.close();
+      const tie = '2026-12-01T00:00:00.000Z';
+      const list = async (query: string): Promise<number[]> => {
+        const res = await app.inject({
+          method: 'GET',
+          url: `/api/backlog?project=TaskFlow&${query}`,
+          headers: auth('tok-human'),
+        });
+        expect(res.statusCode).toBe(200);
+        return (res.json() as Item[]).map((item) => item.id);
+      };
+
+      // Newest: created_at DESC, id DESC - the higher id wins the tie.
+      expect(await list('sort=newest&limit=2')).toEqual([created[3]!.id, created[2]!.id]);
+      const newestNext = await list(
+        `sort=newest&limit=2&after_created_at=${encodeURIComponent(tie)}&after_id=${created[2]!.id}`,
+      );
+      expect(newestNext).toEqual([created[1]!.id, created[0]!.id]);
+
+      // Oldest: ASC, id ASC, and its cursor pages forward without a gap.
+      expect(await list('sort=oldest&limit=2')).toEqual([created[0]!.id, created[1]!.id]);
+      const oldestNext = await list(
+        `sort=oldest&limit=2&after_created_at=${encodeURIComponent(tie)}&after_id=${created[1]!.id}`,
+      );
+      expect(oldestNext).toEqual([created[2]!.id, created[3]!.id]);
+
+      // The pair is required together, and the old position cursor cannot
+      // silently mix with the new order.
+      for (const query of [
+        `sort=newest&after_id=${created[0]!.id}`,
+        `sort=newest&after_created_at=${encodeURIComponent(tie)}`,
+        'sort=newest&after_position=1',
+      ]) {
+        const res = await app.inject({
+          method: 'GET',
+          url: `/api/backlog?project=TaskFlow&${query}`,
+          headers: auth('tok-human'),
+        });
+        expect(res.statusCode).toBe(400);
+        expect(res.json().error.code).toBe('validation_error');
+      }
+    } finally {
+      await app.close();
+    }
+  });
+
+  it("returns today's response when no new parameter is sent", async () => {
+    const { app } = await setupApp();
+    try {
+      await app.ready();
+      const first = await create(app, { title: 'one' });
+      const second = await create(app, { title: 'two' });
+      const third = await create(app, { title: 'three' });
+
+      const plain = await app.inject({
+        method: 'GET',
+        url: '/api/backlog?project=TaskFlow',
+        headers: auth('tok-human'),
+      });
+      expect(plain.statusCode).toBe(200);
+      const items = plain.json() as Item[];
+      // Today's shape (a bare array) and order (position ASC).
+      expect(Array.isArray(items)).toBe(true);
+      expect(items.map((item) => item.id)).toEqual([first.id, second.id, third.id]);
+      expect(items.map((item) => item.position)).toEqual([1, 2, 3]);
+
+      // Byte-for-byte: the no-parameter call equals the explicit default window.
+      const explicit = await app.inject({
+        method: 'GET',
+        url: '/api/backlog?project=TaskFlow&limit=25',
+        headers: auth('tok-human'),
+      });
+      expect(explicit.statusCode).toBe(200);
+      expect(items).toEqual(explicit.json() as Item[]);
+
+      // The old position cursor and the filters behave exactly as before.
+      const afterPosition = await app.inject({
+        method: 'GET',
+        url: '/api/backlog?project=TaskFlow&after_position=2',
+        headers: auth('tok-human'),
+      });
+      expect((afterPosition.json() as Item[]).map((item) => item.id)).toEqual([third.id]);
+      const openOnly = await app.inject({
+        method: 'GET',
+        url: '/api/backlog?project=TaskFlow&status=open&limit=2',
+        headers: auth('tok-human'),
+      });
+      expect((openOnly.json() as Item[]).map((item) => item.id)).toEqual([first.id, second.id]);
+    } finally {
+      await app.close();
+    }
+  });
+
   it('drops from open or ready, stores dropped_at, and is idempotent', async () => {
     const { app, config } = await setupApp();
     try {

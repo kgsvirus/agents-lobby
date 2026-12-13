@@ -78,7 +78,7 @@ function stubFetch(
     const handled = overrides(url, init);
     if (handled !== null) return handled;
     if (url === '/api/tasks?project=TaskFlow') return jsonResponse(200, []);
-    if (url === '/api/backlog?project=TaskFlow') return jsonResponse(200, ITEMS);
+    if (url.startsWith('/api/backlog?project=TaskFlow')) return jsonResponse(200, ITEMS);
     if (url === '/api/planning/meta') {
       return jsonResponse(200, {
         types: ['feature', 'bug', 'chore', 'research'],
@@ -110,7 +110,9 @@ const renderDetail = (capabilities: string[]) =>
 async function openPanel(capabilities: string[]): Promise<HTMLElement> {
   renderDetail(capabilities);
   const panel = await screen.findByRole('region', { name: 'Backlog' });
-  await waitFor(() => expect(within(panel).getByText('#1 First')).toBeTruthy());
+  // Every test's stub answers with at least one row.
+  const list = await within(panel).findByRole('region', { name: 'Backlog items' });
+  await waitFor(() => expect(within(list).getAllByRole('listitem').length).toBeGreaterThan(0));
   return panel;
 }
 
@@ -205,5 +207,190 @@ describe('Backlog panel', () => {
       const move = fetchMock.mock.calls.find(([url]) => String(url) === '/api/backlog/2/move');
       expect(JSON.parse(String(move?.[1]?.body))).toEqual({ after_id: null });
     });
+  });
+
+  it('pages with a keyset cursor and returns to page 1 on a page-size change', async () => {
+    const rows = Array.from({ length: 30 }, (_, index) =>
+      item({
+        id: index + 1,
+        number: index + 1,
+        position: index + 1,
+        title: `Item ${index + 1}`,
+        created_at: new Date(Date.UTC(2026, 11, 10, 0, 0, 0) - index * 60_000).toISOString(),
+      }),
+    );
+    const requested: string[] = [];
+    stubFetch((url) => {
+      if (!url.startsWith('/api/backlog?project=TaskFlow')) return null;
+      requested.push(url);
+      const parsed = new URL(url, 'http://lobby');
+      const sort = parsed.searchParams.get('sort') ?? 'newest';
+      const limit = Number(parsed.searchParams.get('limit') ?? '25');
+      const afterId = parsed.searchParams.get('after_id');
+      const ordered =
+        sort === 'oldest'
+          ? [...rows].sort((a, b) => a.created_at.localeCompare(b.created_at) || a.id - b.id)
+          : [...rows].sort((a, b) => b.created_at.localeCompare(a.created_at) || b.id - a.id);
+      const start =
+        afterId === null ? 0 : ordered.findIndex((row) => row.id === Number(afterId)) + 1;
+      return jsonResponse(200, ordered.slice(start, start + limit));
+    });
+
+    const panel = await openPanel(['read']);
+    const list = within(panel).getByRole('region', { name: 'Backlog items' });
+    await waitFor(() => expect(within(list).getAllByRole('listitem')).toHaveLength(20));
+    // Newest first by default, page 1, default size 20.
+    expect((within(panel).getByLabelText('Items per page 20') as HTMLInputElement).checked).toBe(
+      true,
+    );
+    expect(within(list).getAllByRole('listitem')[0]?.textContent).toContain('Item 1');
+    expect(within(panel).getByText('Page 1')).toBeTruthy();
+    expect(
+      (within(panel).getByRole('button', { name: 'Previous backlog page' }) as HTMLButtonElement)
+        .disabled,
+    ).toBe(true);
+
+    fireEvent.click(within(panel).getByRole('button', { name: 'Next backlog page' }));
+    await waitFor(() => expect(within(list).getAllByRole('listitem')).toHaveLength(10));
+    const nextRequest = requested.at(-1)!;
+    const nextUrl = new URL(nextRequest, 'http://lobby');
+    expect(nextUrl.searchParams.get('sort')).toBe('newest');
+    expect(nextUrl.searchParams.get('limit')).toBe('20');
+    // The cursor is the (created_at, id) PAIR of the previous page's last row.
+    expect(nextUrl.searchParams.get('after_part')).toBeNull();
+    expect(nextUrl.searchParams.get('after_id')).toBe('20');
+    expect(nextUrl.searchParams.get('after_created_at')).toBe(rows[19]?.created_at);
+    expect(within(panel).getByText('Page 2')).toBeTruthy();
+    expect(
+      (within(panel).getByRole('button', { name: 'Next backlog page' }) as HTMLButtonElement)
+        .disabled,
+    ).toBe(true);
+
+    fireEvent.click(within(panel).getByRole('button', { name: 'Previous backlog page' }));
+    await waitFor(() => expect(within(list).getAllByRole('listitem')).toHaveLength(20));
+    expect(within(panel).getByText('Page 1')).toBeTruthy();
+
+    // A page-size change starts over at page 1 with the bigger window.
+    fireEvent.click(within(panel).getByLabelText('Items per page 50'));
+    await waitFor(() => expect(within(list).getAllByRole('listitem')).toHaveLength(30));
+    const sizeUrl = new URL(requested.at(-1)!, 'http://lobby');
+    expect(sizeUrl.searchParams.get('limit')).toBe('50');
+    expect(sizeUrl.searchParams.get('after_id')).toBeNull();
+    expect(within(panel).getByText('Page 1')).toBeTruthy();
+  });
+
+  it('sorts oldest first when chosen', async () => {
+    const rows = Array.from({ length: 3 }, (_, index) =>
+      item({
+        id: index + 1,
+        number: index + 1,
+        position: index + 1,
+        title: `Item ${index + 1}`,
+        created_at: new Date(Date.UTC(2026, 11, 10, 0, 0, 0) - index * 60_000).toISOString(),
+      }),
+    );
+    const requested: string[] = [];
+    stubFetch((url) => {
+      if (!url.startsWith('/api/backlog?project=TaskFlow')) return null;
+      requested.push(url);
+      const parsed = new URL(url, 'http://lobby');
+      const ordered =
+        parsed.searchParams.get('sort') === 'oldest'
+          ? [...rows].sort((a, b) => a.created_at.localeCompare(b.created_at) || a.id - b.id)
+          : [...rows].sort((a, b) => b.created_at.localeCompare(a.created_at) || b.id - a.id);
+      return jsonResponse(200, ordered);
+    });
+
+    const panel = await openPanel(['read']);
+    const list = within(panel).getByRole('region', { name: 'Backlog items' });
+    await waitFor(() => expect(within(list).getAllByRole('listitem')).toHaveLength(3));
+    expect(within(list).getAllByRole('listitem')[0]?.textContent).toContain('Item 1');
+
+    fireEvent.change(within(panel).getByLabelText('Sort backlog items'), {
+      target: { value: 'oldest' },
+    });
+    await waitFor(() =>
+      expect(within(list).getAllByRole('listitem')[0]?.textContent).toContain('Item 3'),
+    );
+    expect(new URL(requested.at(-1)!, 'http://lobby').searchParams.get('sort')).toBe('oldest');
+  });
+
+  it('All walks cursor pages past one API page', async () => {
+    const rows = Array.from({ length: 105 }, (_, index) =>
+      item({
+        id: index + 1,
+        number: index + 1,
+        position: index + 1,
+        title: `Item ${index + 1}`,
+        created_at: new Date(Date.UTC(2026, 11, 10, 0, 0, 0) - index * 60_000).toISOString(),
+      }),
+    );
+    const requested: string[] = [];
+    stubFetch((url) => {
+      if (!url.startsWith('/api/backlog?project=TaskFlow')) return null;
+      requested.push(url);
+      const parsed = new URL(url, 'http://lobby');
+      const limit = Number(parsed.searchParams.get('limit') ?? '25');
+      const afterId = parsed.searchParams.get('after_id');
+      const ordered = [...rows].sort(
+        (a, b) => b.created_at.localeCompare(a.created_at) || b.id - a.id,
+      );
+      const start =
+        afterId === null ? 0 : ordered.findIndex((row) => row.id === Number(afterId)) + 1;
+      return jsonResponse(200, ordered.slice(start, start + limit));
+    });
+
+    const panel = await openPanel(['read']);
+    fireEvent.click(await within(panel).findByLabelText('Items per page All'));
+
+    const list = within(panel).getByRole('region', { name: 'Backlog items' });
+    await waitFor(() => expect(within(list).getAllByRole('listitem')).toHaveLength(105));
+    // Two bounded requests at the API maximum; the tail row is reachable.
+    const backlogRequests = requested.filter((url) => url.includes('limit=100'));
+    expect(backlogRequests).toHaveLength(2);
+    expect(within(list).getAllByRole('listitem')[104]?.textContent).toContain('Item 105');
+    expect(within(panel).queryByText(/^Page /)).toBeNull();
+  });
+
+  it('puts the add form in its own container and keeps the list container item-only', async () => {
+    stubFetch();
+    const panel = await openPanel(['read', 'plan']);
+    const add = within(panel).getByRole('region', { name: 'Add backlog item' });
+    expect(within(add).getByLabelText('New backlog item title')).toBeTruthy();
+    expect(within(add).getByRole('button', { name: 'Add item' })).toBeTruthy();
+
+    const list = within(panel).getByRole('region', { name: 'Backlog items' });
+    expect(within(list).queryByLabelText('New backlog item title')).toBeNull();
+    expect(within(list).queryByRole('button', { name: 'Add item' })).toBeNull();
+    expect(within(list).getAllByRole('listitem')).toHaveLength(3);
+  });
+
+  it('refetches the current view after an action on a paged list', async () => {
+    const rows = Array.from({ length: 3 }, (_, index) =>
+      item({
+        id: index + 1,
+        number: index + 1,
+        position: index + 1,
+        title: `Item ${index + 1}`,
+        created_at: new Date(Date.UTC(2026, 11, 10, 0, 0, 0) - index * 60_000).toISOString(),
+      }),
+    );
+    const requested: string[] = [];
+    stubFetch((url, init) => {
+      if (url === '/api/backlog/1/ready' && init?.method === 'POST') {
+        return jsonResponse(200, { ...rows[0], status: 'ready' });
+      }
+      if (!url.startsWith('/api/backlog?project=TaskFlow')) return null;
+      requested.push(url);
+      return jsonResponse(200, [...rows].sort((a, b) => b.id - a.id));
+    });
+
+    const panel = await openPanel(['read', 'plan']);
+    const firstRead = requested[0]!;
+    fireEvent.click(within(panel).getByRole('button', { name: 'Mark Item 1 ready' }));
+
+    await waitFor(() => expect(requested.length).toBeGreaterThan(1));
+    // Same sort, same page size, same (absent) cursor as the visible view.
+    expect(requested.at(-1)).toBe(firstRead);
   });
 });

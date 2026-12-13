@@ -34,6 +34,10 @@ export interface BacklogListFilter {
   afterPosition?: number;
   afterId?: number;
   limit?: number;
+  /** Created-at order (newest/oldest). Absent keeps position ASC + the old cursor. */
+  sort?: 'newest' | 'oldest';
+  /** The created-at half of the (created_at, id) cursor; paired with afterId. */
+  afterCreatedAt?: string;
 }
 
 export interface PlanningMeta {
@@ -83,6 +87,38 @@ export class PlanningService {
     this.#require(caller, 'read');
     this.#requireAccess(caller, filter.project);
     const project = await this.#projectByName(filter.project);
+    const limit = filter.limit ?? DEFAULT_LIMIT;
+
+    // Created-at order: the cursor is the (created_at, id) pair in the sort
+    // direction. Absent sort keeps the position ASC path byte-for-byte below.
+    if (filter.sort !== undefined) {
+      if ((filter.afterCreatedAt === undefined) !== (filter.afterId === undefined)) {
+        throw new AppError(
+          400,
+          'validation_error',
+          'after_created_at and after_id must be sent together',
+        );
+      }
+      if (filter.afterPosition !== undefined) {
+        throw new AppError(400, 'validation_error', 'after_position is only valid without sort');
+      }
+      if (filter.afterId !== undefined) {
+        const anchor = this.#store.findById(filter.afterId);
+        if (anchor === null || anchor.projectId !== project.id) {
+          throw new AppError(404, 'item_not_found', `backlog item ${filter.afterId} not found`);
+        }
+      }
+      return this.#store.listByCreated({
+        project: project.name,
+        ...(filter.status === undefined ? {} : { status: filter.status }),
+        ...(filter.type === undefined ? {} : { type: filter.type }),
+        ...(filter.afterCreatedAt === undefined ? {} : { afterCreatedAt: filter.afterCreatedAt }),
+        ...(filter.afterId === undefined ? {} : { afterId: filter.afterId }),
+        order: filter.sort,
+        limit,
+      });
+    }
+
     let afterPosition = filter.afterPosition;
     if (filter.afterId !== undefined) {
       const anchor = this.#store.findById(filter.afterId);
@@ -93,7 +129,7 @@ export class PlanningService {
     }
     const query: Parameters<BacklogStore['list']>[0] = {
       project: project.name,
-      limit: filter.limit ?? DEFAULT_LIMIT,
+      limit,
     };
     if (filter.status !== undefined) query.status = filter.status;
     if (filter.type !== undefined) query.type = filter.type;

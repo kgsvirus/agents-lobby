@@ -45,7 +45,9 @@ acceptance checklist (`2026-12-13-phase-1-acceptance-checklist.md`).
 be scheduled into a sprint. An item is done only when it has at least one linked
 task and every linked task is Done, unless the human or Boss overrides with a
 recorded reason. A drop records the time and an optional reason (stored as
-`dropped_reason`); a reasonless drop stores none.
+`dropped_reason`); a reasonless drop stores none. The list orders by `position`
+unless `sort=newest|oldest` asks for `created_at`; that order pages on the
+`(created_at, id)` pair, so items sharing a timestamp still page deterministically.
 
 **Task [code]:** To do -> On-going -> Ready for testing -> Testing -> For
 approval -> Done. Every move carries `expected_status` and a forward move

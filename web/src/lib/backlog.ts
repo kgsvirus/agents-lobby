@@ -34,8 +34,29 @@ export interface PlanningMeta {
 
 export const ITEM_TYPES = ['feature', 'bug', 'chore', 'research'] as const;
 
-export const fetchBacklog = async (project: string): Promise<BacklogItem[]> => {
+export type BacklogSort = 'newest' | 'oldest';
+
+export interface BacklogQuery {
+  limit?: number;
+  afterPosition?: number;
+  afterId?: number;
+  sort?: BacklogSort;
+  /** The created_at half of the (created_at, id) cursor; paired with afterId. */
+  afterCreatedAt?: string;
+}
+
+export const fetchBacklog = async (
+  project: string,
+  query: BacklogQuery = {},
+): Promise<BacklogItem[]> => {
   const params = new URLSearchParams({ project });
+  // Only the parameters the caller actually set are sent, so the default read
+  // stays the unchanged no-argument request.
+  if (query.limit !== undefined) params.set('limit', String(query.limit));
+  if (query.afterPosition !== undefined) params.set('after_position', String(query.afterPosition));
+  if (query.afterId !== undefined) params.set('after_id', String(query.afterId));
+  if (query.sort !== undefined) params.set('sort', query.sort);
+  if (query.afterCreatedAt !== undefined) params.set('after_created_at', query.afterCreatedAt);
   return withReconnect(() =>
     requestJson<BacklogItem[]>(`/api/backlog?${params}`, { headers: writeHeaders() }),
   );

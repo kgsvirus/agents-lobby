@@ -4,6 +4,7 @@
 // positions and resequencing cannot interleave with a second connection.
 import type { Capability } from '../../tasks/domain/capabilities.js';
 import type {
+  BacklogCreatedFilter,
   BacklogFilter,
   BacklogItemRecord,
   ItemType,
@@ -42,6 +43,8 @@ export interface CompletionOverride {
 export interface BacklogStore {
   transaction<T>(fn: () => T): T;
   list(filter: BacklogFilter): BacklogItemRecord[];
+  /** Created-at keyset page for the newest/oldest orders. */
+  listByCreated(filter: BacklogCreatedFilter): BacklogItemRecord[];
   findById(id: number): BacklogItemRecord | null;
   /** Allocates the next number and MAX(position)+1 inside the caller's
    *  transaction, then inserts the row. */

@@ -3,7 +3,12 @@
 // number/position allocation runs inside the service's immediate transaction.
 import type Database from 'better-sqlite3';
 import type { Capability } from '../../tasks/domain/capabilities.js';
-import type { BacklogFilter, BacklogItemRecord, LinkedSprintContext } from '../domain/backlog.js';
+import type {
+  BacklogCreatedFilter,
+  BacklogFilter,
+  BacklogItemRecord,
+  LinkedSprintContext,
+} from '../domain/backlog.js';
 import type {
   BacklogPatch,
   BacklogStore,
@@ -63,6 +68,8 @@ export class BacklogRepository implements BacklogStore {
   readonly #insertStmt: Database.Statement;
   readonly #byIdStmt: Database.Statement;
   readonly #listStmt: Database.Statement;
+  readonly #listNewestStmt: Database.Statement;
+  readonly #listOldestStmt: Database.Statement;
   readonly #setTitleStmt: Database.Statement;
   readonly #setDescriptionStmt: Database.Statement;
   readonly #setAcceptanceStmt: Database.Statement;
@@ -105,6 +112,26 @@ export class BacklogRepository implements BacklogStore {
          AND (? IS NULL OR b.type = ?)
          AND (? IS NULL OR b.position > ?)
        ORDER BY b.position ASC, b.id ASC
+       LIMIT ?`,
+    );
+    // Created-at keyset paging: the cursor is the (created_at, id) PAIR in the
+    // sort direction, so rows sharing a timestamp page deterministically.
+    this.#listNewestStmt = db.prepare(
+      `SELECT ${ITEM_COLS} FROM ${ITEM_FROM}
+       WHERE rp.name = ?
+         AND (? IS NULL OR b.status = ?)
+         AND (? IS NULL OR b.type = ?)
+         AND (? IS NULL OR b.created_at < ? OR (b.created_at = ? AND b.id < ?))
+       ORDER BY b.created_at DESC, b.id DESC
+       LIMIT ?`,
+    );
+    this.#listOldestStmt = db.prepare(
+      `SELECT ${ITEM_COLS} FROM ${ITEM_FROM}
+       WHERE rp.name = ?
+         AND (? IS NULL OR b.status = ?)
+         AND (? IS NULL OR b.type = ?)
+         AND (? IS NULL OR b.created_at > ? OR (b.created_at = ? AND b.id > ?))
+       ORDER BY b.created_at ASC, b.id ASC
        LIMIT ?`,
     );
     this.#setTitleStmt = db.prepare('UPDATE backlog_items SET title = ?, updated_at = ? WHERE id = ?');
@@ -175,6 +202,25 @@ export class BacklogRepository implements BacklogStore {
     ).map(toRecord);
   }
 
+  /** Created-at keyset page; the cursor is the (created_at, id) pair. */
+  listByCreated(filter: BacklogCreatedFilter): BacklogItemRecord[] {
+    const statement = filter.order === 'newest' ? this.#listNewestStmt : this.#listOldestStmt;
+    return (
+      statement.all(
+        filter.project,
+        filter.status ?? null,
+        filter.status ?? null,
+        filter.type ?? null,
+        filter.type ?? null,
+        filter.afterCreatedAt ?? null,
+        filter.afterCreatedAt ?? null,
+        filter.afterCreatedAt ?? null,
+        filter.afterId ?? null,
+        filter.limit,
+      ) as BacklogRow[]
+    ).map(toRecord);
+  }
+
   create(input: NewBacklogItem): BacklogItemRecord {
     this.#insertCounterStmt.run(input.projectId);
     const number = (this.#nextNumberStmt.get(input.projectId) as { n: number }).n;
@@ -198,8 +244,7 @@ export class BacklogRepository implements BacklogStore {
 
   update(id: number, patch: BacklogPatch): void {
     const ts = now();
-    if (patch.title !== undefined) this.#setTitleStmt.run(patch.title, ts, id);
-    if (patch.description !== undefined) this.#setDescriptionStmt.run(patch.description, ts, id);
+    if (patch.title !== undefined) this.#setTitleStmt.run(patch.title, ts, id);    if (patch.description !== undefined) this.#setDescriptionStmt.run(patch.description, ts, id);
     if (patch.acceptanceCriteria !== undefined) {
       this.#setAcceptanceStmt.run(patch.acceptanceCriteria, ts, id);
     }
