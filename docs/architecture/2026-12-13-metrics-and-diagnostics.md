@@ -80,8 +80,11 @@ histogram, resets it, and writes **one** line only when the interval maximum
 reached 500 ms:
 
 ```
-[diagnostics] event loop lag max=<ms>ms p99=<ms>ms p50=<ms>ms
+[diagnostics] event loop lag max=<ms>ms p99=<ms>ms p50=<ms>ms interval=<ms>ms
 ```
+
+`interval` is the measured time between two readings, so a max far below
+`interval` attributes the stall to one block rather than a throttled timer.
 
 The timer is unref'd, nothing is written to the database, no request data is
 touched, and a quiet server logs nothing. The monitor is stopped on shutdown.

@@ -9,7 +9,7 @@
 // thread, no per-request work). One line is written per interval, and only when
 // the interval exceeded the threshold - a quiet server stays quiet. Nothing is
 // stored in the database and no request data is touched.
-import { monitorEventLoopDelay } from 'node:perf_hooks';
+import { monitorEventLoopDelay, performance } from 'node:perf_hooks';
 
 type Histogram = ReturnType<typeof monitorEventLoopDelay>;
 
@@ -47,10 +47,12 @@ export function readLag(histogram: Histogram): LagReading | null {
   };
 }
 
-/** The log line for a reading that crossed the threshold; null when it did not. */
-export function lagLine(reading: LagReading, thresholdMs: number): string | null {
+/** The log line for a reading that crossed the threshold; null when it did not.
+ *  `elapsedMs` is the interval's real duration, so a max far below it can be
+ *  attributed to a single block rather than a throttled timer. */
+export function lagLine(reading: LagReading, thresholdMs: number, elapsedMs: number): string | null {
   if (reading.max < thresholdMs) return null;
-  return `[diagnostics] event loop lag max=${reading.max}ms p99=${reading.p99}ms p50=${reading.p50}ms`;
+  return `[diagnostics] event loop lag max=${reading.max}ms p99=${reading.p99}ms p50=${reading.p50}ms interval=${elapsedMs}ms`;
 }
 
 /**
@@ -62,11 +64,15 @@ export function startEventLoopMonitor(log: LagLogger, options: EventLoopMonitorO
   const thresholdMs = options.thresholdMs ?? 500;
   const histogram = monitorEventLoopDelay({ resolution: 10 });
   histogram.enable();
+  let lastTick = performance.now();
   const timer = setInterval(() => {
+    const now = performance.now();
+    const elapsedMs = Math.round(now - lastTick);
+    lastTick = now;
     const reading = readLag(histogram);
     histogram.reset();
     if (reading === null) return;
-    const line = lagLine(reading, thresholdMs);
+    const line = lagLine(reading, thresholdMs, elapsedMs);
     if (line !== null) log.warn(line);
   }, intervalMs);
   timer.unref();

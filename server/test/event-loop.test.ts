@@ -24,10 +24,19 @@ describe('event-loop diagnostic', () => {
     expect(readLag(histogram({ p50: 0, p99: 0, max: 0, count: 0 }))).toBeNull();
   });
 
-  it('logs only when the interval reached the threshold', () => {
-    expect(lagLine({ p50: 1, p99: 4, max: 499 }, 500)).toBeNull();
-    expect(lagLine({ p50: 1, p99: 4, max: 500 }, 500)).toBe(
-      '[diagnostics] event loop lag max=500ms p99=4ms p50=1ms',
+  it('logs nothing when the interval stayed under the threshold', () => {
+    expect(lagLine({ p50: 1, p99: 4, max: 499 }, 500, 60_000)).toBeNull();
+  });
+
+  it('reports the elapsed interval beside an on-time reading', () => {
+    expect(lagLine({ p50: 1, p99: 4, max: 500 }, 500, 60_000)).toBe(
+      '[diagnostics] event loop lag max=500ms p99=4ms p50=1ms interval=60000ms',
+    );
+  });
+
+  it('reports the actual elapsed interval when the timer fired late', () => {
+    expect(lagLine({ p50: 1, p99: 19, max: 6_700 }, 500, 66_800)).toBe(
+      '[diagnostics] event loop lag max=6700ms p99=19ms p50=1ms interval=66800ms',
     );
   });
 });
