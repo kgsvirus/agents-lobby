@@ -369,6 +369,7 @@ POST /api/tasks/:id/blockers                   { "reason", "severity": "low"|"me
 POST /api/coordination/blockers/:id/resolve    { "resolution" }
 POST /api/coordination/blockers/:id/escalate   { "to": "project-head"|"boss" }
 GET  /api/coordination/blockers?project=<name>[&status=open|resolved]
+GET  /api/coordination/task-deliveries?project=<name>[&limit=1..200]   (default 50)
 GET  /api/coordination/history?project=<name>[&limit=1..200]   (default 50)
 GET  /api/coordination/portfolio
 ```
@@ -388,7 +389,11 @@ GET  /api/coordination/portfolio
   the target agent and is not rewritten into the row. A delivery prompt names
   its sender and points at the task already assigned on the board; the
   assignment, not the prefix, authorises the work, so an agent's delivery
-  widens nothing.
+  widens nothing. `GET /api/coordination/task-deliveries?project=<name>` (read +
+  membership, `limit` default 50) returns each row's stored `state`, `ackedAt`
+  and derived `effectiveState`; the portfolio's `deliveries` counts include
+  `processed` by the same rule. It is a different route from
+  `/api/coordination/deliveries`, which is the chat transport read.
 - **Handoff** - a pending request to another agent in the same project. The
   current assignee may request one without `assign`; otherwise the caller needs
   `assign` + membership. Only the target accepts, atomically fenced on the

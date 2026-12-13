@@ -321,6 +321,13 @@ export class AcmService {
     return this.#deliveryView(this.#store.deliveryById(deliveryId)!);
   }
 
+  async listDeliveries(caller: Caller, project: string, limit: number): Promise<DeliveryView[]> {
+    this.#require(caller, 'read');
+    await this.#projectOr404(project);
+    requireProjectAccess(caller, project);
+    return this.#store.historyDeliveries(project, limit).map((row) => this.#deliveryView(row));
+  }
+
   async createHandoff(
     caller: Caller,
     taskId: number,
@@ -643,7 +650,7 @@ export class AcmService {
     projects: PortfolioProject[];
     openBlockers: Array<TaskBlockerRow & { ageHours: number }>;
     pendingHandoffs: Array<TaskHandoffRow & { ageHours: number }>;
-    deliveries: Record<'accepted' | 'failed' | 'acked', number>;
+    deliveries: Record<'accepted' | 'failed' | 'acked' | 'processed', number>;
     conflicts: Array<{ agent: string; projects: string[] }>;
   }> {
     if (caller.kind !== 'human' && caller.kind !== 'boss') {
@@ -712,7 +719,11 @@ export class AcmService {
       projects: projectRows,
       openBlockers: openBlockers.map((blocker) => ({ ...blocker, ageHours: ageHours(blocker.createdAt) })),
       pendingHandoffs: pendingHandoffs.map((handoff) => ({ ...handoff, ageHours: ageHours(handoff.createdAt) })),
-      deliveries: this.#store.deliveryCounts(),
+      deliveries: {
+        ...this.#store.deliveryCounts(),
+        // Same rule as the read route: a row whose effective state is processed.
+        processed: this.#store.allDeliveries().filter((row) => this.#isProcessed(row)).length,
+      },
       conflicts,
     };
   }
@@ -838,16 +849,17 @@ export class AcmService {
   /** Transport state is stored as-is; a later task event by the assignee is
    *  evidence the agent processed it, so the read derives `processed` without
    *  rewriting the stored row. */
-  #deliveryView(row: TaskDeliveryRow): DeliveryView {
-    let effectiveState: DeliveryState = row.state;
+  #isProcessed(row: TaskDeliveryRow): boolean {
     // Transport failure is not processing evidence: only an accepted (or
     // acked) delivery can derive `processed` from a later assignee event.
-    if (row.state === 'accepted' || row.state === 'acked') {
-      const processed = this.#tasks
-        .eventsOf(row.taskId)
-        .some((event) => event.actor === row.toAgent && event.ts > row.createdAt);
-      if (processed) effectiveState = 'processed';
-    }
+    if (row.state !== 'accepted' && row.state !== 'acked') return false;
+    return this.#tasks
+      .eventsOf(row.taskId)
+      .some((event) => event.actor === row.toAgent && event.ts > row.createdAt);
+  }
+
+  #deliveryView(row: TaskDeliveryRow): DeliveryView {
+    const effectiveState: DeliveryState = this.#isProcessed(row) ? 'processed' : row.state;
     return { ...row, effectiveState };
   }
 

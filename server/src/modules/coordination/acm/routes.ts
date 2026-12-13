@@ -43,6 +43,11 @@ const historyQuerySchema = z.object({
   limit: z.coerce.number().int().positive().max(200).optional(),
 });
 
+const deliveriesQuerySchema = z.object({
+  project: z.string().min(1),
+  limit: z.coerce.number().int().positive().max(200).optional(),
+});
+
 export interface AcmRoutesOptions extends CallerHookOptions {
   readonly service: AcmService;
 }
@@ -106,6 +111,11 @@ export function acmRoutes(app: FastifyInstance, opts: AcmRoutesOptions): void {
   app.get('/api/coordination/blockers', async (request) => {
     const query = blockersQuerySchema.parse(request.query);
     return opts.service.listBlockers(request.caller!, query.project, query.status);
+  });
+
+  app.get('/api/coordination/task-deliveries', async (request) => {
+    const query = deliveriesQuerySchema.parse(request.query);
+    return opts.service.listDeliveries(request.caller!, query.project, query.limit ?? 50);
   });
 
   app.get('/api/coordination/portfolio', async (request) => {

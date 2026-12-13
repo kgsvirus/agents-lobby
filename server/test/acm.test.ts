@@ -378,6 +378,93 @@ describe('ACM delivery and ack', () => {
     }
   });
 
+  it('lists deliveries with stored state, acked_at and the derived effective state', async () => {
+    const { app, fake } = await setupApp();
+    try {
+      await app.ready();
+      const id = await createTask(app, { assignee: 'dev' });
+      const deliver = async () => {
+        const res = await app.inject({
+          method: 'POST',
+          url: `/api/tasks/${id}/deliver`,
+          headers: auth('tok-human'),
+          payload: {},
+        });
+        expect(res.statusCode).toBe(200);
+        return res.json() as { id: number };
+      };
+
+      const processed = await deliver();
+      // A transport failure is never processing evidence, whatever follows it.
+      fake.promptOutcome.set('ses_dev', 'upstream-error');
+      const failed = await deliver();
+      fake.promptOutcome.delete('ses_dev');
+
+      await sleep(10);
+      const comment = await app.inject({
+        method: 'POST',
+        url: `/api/tasks/${id}/comments`,
+        headers: auth('tok-dev'),
+        payload: { body: 'on it' },
+      });
+      expect(comment.statusCode).toBe(200);
+
+      // Rows created after the last assignee event: never reported as processed.
+      const acked = await deliver();
+      const ack = await app.inject({
+        method: 'POST',
+        url: `/api/coordination/deliveries/${acked.id}/ack`,
+        headers: auth('tok-dev'),
+      });
+      expect(ack.statusCode).toBe(200);
+      const waiting = await deliver();
+
+      const res = await app.inject({
+        method: 'GET',
+        url: '/api/coordination/task-deliveries?project=TaskFlow',
+        headers: auth('tok-human'),
+      });
+      expect(res.statusCode).toBe(200);
+      const byId = new Map(
+        (res.json() as Array<Record<string, any>>).map((row) => [row.id as number, row]),
+      );
+      expect(byId.get(processed.id)).toMatchObject({
+        state: 'accepted',
+        effectiveState: 'processed',
+        ackedAt: null,
+      });
+      expect(byId.get(failed.id)).toMatchObject({ state: 'failed', effectiveState: 'failed', ackedAt: null });
+      expect(byId.get(acked.id)).toMatchObject({
+        state: 'acked',
+        effectiveState: 'acked',
+        ackedAt: expect.any(String),
+      });
+      expect(byId.get(waiting.id)).toMatchObject({
+        state: 'accepted',
+        effectiveState: 'accepted',
+        ackedAt: null,
+      });
+
+      // Authorisation and project scoping match the coordination routes.
+      const outsider = await app.inject({
+        method: 'GET',
+        url: '/api/coordination/task-deliveries?project=TaskFlow',
+        headers: auth('tok-dev2'),
+      });
+      expect(outsider.statusCode).toBe(403);
+      expect(outsider.json().error.code).toBe('project_forbidden');
+      const unknown = await app.inject({
+        method: 'GET',
+        url: '/api/coordination/task-deliveries?project=Nowhere',
+        headers: auth('tok-human'),
+      });
+      expect(unknown.statusCode).toBe(404);
+      expect(unknown.json().error.code).toBe('project_not_found');
+    } finally {
+      await app.close();
+    }
+  });
+
   it('refuses to prompt an agent that belongs to another project', async () => {
     const { app, config, fake } = await setupApp();
     try {
@@ -1114,6 +1201,53 @@ describe('ACM portfolio and history', () => {
       });
       expect(agent.statusCode).toBe(403);
       expect(agent.json().error.code).toBe('human_only');
+    } finally {
+      await app.close();
+    }
+  });
+
+  it('counts processed deliveries in the portfolio by the same rule as the read route', async () => {
+    const { app, fake } = await setupApp();
+    try {
+      await app.ready();
+      const id = await createTask(app, { assignee: 'dev' });
+      const deliver = async () => {
+        const res = await app.inject({
+          method: 'POST',
+          url: `/api/tasks/${id}/deliver`,
+          headers: auth('tok-human'),
+          payload: {},
+        });
+        expect(res.statusCode).toBe(200);
+        return res.json() as { id: number };
+      };
+
+      await deliver();
+      fake.promptOutcome.set('ses_dev', 'upstream-error');
+      await deliver();
+      fake.promptOutcome.delete('ses_dev');
+      await sleep(10);
+      await app.inject({
+        method: 'POST',
+        url: `/api/tasks/${id}/comments`,
+        headers: auth('tok-dev'),
+        payload: { body: 'on it' },
+      });
+      const acked = await deliver();
+      await app.inject({
+        method: 'POST',
+        url: `/api/coordination/deliveries/${acked.id}/ack`,
+        headers: auth('tok-dev'),
+      });
+      await deliver();
+
+      const res = await app.inject({
+        method: 'GET',
+        url: '/api/coordination/portfolio',
+        headers: auth('tok-boss'),
+      });
+      expect(res.statusCode).toBe(200);
+      expect(res.json().deliveries).toEqual({ accepted: 2, failed: 1, acked: 1, processed: 1 });
     } finally {
       await app.close();
     }

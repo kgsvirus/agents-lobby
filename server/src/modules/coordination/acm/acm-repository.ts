@@ -104,6 +104,7 @@ export class AcmRepository {
   readonly #ackDelivery: Database.Statement;
   readonly #deliveryCounts: Database.Statement;
   readonly #historyDeliveries: Database.Statement;
+  readonly #allDeliveries: Database.Statement;
 
   readonly #insertHandoff: Database.Statement;
   readonly #handoffById: Database.Statement;
@@ -158,6 +159,7 @@ export class AcmRepository {
       `SELECT ${DELIVERY_COLS} FROM task_deliveries
        WHERE project = ? ORDER BY created_at DESC, id DESC LIMIT ?`,
     );
+    this.#allDeliveries = db.prepare(`SELECT ${DELIVERY_COLS} FROM task_deliveries ORDER BY id`);
 
     this.#insertHandoff = db.prepare(
       `INSERT INTO task_handoffs
@@ -305,6 +307,11 @@ export class AcmRepository {
 
   historyDeliveries(project: string, limit: number): TaskDeliveryRow[] {
     return (this.#historyDeliveries.all(project, limit) as Raw[]).map(mapDelivery);
+  }
+
+  /** Every delivery row; the portfolio derives `processed` from these. */
+  allDeliveries(): TaskDeliveryRow[] {
+    return (this.#allDeliveries.all() as Raw[]).map(mapDelivery);
   }
 
   insertHandoff(input: NewTaskHandoff): TaskHandoffRow {
