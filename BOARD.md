@@ -381,7 +381,10 @@ GET  /api/coordination/portfolio
   refused `409 task_terminal`**, atomically with the insert, so no row and no
   prompt exist for a completed task. States: `accepted` and `failed` are stored;
   `acked` is target-only; `processed` is **derived** from a later task event by
-  the target agent and is not rewritten into the row.
+  the target agent and is not rewritten into the row. A delivery prompt names
+  its sender and points at the task already assigned on the board; the
+  assignment, not the prefix, authorises the work, so an agent's delivery
+  widens nothing.
 - **Handoff** - a pending request to another agent in the same project. Only the
   target accepts, atomically fenced on the current owner (assignee change,
   revision + 1, so an approval bound to the old pair goes stale); only the target

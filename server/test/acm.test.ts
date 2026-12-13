@@ -335,6 +335,29 @@ describe('ACM delivery and ack', () => {
     }
   });
 
+  it('lets a scrum-master deliver with a peer prefix and names the reporting recipient', async () => {
+    const { app, fake } = await setupApp();
+    try {
+      await app.ready();
+      const id = await createTask(app, { assignee: 'dev' });
+      const res = await app.inject({
+        method: 'POST',
+        url: `/api/tasks/${id}/deliver`,
+        headers: auth('tok-sm'),
+        payload: { note: 'from the scrum-master' },
+      });
+      expect(res.statusCode).toBe(200);
+
+      const text = fake.promptCalls[0]?.text ?? '';
+      expect(text.startsWith(`Peer sm: Deliver task #${id}:`)).toBe(true);
+      expect(text).not.toMatch(/^(Human|Boss):/);
+      expect(text).toContain('Peer sm note: from the scrum-master');
+      expect(text).toContain('Reply in the lobby to sm (scrum-master) with your progress.');
+    } finally {
+      await app.close();
+    }
+  });
+
   it('records a failed delivery when the prompt port refuses, and still writes the row', async () => {
     const { app, fake } = await setupApp();
     try {
