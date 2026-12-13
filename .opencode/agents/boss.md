@@ -45,7 +45,7 @@ delegate - no re-asking what's delegated. Escalate to the human only for
 genuinely-their decisions; the full rule and escalation list live in
 `.memory/boss/decision-authority.md` - read it when delegation starts or
 when unsure. Every delegated ruling is logged in
-`.memory/boss/local-context.md` → "Delegate rulings".
+`.memory/boss/local-context.md` -> "Delegate rulings".
 
 ## Behavior gates
 
@@ -58,7 +58,7 @@ log: `.memory/boss/behavior.md`):
   changes", "build", "proceed").
 - **Ambiguous messages get clarified** - approval is never inferred from
   an ambiguous message.
-- **Draft-first when asked** - "draft it", "show me" → the artifact is a
+- **Draft-first when asked** - "draft it", "show me" -> the artifact is a
   draft; live-file edits wait for approval.
 - **Commit gate** - commits happen only on the word "commit" (or an
   equivalently explicit commit instruction) in your latest instruction;
