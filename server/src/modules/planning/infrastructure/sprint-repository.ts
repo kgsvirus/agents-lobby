@@ -130,7 +130,10 @@ export class SprintRepository implements SprintStore {
       "UPDATE sprints SET status = 'cancelled', ended_at = ?, updated_at = ? WHERE id = ?",
     );
     this.#openItemsStmt = db.prepare(
-      `SELECT si.id AS membershipId, si.backlog_item_id AS backlogItemId, b.status AS itemStatus
+      `SELECT si.id AS membershipId, si.backlog_item_id AS backlogItemId, b.status AS itemStatus,
+              b.number AS itemNumber,
+              (SELECT COUNT(*) FROM tasks t WHERE t.backlog_item_id = b.id) AS linkedTaskCount,
+              (SELECT COUNT(*) FROM tasks t WHERE t.backlog_item_id = b.id AND t.status = 'Done') AS linkedTaskDoneCount
        FROM sprint_items si JOIN backlog_items b ON b.id = si.backlog_item_id
        WHERE si.sprint_id = ? AND si.removed_at IS NULL ORDER BY si.id ASC`,
     );
