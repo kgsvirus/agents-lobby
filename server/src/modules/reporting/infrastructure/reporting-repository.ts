@@ -11,6 +11,8 @@ import {
   type ApprovalAuditEntry,
   type AuthorizationAuditEntry,
   type BacklogReport,
+  type DurationMetric,
+  type MetricsReport,
   type OperationsReport,
   type ReviewHistoryEntry,
   type ScrumsReport,
@@ -20,8 +22,57 @@ import type { ReportStore } from '../application/ports.js';
 
 const DB_NOW = "strftime('%Y-%m-%dT%H:%M:%fZ','now')";
 const ACTIVITY_LIMIT = 100;
+/** Below this many complete intervals, a statistic is not representative. */
+const METRIC_MIN_SAMPLE = 3;
 
 type Row = Record<string, unknown>;
+
+/** ISO text to epoch milliseconds; null when the value is absent or unparseable. */
+function isoMs(value: unknown): number | null {
+  if (typeof value !== 'string' || value === '') return null;
+  const ms = Date.parse(value);
+  return Number.isFinite(ms) ? ms : null;
+}
+
+/** Milliseconds between two stored timestamps, or null when either is missing. */
+function gap(from: unknown, to: unknown): number | null {
+  const start = isoMs(from);
+  const end = isoMs(to);
+  if (start === null || end === null || end < start) return null;
+  return end - start;
+}
+
+/**
+ * Median/mean/min/max of the complete intervals. A negative delta is dropped
+ * upstream; a zero delta is kept, because a real zero is not missing data.
+ */
+function summarize(durations: number[]): DurationMetric {
+  if (durations.length === 0) {
+    return { sample: 0, sufficient: false, median_ms: null, mean_ms: null, min_ms: null, max_ms: null };
+  }
+  const sorted = [...durations].sort((a, b) => a - b);
+  const mid = Math.floor(sorted.length / 2);
+  const median =
+    sorted.length % 2 === 0 ? (sorted[mid - 1]! + sorted[mid]!) / 2 : sorted[mid]!;
+  const mean = sorted.reduce((sum, value) => sum + value, 0) / sorted.length;
+  return {
+    sample: sorted.length,
+    sufficient: sorted.length >= METRIC_MIN_SAMPLE,
+    median_ms: Math.round(median),
+    mean_ms: Math.round(mean),
+    min_ms: sorted[0]!,
+    max_ms: sorted[sorted.length - 1]!,
+  };
+}
+
+function durations(rows: Row[], from: string, to: string): number[] {
+  const out: number[] = [];
+  for (const row of rows) {
+    const value = gap(row[from], row[to]);
+    if (value !== null) out.push(value);
+  }
+  return out;
+}
 
 export class ReportingRepository implements ReportStore {
   readonly #db: Database.Database;
@@ -41,7 +92,170 @@ export class ReportingRepository implements ReportStore {
       authorizations: this.#authorizations(project),
       activity: this.#activity(project),
       operations: this.#operations(project),
+      metrics: this.#metrics(project),
       gaps: [...REPORT_GAPS],
+    };
+  }
+
+  /**
+   * Historical metrics over stored events and rows. Every interval names its
+   * start and end record in `definitions`; nothing is inferred, and an interval
+   * with a missing endpoint is excluded rather than guessed. Small samples are
+   * returned with `sufficient: false` so a reader shows the sample size instead
+   * of an average.
+   */
+  #metrics(project: string): MetricsReport {
+    const all = (sql: string): Row[] => this.#db.prepare(sql).all(project) as Row[];
+
+    // First entry into On-going and the LAST entry into Done: a reopened task is
+    // measured to its final completion, so the reopen wait is included.
+    const cycle = durations(
+      all(
+        `SELECT e.task_id AS taskId,
+                MIN(CASE WHEN e.new_value = 'On-going' THEN e.ts END) AS startedAt,
+                MAX(CASE WHEN e.new_value = 'Done' THEN e.ts END) AS doneAt
+           FROM task_events e
+           JOIN tasks t ON t.id = e.task_id
+           JOIN registered_projects rp ON rp.id = t.project_id
+          WHERE rp.name = ? AND e.kind = 'moved'
+          GROUP BY e.task_id`,
+      ),
+      'startedAt',
+      'doneAt',
+    );
+
+    // No ready timestamp is stored, so lead time starts at item creation and
+    // ends at the LAST Done move among the item's linked tasks.
+    const lead = durations(
+      all(
+        `SELECT b.created_at AS createdAt, MAX(e.ts) AS doneAt
+           FROM backlog_items b
+           JOIN registered_projects rp ON rp.id = b.project_id
+           JOIN tasks t ON t.backlog_item_id = b.id
+           JOIN task_events e ON e.task_id = t.id AND e.kind = 'moved' AND e.new_value = 'Done'
+          WHERE rp.name = ?
+          GROUP BY b.id`,
+      ),
+      'createdAt',
+      'doneAt',
+    );
+
+    // Submission is the latest For approval move at or before the decision; a
+    // decision with no such move (for example a bypass) is excluded.
+    const review = durations(
+      all(
+        `SELECT a.ts AS decidedAt,
+                (SELECT MAX(e.ts) FROM task_events e
+                  WHERE e.task_id = a.task_id AND e.kind = 'moved'
+                    AND e.new_value = 'For approval' AND e.ts <= a.ts) AS submittedAt
+           FROM task_approvals a
+           JOIN tasks t ON t.id = a.task_id
+           JOIN registered_projects rp ON rp.id = t.project_id
+          WHERE rp.name = ?`,
+      ),
+      'submittedAt',
+      'decidedAt',
+    );
+
+    const blockers = durations(
+      all(
+        `SELECT created_at AS createdAt, resolved_at AS resolvedAt
+           FROM task_blockers WHERE project = ? AND resolved_at IS NOT NULL`,
+      ),
+      'createdAt',
+      'resolvedAt',
+    );
+
+    // Accepted and acked only: a failed transport is not a processing claim.
+    const ack = durations(
+      all(
+        `SELECT created_at AS createdAt, acked_at AS ackedAt
+           FROM task_deliveries WHERE project = ? AND acked_at IS NOT NULL`,
+      ),
+      'createdAt',
+      'ackedAt',
+    );
+    const processed = durations(
+      all(
+        `SELECT d.created_at AS createdAt,
+                (SELECT MIN(e.ts) FROM task_events e
+                  WHERE e.task_id = d.task_id AND e.actor = d.to_agent
+                    AND e.ts > d.created_at) AS processedAt
+           FROM task_deliveries d
+          WHERE d.project = ? AND d.state IN ('accepted','acked')`,
+      ),
+      'createdAt',
+      'processedAt',
+    );
+
+    const handoffs = durations(
+      all(
+        `SELECT created_at AS createdAt, resolved_at AS resolvedAt
+           FROM task_handoffs WHERE project = ? AND resolved_at IS NOT NULL`,
+      ),
+      'createdAt',
+      'resolvedAt',
+    );
+
+    const sprints = all(
+      `SELECT s.id,
+              SUM(CASE WHEN si.outcome IS NOT NULL THEN 1 ELSE 0 END) AS committed,
+              SUM(CASE WHEN si.outcome = 'completed' THEN 1 ELSE 0 END) AS completed,
+              SUM(CASE WHEN si.outcome = 'carried' THEN 1 ELSE 0 END) AS carried,
+              SUM(CASE WHEN si.outcome = 'dropped' THEN 1 ELSE 0 END) AS dropped
+         FROM sprints s
+         JOIN registered_projects rp ON rp.id = s.project_id
+         LEFT JOIN sprint_items si ON si.sprint_id = s.id
+        WHERE rp.name = ? AND s.status IN ('completed','cancelled')
+        GROUP BY s.id`,
+    );
+    const total = (key: string): number =>
+      sprints.reduce((sum, row) => sum + Number(row[key] ?? 0), 0);
+    const committed = total('committed');
+    const completed = total('completed');
+
+    return {
+      min_sample: METRIC_MIN_SAMPLE,
+      cycle_time: summarize(cycle),
+      lead_time: summarize(lead),
+      review_turnaround: summarize(review),
+      blocker_duration: summarize(blockers),
+      delivery_to_ack: summarize(ack),
+      delivery_to_processed: summarize(processed),
+      handoff_turnaround: summarize(handoffs),
+      commitment: {
+        sprints: sprints.length,
+        sufficient: sprints.length >= METRIC_MIN_SAMPLE,
+        committed,
+        completed,
+        carried: total('carried'),
+        dropped: total('dropped'),
+        completion_rate: committed === 0 ? null : Math.round((completed / committed) * 1000) / 1000,
+      },
+      definitions: {
+        cycle_time:
+          'First recorded move into On-going to the last recorded move into Done, per task.',
+        lead_time:
+          'Backlog item creation to the last Done move among its linked tasks. No ready timestamp is stored, so creation is the start.',
+        review_turnaround:
+          'Latest move into For approval at or before the decision, to the approval or rejection timestamp.',
+        blocker_duration: 'Blocker creation to its resolution. Open blockers are excluded.',
+        delivery_to_ack:
+          'Delivery creation to the target acknowledgement. Only deliveries that were acked.',
+        delivery_to_processed:
+          'Delivery creation to the first task event by the target agent after it. Accepted and acked deliveries only; failed transports excluded.',
+        handoff_turnaround:
+          'Handoff request creation to its acceptance or decline. Pending handoffs are excluded.',
+        commitment:
+          'Recorded item outcomes across completed and cancelled sprints: committed = completed + carried + dropped.',
+      },
+      exclusions: [
+        'Incomplete records contribute nothing: a task with no On-going or no Done move, a delivery never acked or never processed, an unresolved blocker or handoff.',
+        'A zero interval is a real measurement; a missing endpoint is null and is never counted as zero.',
+        'Stored delivery state is accepted, failed or acked; processed is derived from a later agent event and is not a stored state.',
+        'Reopened tasks are measured from the first On-going to the last Done move, so the reopen wait is included.',
+        'Sample sizes are per project. Do not compare projects whose recorded coverage differs.',
+      ],
     };
   }
 

@@ -62,6 +62,17 @@ export function SprintPanel({
   const [scheduleId, setScheduleId] = useState('');
   const [carryoverTo, setCarryoverTo] = useState('');
 
+  // Every panel below the project header is mounted once and re-used when the
+  // caller switches project, so per-project selection must be dropped: a sprint
+  // detail (and its controls) must never be shown under another project.
+  useEffect(() => {
+    setSelected(null);
+    setEditing(null);
+    setScheduleId('');
+    setCarryoverTo('');
+    setError('');
+  }, [project]);
+
   const refreshList = useCallback(async () => {
     if (!canRead) return;
     const [nextSprints, nextBacklog] = await Promise.all([fetchSprints(project), fetchBacklog(project)]);

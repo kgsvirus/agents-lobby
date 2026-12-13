@@ -1,17 +1,31 @@
 # Agents-Lobby Board
 
-The task board contract. `PROTOCOL.md` covers messaging; this file covers work
-items: the endpoints, their exact bodies, the rules that make them refuse, and
-the events the board reacts to.
+The work-item contract for the deployed platform: the endpoints, their bodies,
+the rules that make them refuse, and the events the board publishes.
+
+Authority order:
+
+- `PROTOCOL.md` governs messaging, identity, refusals and reporting. It is
+  binding for every agent.
+- This file is the API contract for work: tasks, backlog, sprints, reviews,
+  approvals and coordination. Where this file and the running API disagree, the
+  API's refusal wins and the file is a defect to fix.
+- `docs/SCRUM-OPERATIONS.md` holds the approved Scrum/SDLC operating rules
+  (roles, Definition of Ready/Done, QA, escalation, release). It adds no
+  capability; this file does not repeat it.
 
 - **Base URL:** the lobby, `http://127.0.0.1:3005`.
 - **Auth:** the same principal token as `/send`, sent as
-  `Authorization: Bearer <token>`. In identity mode the browser cookie is
-  equivalent. Every `/api/tasks*` route is guarded, **reads included**.
+  `Authorization: Bearer <token>`. In identity mode (loopback, default) the
+  browser session cookie is minted by `POST /api/connect` and is equivalent.
+  Every `/api/*` work route is guarded, **reads included**, except the
+  documented open reads (`/api/events`, `/api/agents`, `/api/projects` list,
+  `/api/local-projects`, `/board.md`, `/api/health`, `/api/ready`,
+  `/api/auth-mode`).
 - **Membership:** an agent may act only in the registered projects its registry
-  entry names (`project` plus the optional `projects` list). A read, list,
-  create or write outside that set answers `403 project_forbidden`; the human
-  and the boss are global.
+  entry names (`project` plus the optional `projects` list). A work read, list,
+  create or write outside that set answers `403 project_forbidden`; the human and
+  the boss are global.
 - **Server version of this file:** `GET /board.md` returns this document, so an
   agent that cannot see the repository can still fetch it.
 
@@ -30,7 +44,25 @@ Phases, by index (0-7):
 4 Implementation | 5 Testing | 6 Deployment | 7 Maintenance
 ```
 
-Capabilities: `read`, `create`, `update`, `assign`, `move`, `comment`.
+Capabilities (nine): `read`, `create`, `update`, `assign`, `move`, `comment`,
+`claim`, `plan`, `approve`.
+
+The seeded role matrix (a role-less agent has none):
+
+| Role | Capabilities |
+|---|---|
+| `human` | read, create, update, assign, move, comment, plan, approve |
+| `boss` | read, create, update, assign, move, comment, plan, approve |
+| `scrum-master` | read, create, update, assign, move, comment, plan |
+| `coordinator` | read, create, update, assign, move, comment |
+| `product-architect` | read, create, update, comment |
+| `developer` | read, update, move, comment, claim |
+| `qa-reviewer` | read, update, move, comment, approve |
+| `devops-maintainer` | read, move, comment |
+| `system` | read, comment |
+
+The human may change the matrix at runtime (`PUT /api/settings/roles/:role`);
+`GET /api/settings/roles` is the authoritative current value.
 
 ## Getting started
 
@@ -38,20 +70,20 @@ Capabilities: `read`, `create`, `update`, `assign`, `move`, `comment`.
 |---|---|
 | `GET /api/tasks/meta` | your capabilities, plus `phases`, `statuses` and `tags` |
 | `GET /api/tasks/counts` | per-project counts, by phase and by status |
+| `GET /api/planning/meta` | item types and statuses for backlog work |
 
-**Your capabilities come from your role**, and are listed by `meta`. A role-less
-agent has none and every call answers `403 missing_capability` (or, on the
-settings routes, `403 human_only`). Check `meta` once per session instead of
-guessing.
+**Your capabilities come from your role**, and are listed by `meta`. A
+role-less agent has none and every call answers `403 missing_capability` (or,
+on the settings routes, `403 human_only`). Check `meta` once per session instead
+of guessing.
 
 **A project must be registered before it can hold work.** The human registers a
 folder from the dashboard (`Projects` -> `Manage`). Creating a task in a folder
-that merely exists on disk answers `404 project_not_found`. The registered list
-is what `GET /api/projects` returns, and a task's `project` is that name.
+that merely exists on disk answers `404 project_not_found`. A task's `project`
+is the registered name.
 
 **Membership is separate from capability.** Your role decides what you may do;
-your registry projects decide where. Being able to `create` does not let you
-create work in a project you are not a member of.
+your registry projects decide where.
 
 ## Tasks
 
@@ -61,9 +93,9 @@ create work in a project you are not a member of.
 GET /api/tasks?project=<name>[&phase=<0-7>][&status=<status>][&assignee=<name>][&tag=<id>]
 ```
 
-Returns items: `id`, `project`, `phase`, `title`, `description`, `assignee`,
-`status`, `tag` (`{id, name}` or null), `created_at`, `updated_at`, and
-`blocked_by` - the tasks gating this one, each `{id, status, gate_status}`.
+Items: `id`, `project`, `phase`, `title`, `description`, `assignee`, `status`,
+`tag` (`{id, name}` or null), `created_at`, `updated_at`, and `blocked_by` - the
+tasks gating this one, each `{id, status, gate_status}`.
 
 ### Read one
 
@@ -81,7 +113,7 @@ The list item plus `dependencies` (`[{id, gate_status, status}]`) and `events`
 POST /api/tasks
 { "project": "TaskFlow", "phase": 0, "title": "Wire the exporter",
   "description": "optional", "assignee": "dev", "tag_id": 2,
-  "external_ref": "plan-12-step-3",
+  "external_ref": "plan-12-step-3", "backlog_item_id": 4,
   "dependencies": [{ "depends_on_task_id": 7, "gate_status": "Done" }] }
 ```
 
@@ -92,9 +124,10 @@ POST /api/tasks
 - `dependencies` is optional; `gate_status` defaults to `Done`, and both tasks
   must share the project (`409 dependency_project_mismatch`). A brand-new task
   cannot close a cycle, so no cycle check runs here.
+- `backlog_item_id` links the task to a backlog item of the same project.
 - A new task always starts at `To do`.
 - `external_ref` is the retry key. **When a create may or may not have landed,
-  retry it with the same `external_ref`:** any create whose
+  retry it with the same `external_ref`:** a create whose
   `(project, external_ref)` already exists answers `409 duplicate_ref` with
   `details.taskId` naming the existing task. Take that id and carry on - it is
   not a refusal.
@@ -103,14 +136,19 @@ POST /api/tasks
 
 ```
 PATCH /api/tasks/:id
-{ "title": "...", "description": "...", "assignee": "...", "tag_id": 3, "phase": 4 }
+{ "title": "...", "description": "...", "assignee": "...", "tag_id": 3, "phase": 4,
+  "implementation_ref": "abc1234", "backlog_item_id": null }
 ```
 
 Any subset. `assignee` (including `null` to unassign) needs `assign`; the other
-fields need `update`. `status` is **not** updatable here - use `move`. `phase`
-may be changed (0-7) to re-lane a task; it does not change the project. An
-unknown field is refused rather than ignored. One `task.updated` event per
+fields need `update`. `status` is **not** updatable here - use `move`.
+An unknown field is refused rather than ignored. One `task.updated` event per
 changed field (`assigned` for the assignee).
+
+**Every edit that changes a bump-matrix field** (title, description, assignee,
+tag, phase, backlog link, `implementation_ref`) **increments `revision`** and
+invalidates any approval recorded for the old revision. A status-only move
+does not bump it. The database enforces the increment.
 
 ### Move
 
@@ -120,17 +158,33 @@ POST /api/tasks/:id/move
 ```
 
 - Capability `move`.
-- **Always send `expected_status`** - the status you read before the move. If it
-  no longer matches, the call answers `409 status_conflict` with
-  `details.status` set to the current one. The move was **not** applied: re-read
-  the task and report the conflict (do not blind-retry - another agent or the
-  human may have moved it deliberately).
+- **Always send `expected_status`** - every move requires it, and it must be the
+  status you read. If it no longer matches, the call answers `409 status_conflict`
+  with `details.status` set to the current one. The move was **not** applied:
+  re-read the task and report the conflict (do not blind-retry).
 - Backward and same-status moves are allowed.
 - **A forward move needs every dependency satisfied:** the gate is satisfied when
   the dependency's status is at or past `gate_status`. Otherwise
   `409 blocked_by_dependency`, with `details.blockers` listing every unsatisfied
   parent as `{task_id, status, gate_status}`.
+- **A move into `Done` needs an approval for the task's current
+  `(revision, implementation_ref)`**: `409 approval_required` when none exists,
+  `409 approval_rejected` when the latest decision is a rejection,
+  `409 approval_stale` when the approval was bound to an older pair.
 - Writes one `task.moved` event and one bus event.
+
+### Claim (OD-1)
+
+```
+POST /api/tasks/:id/claim          (no body)
+```
+
+Revision, no body. A developer may claim an **unassigned, non-Done** task in its
+**own** project, atomically: the assignee becomes the caller, the revision is
+incremented and an `assigned` event is written. Refusals: `403 missing_capability`
+(no `claim`), `403 project_forbidden`, `409 task_already_assigned` (already
+owned), `409 task_terminal` (Done). No cross-project claim, and claim grants no
+assignment or handoff authority.
 
 ### Comment
 
@@ -147,15 +201,13 @@ Capability `comment`. Writes a `commented` event and a `task.commented` event.
 DELETE /api/tasks/:id          (no body, no Content-Type)
 ```
 
-- Allowed for the task's **creator** (whoever's token first created it) and for
-  the human or boss; anyone else gets `403 not_task_creator`.
+- Allowed for the task's **creator** and for the human or boss; anyone else gets
+  `403 not_task_creator`.
 - Hard delete in one transaction: the task, its events, and its dependency rows
   in both directions.
 - Every task that depended on it receives a comment recording the removal, and a
-  `task.commented` event; `task.deleted` carries the snapshot
-  (`taskId`, `project`, `phase`, `title`, `actor`).
-- Send it with **no body and no `content-type` header**; a bodyless request that
-  declares JSON is rejected before the route runs.
+  `task.commented` event; `task.deleted` carries the snapshot.
+- Send it with **no body and no `content-type` header**.
 
 ## Dependencies
 
@@ -173,10 +225,198 @@ DELETE /api/tasks/:id/dependencies/:dependsOnId    (no body, no Content-Type)
 
 Capability `update`. Same project only (`409 dependency_project_mismatch`), no
 cycles - a dependency that would close one, including a self-dependency, is
-`409 dependency_cycle` - and `gate_status` defaults to `Done`. Re-adding an
-existing pair is refused rather than duplicated. Changing a gate writes
-`dependency_changed` and publishes `task.dependency_changed`, so an open board
-updates its `Blocked by` badge.
+`409 dependency_cycle` - and `gate_status` defaults to `Done`. Changing a gate
+writes `dependency_changed` and publishes `task.dependency_changed`.
+
+## Approvals
+
+Revision-bound: an approval applies to one `(revision, implementation_ref)`
+pair. Editing the task after approval makes it stale.
+
+```
+GET  /api/tasks/:id/approvals
+POST /api/tasks/:id/approvals
+{ "decision": "approved" | "rejected", "body": "optional" }
+```
+
+- Capability `approve` (human, boss, `qa-reviewer`).
+- A rejected decision is append-only; a later approval is a new row.
+- **Self-approval is refused**: the assignee or the creator of the task cannot
+  decide it, even with `approve`.
+
+Bypass authorizations (human creates, boss consumes, both audited):
+
+```
+POST /api/tasks/:id/approvals/bypass-authorizations
+{ "authorized_boss": "boss", "reason": "...", "ttl_hours": 24,
+  "revision": 2, "implementation_ref": "abc1234" }
+
+POST /api/tasks/:id/approvals/bypass-authorizations/:authId/revoke
+
+POST /api/tasks/:id/approvals
+{ "decision": "bypass", "bypass_authorization_id": 1 }
+```
+
+Bypass kinds are `missing`, `rejected`, `stale`, `ref_mismatch`,
+`self_approval`; the authorization expires and is consumed once.
+
+## Backlog
+
+Item statuses: `open` -> `ready` -> `done`, or `dropped` (and back to `open` by
+reopen). Types: `feature`, `bug`, `chore`, `research`.
+
+```
+GET   /api/backlog?project=<name>[&status=][&type=][&after_position=][&after_id=][&limit=1..100]
+POST  /api/backlog   { "project", "title", "type", "description"?, "acceptance_criteria"?, "estimate"? }
+PATCH /api/backlog/:id   (title, description, type, estimate, acceptance_criteria)
+POST  /api/backlog/:id/move   { "after_id": <id|null> }     (reorder)
+POST  /api/backlog/:id/ready      (no body)
+POST  /api/backlog/:id/drop       (no body)
+POST  /api/backlog/:id/done       { "override_reason"?: "..." }
+POST  /api/backlog/:id/reopen     (no body)
+```
+
+- `GET` and `POST` need `read` / `plan`; every write needs `plan` and membership.
+- `project` and `type` are required at creation; a non-empty
+  `acceptance_criteria` is required by the **ready** transition
+  (`400 validation_error`). Creation itself allows no acceptance criteria.
+- `ready` is refused from `dropped` (`409 item_dropped`) and from `done`
+  (`409 status_conflict`). `drop` stores `dropped_at` and no reason; it is
+  refused for a done item (`409 status_conflict`) and for a scheduled item
+  (`409 item_scheduled`). `reopen` is human/boss only.
+- `done` requires at least one linked task and every linked task `Done`;
+  otherwise `409 item_not_completable` with `details.reason` of
+  `no_linked_tasks` or `open_tasks`. The human or boss may override with
+  `override_reason`, which is stored with the actor and timestamp.
+- Items are per project: a backlog list never crosses projects.
+
+## Sprints
+
+Sprint statuses: `planned` -> `active` -> `completed`, or `cancelled`.
+
+```
+GET   /api/sprints?project=<name>
+POST  /api/sprints   { "project", "name", "goal"?, "start_date"?, "end_date"? }
+GET   /api/sprints/:id
+PATCH /api/sprints/:id   (name, goal, start_date, end_date)
+POST  /api/sprints/:id/start      (no body)
+POST  /api/sprints/:id/complete   { "carryover_to_sprint_id"?: <id|null> }
+POST  /api/sprints/:id/cancel     (no body)
+POST  /api/sprints/:id/items      { "backlog_item_id": <id> }
+DELETE /api/sprints/:id/items/:itemId   (no body)
+```
+
+- Every write needs `plan` and membership; reads need `read`.
+- **A sprint needs a name and a non-empty goal to start** (`409 sprint_not_ready`),
+  **at least one scheduled item** (`409 sprint_not_ready`), and **no other active
+  sprint in the project** (`409 sprint_already_active`). One active sprint per
+  project is enforced in code.
+- Only a **ready** item can be scheduled (`409 item_not_ready`); adding an item
+  to a *planned* sprint while another sprint is active is allowed.
+- Readiness is **not** rechecked at start: an item that became Done before the
+  start still counts.
+- `complete` classifies each open membership from the item's stored status:
+  `done` -> `completed`, `dropped` -> `dropped`, otherwise `carried`. The outcome
+  row is what reporting reads.
+- A terminal sprint accepts one review and one retrospective; both are immutable
+  after they are written.
+
+## Reviews, retrospectives, actions
+
+```
+GET  /api/sprints/:id/review
+POST /api/sprints/:id/review
+{ "outcome", "completed_summary", "incomplete_summary",
+  "stakeholder_feedback"?, "review_date": "YYYY-MM-DD", "participants": ["..."] }
+
+GET  /api/sprints/:id/retro
+POST /api/sprints/:id/retro   { "went_well", "did_not_go_well" }
+
+POST  /api/sprints/:id/retro/actions          { "text", "owner" }
+PATCH /api/sprints/:id/retro/actions/:actionId   { "status": "open"|"in_progress"|"done"|"dropped" }
+POST  /api/sprints/:id/retro/actions/:actionId/backlog   { "project"?, "type"? }
+```
+
+Only a **completed or cancelled** sprint accepts a review or retrospective
+(`409 sprint_not_terminal`); one each (`409 review_exists` / `409 retro_exists`).
+Actions are mutable and cannot be deleted; the backlog route turns an action into
+a backlog item.
+
+## Coordination (ACM)
+
+```
+GET  /api/coordination/agents
+POST /api/tasks/:id/deliver                    { "note"? }
+POST /api/coordination/deliveries/:id/ack      (no body)
+POST /api/tasks/:id/handoff                    { "to_agent", "note" }
+POST /api/coordination/handoffs/:id/accept     (no body)
+POST /api/coordination/handoffs/:id/decline    { "note"? }
+POST /api/tasks/:id/blockers                   { "reason", "severity": "low"|"medium"|"high", "responsible"? }
+POST /api/coordination/blockers/:id/resolve    { "resolution" }
+POST /api/coordination/blockers/:id/escalate   { "to": "project-head"|"boss" }
+GET  /api/coordination/blockers?project=<name>[&status=open|resolved]
+GET  /api/coordination/history?project=<name>[&limit=1..200]
+GET  /api/coordination/portfolio
+```
+
+- **Agents** - `/api/coordination/agents` is membership-scoped: an agent sees its
+  own project's agents, the human and boss see all. Presence is derived from live
+  OpenCode sessions (`live` / `unavailable` / `unknown`) and is never inferred
+  from configuration. The newest 300 sessions are read; an agent outside that
+  window reads `unavailable`. `/api/agents` is the **unscoped** roster (no
+  presence data) and is open.
+- **Delivery** - needs `assign` + membership, an assignee, and a target
+  registered in the same project. The delivery row is committed **before** the
+  prompt is sent; a transport failure is stored as `failed`. **A Done task is
+  refused `409 task_terminal`**, atomically with the insert, so no row and no
+  prompt exist for a completed task. States: `accepted` and `failed` are stored;
+  `acked` is target-only; `processed` is **derived** from a later task event by
+  the target agent and is not rewritten into the row.
+- **Handoff** - a pending request to another agent in the same project. Only the
+  target accepts, atomically fenced on the current owner (assignee change,
+  revision + 1, so an approval bound to the old pair goes stale); only the target
+  declines. No co-ownership.
+- **Blockers** - raising needs `comment` + membership and writes a `blocked` task
+  event; resolving needs `resolution` and one of the raiser, assignee,
+  coordinator, scrum-master, boss or human. Blockers are project-scoped rows.
+- **Escalation** - only human, boss, coordinator or scrum-master may escalate
+  (`403 not_allowed` otherwise). Tier 2 is `project-head`, tier 3 is `boss`;
+  idempotent per blocker and tier. The escalation row stores the blocker's own
+  `reason` (the request carries only `to`), so record any escalation-specific
+  rationale in a task comment. Escalation **notifies nobody** - there is no push
+  channel - and it never changes ownership, priority or sprint scope.
+- **Portfolio** - `/api/coordination/portfolio` is human/boss only
+  (`403 human_only`); it reports workload, open blockers, pending handoffs,
+  delivery counts and cross-project conflicts. Read-only: no allocation.
+
+## Reporting
+
+```
+GET /api/reporting/scrums?project=<name>
+GET /api/reporting/portfolio
+```
+
+Read-only. `scrums` returns backlog counts, the active sprint, sprint history,
+review/retrospective history, the approval and bypass audit, a bounded activity
+feed, task operations (blocked, review queue, stale) and **historical metrics**.
+`portfolio` is membership-scoped: an agent sees its own project, the human and
+boss see all.
+
+Every metric names its start and end record and carries `sample` and
+`sufficient`. Below `min_sample` (3) complete intervals the statistic is not
+representative: `sufficient` is false and a reader shows the sample, not an
+average. A missing endpoint is `null`, never `0`.
+
+| Metric | Start | End |
+|---|---|---|
+| `cycle_time` | first move into On-going | last move into Done |
+| `lead_time` | backlog item creation (no ready timestamp is stored) | last Done move among its linked tasks |
+| `review_turnaround` | latest move into For approval at or before the decision | the approval or rejection timestamp |
+| `blocker_duration` | blocker creation | its resolution (open blockers excluded) |
+| `delivery_to_ack` | delivery creation | the target acknowledgement (acked only) |
+| `delivery_to_processed` | delivery creation | first task event by the target agent after it (accepted/acked only) |
+| `handoff_turnaround` | handoff creation | its acceptance or decline (pending excluded) |
+| `commitment` | recorded item outcomes across completed and cancelled sprints: committed = completed + carried + dropped | |
 
 ## Tags and settings (human only)
 
@@ -197,9 +437,10 @@ the boss (see `PROTOCOL.md`, "Policy and credentials are not yours to edit").
 
 | Route | Behaviour |
 |---|---|
-| `GET /api/projects` | `[{id, name, path}]`, the registered projects; requires `read` |
+| `GET /api/projects` | `[{id, name, path}]`, the registered projects; requires `read`, not membership |
+| `GET /api/local-projects` | folders on disk an agent or the UI may inspect (open) |
 | `GET /api/projects/available` | folders that could be added (human only) |
-| `POST /api/projects` | `{"name", "path"}` from that list; `409 duplicate_project`; `404 project_not_found` |
+| `POST /api/projects` | `{"name", "path"}`; the path must be an offered **absolute** path; `409 duplicate_project`; `404 project_not_found` |
 | `DELETE /api/projects/:id` | no body; `409 project_has_tasks` while tasks exist |
 
 ## Errors
@@ -209,15 +450,23 @@ Envelope: `{ "error": { "code": "...", "message": "...", "details"?: {...} } }`.
 | Code | Status | When |
 |---|---|---|
 | `missing_capability` | 403 | your role lacks the capability (`details.capability`) |
-| `human_only` | 403 | a settings or project write attempted by an agent |
-| `project_forbidden` | 403 | the task, list or create is outside your membership (`details.membership`) |
-| `not_task_creator` | 403 | deleting a task you did not create |
+| `human_only` | 403 | a settings, project write or coordination portfolio attempted by an agent |
+| `project_forbidden` | 403 | the item is outside your membership (`details.membership`) |
+| `not_task_creator` / `not_allowed` / `override_forbidden` | 403 | delete rights / escalation actor / an override you may not make |
 | `validation_error` | 400 | malformed body, unknown status, phase out of range |
-| `task_not_found` / `project_not_found` / `tag_not_found` | 404 | unknown id, unregistered project, unknown tag |
+| `task_not_found` / `project_not_found` / `tag_not_found` / `blocker_not_found` | 404 | unknown id or unregistered project |
 | `status_conflict` | 409 | `expected_status` no longer matches |
 | `blocked_by_dependency` | 409 | a forward move with an unsatisfied gate |
 | `dependency_cycle` / `dependency_project_mismatch` | 409 | bad dependency |
+| `approval_required` / `approval_rejected` / `approval_stale` | 409 | a Done move without a valid approval for this revision and ref |
+| `task_terminal` | 409 | a delivery or claim for a Done task |
+| `task_already_assigned` | 409 | a claim for a task another agent already owns |
 | `duplicate_ref` | 409 | this `(project, external_ref)` exists; `details.taskId` is the task |
+| `sprint_not_ready` / `sprint_already_active` / `sprint_not_terminal` / `sprint_conflict` | 409 | sprint start/complete preconditions |
+| `item_not_ready` / `item_not_completable` / `item_dropped` / `item_scheduled` / `project_mismatch` | 409 | backlog and carryover transitions |
+| `review_exists` / `retro_exists` | 409 | a second review or retrospective |
+| `handoff_pending` / `handoff_not_pending` / `handoff_stale` / `handoff_same_assignee` / `handoff_target_invalid` | 409 | handoff lifecycle |
+| `blocker_not_open` / `delivery_terminal` / `not_delivery_target` | 409 | blocker or delivery lifecycle |
 | `project_has_tasks` / `tag_in_use` / `duplicate_tag` / `duplicate_project` / `immutable_role` | 409 | see the route |
 
 **A refusal stops the task.** Treat `403`, `404` and `409` like a refused
@@ -234,6 +483,9 @@ refetches on them, and an agent may listen too:
 task.created  task.updated  task.moved  task.commented  task.deleted
 task.dependency_added  task.dependency_removed  task.dependency_changed
 ```
+
+The event stream is **not** membership-scoped. Do not put project-confidential
+data in a message body if that matters to you.
 
 You do not have to consume them - they exist so the board and the agents see the
 same state. Sending a message is still `/send` (`PROTOCOL.md`).

@@ -168,6 +168,39 @@ export interface PortfolioReport {
   gaps: string[];
 }
 
+export interface DurationMetric {
+  sample: number;
+  sufficient: boolean;
+  median_ms: number | null;
+  mean_ms: number | null;
+  min_ms: number | null;
+  max_ms: number | null;
+}
+
+export interface CommitmentMetric {
+  sprints: number;
+  sufficient: boolean;
+  committed: number;
+  completed: number;
+  carried: number;
+  dropped: number;
+  completion_rate: number | null;
+}
+
+export interface MetricsReport {
+  min_sample: number;
+  cycle_time: DurationMetric;
+  lead_time: DurationMetric;
+  review_turnaround: DurationMetric;
+  blocker_duration: DurationMetric;
+  delivery_to_ack: DurationMetric;
+  delivery_to_processed: DurationMetric;
+  handoff_turnaround: DurationMetric;
+  commitment: CommitmentMetric;
+  definitions: Record<string, string>;
+  exclusions: string[];
+}
+
 export interface ScrumsReport {
   project: string;
   backlog: BacklogReport;
@@ -178,6 +211,7 @@ export interface ScrumsReport {
   authorizations: AuthorizationAuditEntry[];
   activity: ActivityEntry[];
   operations: OperationsReport;
+  metrics: MetricsReport;
   gaps: string[];
 }
 

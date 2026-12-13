@@ -203,6 +203,19 @@ const REPORT = {
     ],
     stale_after_days: 7,
   },
+  metrics: {
+    min_sample: 3,
+    cycle_time: { sample: 4, sufficient: true, median_ms: 612000, mean_ms: 620000, min_ms: 600000, max_ms: 660000 },
+    lead_time: { sample: 1, sufficient: false, median_ms: 900000, mean_ms: 900000, min_ms: 900000, max_ms: 900000 },
+    review_turnaround: { sample: 0, sufficient: false, median_ms: null, mean_ms: null, min_ms: null, max_ms: null },
+    blocker_duration: { sample: 0, sufficient: false, median_ms: null, mean_ms: null, min_ms: null, max_ms: null },
+    delivery_to_ack: { sample: 0, sufficient: false, median_ms: null, mean_ms: null, min_ms: null, max_ms: null },
+    delivery_to_processed: { sample: 1, sufficient: false, median_ms: 93700, mean_ms: 93700, min_ms: 93700, max_ms: 93700 },
+    handoff_turnaround: { sample: 0, sufficient: false, median_ms: null, mean_ms: null, min_ms: null, max_ms: null },
+    commitment: { sprints: 1, sufficient: false, committed: 2, completed: 1, carried: 1, dropped: 0, completion_rate: 0.5 },
+    definitions: { cycle_time: 'On-going to Done.' },
+    exclusions: ['Incomplete records contribute nothing.'],
+  },
   gaps: ['Backlog ready transitions store no actor.'],
 };
 
@@ -283,6 +296,26 @@ describe('Reports panel', () => {
     expect(within(panel).getByText('Backlog ready transitions store no actor.')).toBeTruthy();
   });
 
+  it('shows historical metrics with the sample instead of an average when data is thin', async () => {
+    stubFetch();
+    const panel = await openReports(['read']);
+
+    const metrics = within(panel).getByRole('region', { name: 'Metrics' });
+    expect(within(metrics).getByText(/median 10m 12s/)).toBeTruthy();
+    expect(within(metrics).getByText(/n=4/)).toBeTruthy();
+    expect(within(metrics).getAllByText(/insufficient data: n=1, needs 3/).length).toBeGreaterThan(0);
+    expect(within(metrics).getAllByText(/no recorded intervals/).length).toBeGreaterThan(0);
+    expect(
+      within(metrics).getByText(
+        /1 of 2 items completed across 1 sprint\(s\) - insufficient data: 1 of 3 sprints/,
+      ),
+    ).toBeTruthy();
+
+    const portfolio = within(panel).getByRole('region', { name: 'Portfolio' });
+    expect(within(portfolio).queryByText(/no reliable presence signal/)).toBeNull();
+    expect(within(portfolio).getByText(/each project Coordination panel shows presence/)).toBeTruthy();
+  });
+
   it('shows the distinct empty states', async () => {
     const empty = {
       ...REPORT,
@@ -337,6 +370,6 @@ describe('Reports panel - operations and portfolio', () => {
 
     const portfolio = within(panel).getByRole('region', { name: 'Portfolio' });
     expect(within(portfolio).getByText(/TaskFlow/)).toBeTruthy();
-    expect(within(portfolio).getByText(/Agent availability is not shown/)).toBeTruthy();
+    expect(within(portfolio).getByText(/each project Coordination panel shows presence/)).toBeTruthy();
   });
 });

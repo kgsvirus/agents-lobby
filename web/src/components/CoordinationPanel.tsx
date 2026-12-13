@@ -79,6 +79,18 @@ export function CoordinationPanel({
   // registry agent, but this view only shows the project team.
   const agentsInProject = (agents ?? []).filter((agent) => agent.project === project);
 
+  // A task id chosen under one project must not survive a switch: the human and
+  // boss are global, so a stale id would deliver another project's task from
+  // this view. Drop the selection and any result when the project changes.
+  useEffect(() => {
+    setDeliverId('');
+    setDelivery(null);
+    setDeliveryError('');
+    setDrafts({});
+    setNotice('');
+    setActionError('');
+  }, [project]);
+
   useEffect(() => {
     if (!canRead) return;
     let live = true;

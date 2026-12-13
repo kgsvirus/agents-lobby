@@ -162,6 +162,53 @@ export interface OperationsReport {
   stale_after_days: number;
 }
 
+/**
+ * One family of measured intervals, in milliseconds. `sample` is how many
+ * COMPLETE intervals were found; incomplete records never contribute. Below
+ * `min_sample` a reader must not present the statistics as representative, so
+ * `sufficient` is false and a UI shows the sample size instead of an average.
+ * A missing value is null, never 0 - a zero sample and a zero duration differ.
+ */
+export interface DurationMetric {
+  sample: number;
+  sufficient: boolean;
+  median_ms: number | null;
+  mean_ms: number | null;
+  min_ms: number | null;
+  max_ms: number | null;
+}
+
+/** Sprint commitment versus recorded outcomes, across terminal sprints only. */
+export interface CommitmentMetric {
+  sprints: number;
+  sufficient: boolean;
+  committed: number;
+  completed: number;
+  carried: number;
+  dropped: number;
+  /** completed / committed, or null when nothing was committed. */
+  completion_rate: number | null;
+}
+
+/**
+ * Historical metrics derived from stored rows only. `definitions` states the
+ * exact start and end event of every interval so a reader cannot mistake one
+ * for another; `exclusions` lists what the data cannot support.
+ */
+export interface MetricsReport {
+  min_sample: number;
+  cycle_time: DurationMetric;
+  lead_time: DurationMetric;
+  review_turnaround: DurationMetric;
+  blocker_duration: DurationMetric;
+  delivery_to_ack: DurationMetric;
+  delivery_to_processed: DurationMetric;
+  handoff_turnaround: DurationMetric;
+  commitment: CommitmentMetric;
+  definitions: Record<string, string>;
+  exclusions: string[];
+}
+
 export interface ScrumsReport {
   project: string;
   backlog: BacklogReport;
@@ -172,6 +219,7 @@ export interface ScrumsReport {
   authorizations: AuthorizationAuditEntry[];
   activity: ActivityEntry[];
   operations: OperationsReport;
+  metrics: MetricsReport;
   gaps: string[];
 }
 

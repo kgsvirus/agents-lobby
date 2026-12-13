@@ -216,9 +216,12 @@ work on it.
   not implied by this document.
 - **OPS-06 [gap]:** `/api/health` experienced response stalls of 6.19-6.45
   seconds during observations on 2026-12-13. These observations are consistent
-  with server event-loop blocking, but the root cause is unconfirmed because
-  independent client-side timing evidence is unavailable. Instrumentation is
-  required before attributing the cause.
+  with server event-loop blocking, but the root cause is unconfirmed. From
+  2026-12-13 the server logs event-loop lag once per minute when it crosses
+  500 ms, and the supervisor logs each failed readiness probe with its duration
+  and error. The next stall settles the cause: a matching lag line means the
+  loop was blocked; no lag line means the process kept serving and the probe or
+  the host was starved.
 - **Presence [gap]:** at most 300 sessions are read (three pages of 100); an
   agent outside that window reads `unavailable` even if its session is alive.
 - **Delivery visibility [gap]:** the derived `processed` state is not counted in
@@ -227,9 +230,13 @@ work on it.
   by real agent events.
 - **Phase 1 browser acceptance:** pending with the human; not claimed. See
   `2026-12-13-phase-1-acceptance-checklist.md`.
-- **Operational intelligence [gap]:** current and historical reporting works and
-  open-blocker age is computed; cycle time, lead time, review turnaround,
-  time-to-resolve and commitment-versus-completion are not.
+- **Operational intelligence [code]:** cycle time, lead time, review turnaround,
+  blocker duration, delivery-to-ack, delivery-to-processed, handoff turnaround
+  and sprint commitment are computed from stored rows (`GET
+  /api/reporting/scrums`, `metrics`). Each names its start and end record and
+  carries `sample` and `sufficient`; below 3 complete intervals the UI shows the
+  sample, never an average. A missing endpoint is null, never zero. No trend,
+  ranking or prediction is computed.
 - **Scrum polish [gap]:** no drop reason; retrospective actions change status but
   cannot be deleted.
 - **TaskFlow path:** normalized to an absolute path (fixed 2026-12-13); no longer

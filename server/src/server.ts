@@ -4,6 +4,7 @@
 import { resolve } from 'node:path';
 import { buildApp, LOG_REDACTION } from './app.js';
 import { loadConfig } from './infrastructure/config/index.js';
+import { startEventLoopMonitor } from './infrastructure/diagnostics/event-loop.js';
 import { acquireSingleInstanceLock } from './infrastructure/lock/single-instance.js';
 
 const config = loadConfig();
@@ -27,10 +28,13 @@ try {
 
 /** One close per process: a second signal while closing must not re-enter. */
 let closing = false;
+// OPS-06: record main-thread lag so a stall has a server-side witness.
+const stopLagMonitor = startEventLoopMonitor(app.log);
 const shutdown = async (signal: string): Promise<void> => {
   if (closing) {
     // A signal while already closing means the close is wedged: force it.
     app.log.warn(`[server] ${signal} received during shutdown; forcing exit`);
+    stopLagMonitor();
     lock.release();
     process.exit(1);
   }
@@ -44,6 +48,7 @@ const shutdown = async (signal: string): Promise<void> => {
     app.log.error(err);
     code = 1; // a failed shutdown (e.g. a lost flush) must not report success
   }
+  stopLagMonitor();
   lock.release();
   process.exit(code);
 };

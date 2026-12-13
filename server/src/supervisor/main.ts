@@ -113,12 +113,23 @@ function stopChild(): void {
   forceTimer.unref();
 }
 
-async function probe(): Promise<boolean> {
+interface ProbeResult {
+  ok: boolean;
+  ms: number;
+  error: string | null;
+}
+
+async function probe(): Promise<ProbeResult> {
+  const started = performance.now();
   try {
     const response = await fetch(READY_URL, { signal: AbortSignal.timeout(PROBE_TIMEOUT_MS) });
-    return response.ok;
-  } catch {
-    return false;
+    const ms = Math.round(performance.now() - started);
+    return { ok: response.ok, ms, error: response.ok ? null : `status ${response.status}` };
+  } catch (err) {
+    const ms = Math.round(performance.now() - started);
+    // The ms and the error name separate a timeout (AbortError at ~PROBE_TIMEOUT_MS)
+    // from a refused connection (fast ECONNREFUSED); OPS-06 needs that difference.
+    return { ok: false, ms, error: err instanceof Error ? err.name : 'probe error' };
   }
 }
 
@@ -127,7 +138,8 @@ async function tick(): Promise<void> {
   // A child that has not had time to bind is not evidence of an unhealthy
   // child: probing it from birth turns a slow boot into a restart loop.
   if (inStartupGrace(Date.now() - childStartedAt)) return;
-  if (await probe()) {
+  const result = await probe();
+  if (result.ok) {
     failures = 0;
     if (healthySince === 0) healthySince = Date.now();
     if (shouldResetBackoff(Date.now() - healthySince)) restarts = 0;
@@ -135,7 +147,7 @@ async function tick(): Promise<void> {
   }
   healthySince = 0;
   failures += 1;
-  log(`readiness failed (${failures}/${READINESS_FAILURE_LIMIT})`);
+  log(`readiness failed (${failures}/${READINESS_FAILURE_LIMIT}) after ${result.ms}ms (${result.error ?? 'not ok'})`);
   if (readinessFailed(failures)) {
     failures = 0;
     log('restarting the child after failed readiness');

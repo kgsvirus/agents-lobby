@@ -69,7 +69,7 @@ export class ReportingService {
       gaps: [
         'Portfolio rows are built from each project report; a very large project count makes this one query set per project.',
         'last_activity is the newest recorded activity (bounded feed), not a heartbeat.',
-        'Agent availability is not represented: the platform has no reliable presence signal.',
+        'Agent availability is not repeated here: each project Coordination panel shows presence from live OpenCode sessions.',
       ],
     };
   }

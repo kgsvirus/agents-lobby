@@ -8,12 +8,45 @@ import { ApiError } from '../lib/api';
 import {
   fetchPortfolio,
   fetchScrumsReport,
+  type DurationMetric,
   type PortfolioReport,
   type ScrumsReport,
 } from '../lib/reporting';
 
 const failureText = (err: unknown, fallback: string): string =>
   err instanceof ApiError ? err.message : fallback;
+
+const dur = (ms: number | null): string => {
+  if (ms === null) return '-';
+  if (ms < 1000) return `${ms} ms`;
+  if (ms < 60_000) return `${(ms / 1000).toFixed(1)} s`;
+  const minutes = Math.floor(ms / 60_000);
+  const seconds = Math.round((ms % 60_000) / 1000);
+  return `${minutes}m ${seconds}s`;
+};
+
+/** A measured interval, shown only when the sample can carry the statement. */
+function MetricRow({
+  label,
+  metric,
+  minSample,
+}: {
+  label: string;
+  metric: DurationMetric;
+  minSample: number;
+}) {
+  const detail =
+    metric.sample === 0
+      ? 'no recorded intervals'
+      : metric.sufficient
+        ? `median ${dur(metric.median_ms)} (mean ${dur(metric.mean_ms)}, ${dur(metric.min_ms)} to ${dur(metric.max_ms)}, n=${metric.sample})`
+        : `insufficient data: n=${metric.sample}, needs ${minSample}`;
+  return (
+    <li>
+      <span className="font-medium">{label}:</span> {detail}
+    </li>
+  );
+}
 
 export function ReportsPanel({
   project,
@@ -314,7 +347,58 @@ export function ReportsPanel({
             </ul>
           )}
           <p className="mt-1 text-xs text-muted-foreground">
-            Agent availability is not shown: the platform has no reliable presence signal.
+            Agent availability is not repeated here: each project Coordination panel shows
+            presence from live OpenCode sessions.
+          </p>
+        </section>
+      )}
+
+      {report.metrics && (
+        <section aria-label="Metrics" className="rounded-md border border-border bg-background p-2">
+          <h3 className="text-xs font-semibold tracking-[0.04em] uppercase">
+            Cycle and review metrics
+          </h3>
+          <ul className="mt-1 flex flex-col gap-0.5 text-sm">
+            <MetricRow label="Cycle time" metric={report.metrics.cycle_time} minSample={report.metrics.min_sample} />
+            <MetricRow label="Lead time" metric={report.metrics.lead_time} minSample={report.metrics.min_sample} />
+            <MetricRow
+              label="Review turnaround"
+              metric={report.metrics.review_turnaround}
+              minSample={report.metrics.min_sample}
+            />
+            <MetricRow
+              label="Blocker duration"
+              metric={report.metrics.blocker_duration}
+              minSample={report.metrics.min_sample}
+            />
+            <MetricRow
+              label="Delivery to ack"
+              metric={report.metrics.delivery_to_ack}
+              minSample={report.metrics.min_sample}
+            />
+            <MetricRow
+              label="Delivery to processed"
+              metric={report.metrics.delivery_to_processed}
+              minSample={report.metrics.min_sample}
+            />
+            <MetricRow
+              label="Handoff turnaround"
+              metric={report.metrics.handoff_turnaround}
+              minSample={report.metrics.min_sample}
+            />
+            <li>
+              <span className="font-medium">Commitment:</span>{' '}
+              {report.metrics.commitment.committed === 0
+                ? 'no recorded outcomes'
+                : `${report.metrics.commitment.completed} of ${report.metrics.commitment.committed} items completed across ${report.metrics.commitment.sprints} sprint(s)` +
+                  (report.metrics.commitment.sufficient && report.metrics.commitment.completion_rate !== null
+                    ? ` (${Math.round(report.metrics.commitment.completion_rate * 100)}%)`
+                    : ` - insufficient data: ${report.metrics.commitment.sprints} of ${report.metrics.min_sample} sprints`)}
+            </li>
+          </ul>
+          <p className="mt-1 text-xs text-muted-foreground">
+            A metric below {report.metrics.min_sample} complete intervals shows its sample instead of
+            an average. {report.metrics.exclusions[0]}
           </p>
         </section>
       )}
