@@ -1,0 +1,1 @@
+CREATE INDEX `idx_coord_message` ON `coordination_deliveries` (`message_id`);

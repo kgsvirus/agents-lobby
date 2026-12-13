@@ -151,6 +151,19 @@ describe('migration 0010 coordination schema', () => {
     db.close();
   });
 
+  it('indexes coordination_deliveries.message_id and searches it', () => {
+    const db = freshDb();
+    const indexes = db.prepare('PRAGMA index_list(coordination_deliveries)').all() as Array<{ name: string }>;
+    expect(indexes.map((index) => index.name)).toContain('idx_coord_message');
+    db.prepare("INSERT INTO messages (ts, sender, receiver, body, delivery_state) VALUES ('t','boss','A','x',0)").run();
+    insertDelivery(db, { delivery_key: '1:ses_a', message_id: 1 });
+    const plan = db
+      .prepare('EXPLAIN QUERY PLAN SELECT * FROM coordination_deliveries WHERE message_id = ?')
+      .all(1) as Array<{ detail: string }>;
+    expect(plan.map((step) => step.detail).join(' ')).toContain('idx_coord_message');
+    db.close();
+  });
+
   it('enforces the rounds task_id and unique (task_id, round)', () => {
     const db = freshDb();
     expect(() =>

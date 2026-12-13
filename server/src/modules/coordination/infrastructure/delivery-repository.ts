@@ -503,6 +503,50 @@ export class CoordinationDeliveryRepository implements DeliveryRepository {
     ).map(mapDelivery);
   }
 
+  deliveryKeysByMessage(): Map<number, string[]> {
+    const rows = this.#db
+      .prepare(
+        `SELECT message_id, delivery_key FROM coordination_deliveries
+         WHERE message_id IS NOT NULL ORDER BY message_id, id`,
+      )
+      .all() as Array<{ message_id: number; delivery_key: string }>;
+    const grouped = new Map<number, string[]>();
+    for (const row of rows) {
+      const keys = grouped.get(row.message_id);
+      if (keys === undefined) grouped.set(row.message_id, [row.delivery_key]);
+      else keys.push(row.delivery_key);
+    }
+    return grouped;
+  }
+
+  refreshAllMessageProjections(): void {
+    // Same formula as projectDeliveryState, aggregated per message in one pass.
+    this.#db
+      .prepare(
+        `WITH agg AS (
+           SELECT message_id AS id, COUNT(*) AS total,
+             SUM(CASE WHEN transport_state IN ('created','sending','outcome_unknown') THEN 1 ELSE 0 END) AS pending,
+             SUM(CASE WHEN transport_state IN ('accepted','inbox','expired') THEN 1 ELSE 0 END) AS success,
+             SUM(CASE WHEN transport_state IN ('failed','dead','cancelled','superseded') THEN 1 ELSE 0 END) AS non_success
+           FROM coordination_deliveries WHERE message_id IS NOT NULL GROUP BY message_id
+         ), next AS (
+           SELECT m.id,
+             CASE
+               WHEN m.delivery_state = 1 THEN 1
+               WHEN a.pending > 0 THEN 0
+               WHEN a.success = a.total THEN 1
+               WHEN a.non_success = a.total THEN 2
+               ELSE 3
+             END AS next_state
+           FROM messages m JOIN agg a ON a.id = m.id
+         )
+         UPDATE messages SET delivery_state = next.next_state
+         FROM next
+         WHERE messages.id = next.id AND next.next_state != messages.delivery_state`,
+      )
+      .run();
+  }
+
   findByCorrelationKey(key: string): DeliveryRow[] {
     return (
       this.#db

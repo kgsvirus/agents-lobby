@@ -253,6 +253,91 @@ describe('coordination delivery repository', () => {
     db.close();
   });
 
+  it('reads every existing delivery key grouped by message in one call', () => {
+    const { db, deliveries, messageId } = setup();
+    insert(db, deliveries, messageId, '1:ses_a');
+    insert(db, deliveries, messageId, '1:ses_b');
+    db.prepare("INSERT INTO messages (ts, sender, receiver, body, delivery_state) VALUES (?, 'boss', 'A', 'second', 0)").run(T);
+    const second = (db.prepare('SELECT last_insert_rowid() AS id').get() as { id: number }).id;
+    deliveries.insert({
+      deliveryKey: `${second}:archive`,
+      messageId: second,
+      sender: 'boss',
+      recipient: 'human',
+      recipientSession: null,
+      channel: 'archive',
+      kind: 'message',
+      transportState: 'accepted',
+      transportConfidence: 'observed',
+      now: T,
+    });
+    expect(deliveries.deliveryKeysByMessage()).toEqual(
+      new Map([
+        [messageId, ['1:ses_a', '1:ses_b']],
+        [second, [`${second}:archive`]],
+      ]),
+    );
+    db.close();
+  });
+
+  it('refreshes every message projection set-based, keeping a sticky 1 and a row-less message unchanged', () => {
+    const { db, deliveries, messageId } = setup();
+    insert(db, deliveries, messageId, '1:ses_a');
+    db.prepare("UPDATE coordination_deliveries SET transport_state = 'accepted' WHERE delivery_key = '1:ses_a'").run();
+    db.prepare("INSERT INTO messages (ts, sender, receiver, body, delivery_state) VALUES (?, 'boss', 'A', 'mixed', 0)").run(T);
+    const mixed = (db.prepare('SELECT last_insert_rowid() AS id').get() as { id: number }).id;
+    deliveries.insert({
+      deliveryKey: `${mixed}:accepted`,
+      messageId: mixed,
+      sender: 'boss',
+      recipient: 'A',
+      recipientSession: 'ses_a',
+      channel: 'session',
+      kind: 'message',
+      transportState: 'accepted',
+      transportConfidence: 'observed',
+      now: T,
+    });
+    deliveries.insert({
+      deliveryKey: `${mixed}:failed`,
+      messageId: mixed,
+      sender: 'boss',
+      recipient: 'B',
+      recipientSession: 'ses_b',
+      channel: 'session',
+      kind: 'message',
+      transportState: 'failed',
+      transportConfidence: 'observed',
+      now: T,
+    });
+    db.prepare("INSERT INTO messages (ts, sender, receiver, body, delivery_state) VALUES (?, 'boss', 'A', 'sticky', 1)").run(T);
+    const sticky = (db.prepare('SELECT last_insert_rowid() AS id').get() as { id: number }).id;
+    deliveries.insert({
+      deliveryKey: `${sticky}:failed`,
+      messageId: sticky,
+      sender: 'boss',
+      recipient: 'A',
+      recipientSession: 'ses_a',
+      channel: 'session',
+      kind: 'message',
+      transportState: 'failed',
+      transportConfidence: 'observed',
+      now: T,
+    });
+    db.prepare("INSERT INTO messages (ts, sender, receiver, body, delivery_state) VALUES (?, 'boss', 'A', 'orphan', 0)").run(T);
+    const orphan = (db.prepare('SELECT last_insert_rowid() AS id').get() as { id: number }).id;
+
+    deliveries.refreshAllMessageProjections();
+
+    const state = (id: number) =>
+      (db.prepare('SELECT delivery_state FROM messages WHERE id = ?').get(id) as { delivery_state: number }).delivery_state;
+    expect(state(messageId)).toBe(1);
+    expect(state(mixed)).toBe(3);
+    expect(state(sticky)).toBe(1);
+    expect(state(orphan)).toBe(0);
+    db.close();
+  });
+
   it('sets accepted_at and inbox_at on resolve and archive insert', () => {
     const { db, deliveries, messageId } = setup();
     const accepted = deliveries.insert({
