@@ -770,6 +770,155 @@ describe('ACM handoffs', () => {
       await app.close();
     }
   });
+
+  it('lets the current assignee request a handoff without the assign capability', async () => {
+    const { app, config } = await setupApp();
+    try {
+      await app.ready();
+      const id = await createTask(app, { assignee: 'dev' });
+      const created = await app.inject({
+        method: 'POST',
+        url: `/api/tasks/${id}/handoff`,
+        headers: auth('tok-dev'),
+        payload: { to_agent: 'sm', note: 'take over please' },
+      });
+      expect(created.statusCode).toBe(200);
+      expect(created.json()).toMatchObject({ state: 'pending', fromAgent: 'dev', toAgent: 'sm', createdBy: 'dev' });
+      expect((await taskSummary(app, id)).assignee).toBe('dev');
+
+      const db = rows(config);
+      expect(
+        db.prepare('SELECT from_agent, to_agent, state FROM task_handoffs WHERE task_id = ?').all(id),
+      ).toEqual([{ from_agent: 'dev', to_agent: 'sm', state: 'pending' }]);
+      db.close();
+    } finally {
+      await app.close();
+    }
+  });
+
+  it('refuses a handoff request from an agent that is neither the assignee nor holds assign, writing nothing', async () => {
+    const { app, config } = await setupApp();
+    try {
+      await app.ready();
+      const id = await createTask(app, { assignee: 'dev' });
+      const refused = await app.inject({
+        method: 'POST',
+        url: `/api/tasks/${id}/handoff`,
+        headers: auth('tok-devb'),
+        payload: { to_agent: 'sm', note: 'not my task' },
+      });
+      expect(refused.statusCode).toBe(403);
+      expect(refused.json().error.code).toBe('not_task_assignee');
+      expect((await taskSummary(app, id)).assignee).toBe('dev');
+
+      const db = rows(config);
+      expect(db.prepare('SELECT COUNT(*) AS n FROM task_handoffs WHERE task_id = ?').get(id)).toEqual({ n: 0 });
+      expect(db.prepare('SELECT COUNT(*) AS n FROM task_events WHERE task_id = ?').get(id)).toEqual({ n: 1 });
+      db.close();
+    } finally {
+      await app.close();
+    }
+  });
+
+  it('acceptance transfers ownership with revision + 1 and stales an approval bound to the old pair', async () => {
+    const { app, config } = await setupApp();
+    try {
+      await app.ready();
+      const id = await createTask(app, { assignee: 'dev' });
+      const approved = await app.inject({
+        method: 'POST',
+        url: `/api/tasks/${id}/approvals`,
+        headers: auth('tok-boss'),
+        payload: { decision: 'approved' },
+      });
+      expect([200, 201]).toContain(approved.statusCode);
+
+      const handoff = await app.inject({
+        method: 'POST',
+        url: `/api/tasks/${id}/handoff`,
+        headers: auth('tok-dev'),
+        payload: { to_agent: 'sm', note: 'taking over' },
+      });
+      expect(handoff.statusCode).toBe(200);
+
+      const accepted = await app.inject({
+        method: 'POST',
+        url: `/api/coordination/handoffs/${handoff.json().id}/accept`,
+        headers: auth('tok-sm'),
+      });
+      expect(accepted.statusCode).toBe(200);
+      expect(accepted.json().task).toMatchObject({ id, assignee: 'sm', revision: 2 });
+
+      // The approval was bound to (dev, revision 1): the Done gate now refuses it.
+      const done = await app.inject({
+        method: 'POST',
+        url: `/api/tasks/${id}/move`,
+        headers: auth('tok-human'),
+        payload: { to_status: 'Done', expected_status: 'To do' },
+      });
+      expect(done.statusCode).toBe(409);
+      expect(done.json().error.code).toBe('approval_stale');
+
+      const db = rows(config);
+      expect(db.prepare('SELECT assignee, revision FROM tasks WHERE id = ?').get(id)).toEqual({
+        assignee: 'sm',
+        revision: 2,
+      });
+      db.close();
+    } finally {
+      await app.close();
+    }
+  });
+
+  it('a decline leaves the assignee, revision and approval untouched', async () => {
+    const { app, config } = await setupApp();
+    try {
+      await app.ready();
+      const id = await createTask(app, { assignee: 'dev' });
+      const approved = await app.inject({
+        method: 'POST',
+        url: `/api/tasks/${id}/approvals`,
+        headers: auth('tok-boss'),
+        payload: { decision: 'approved' },
+      });
+      expect([200, 201]).toContain(approved.statusCode);
+
+      const handoff = await app.inject({
+        method: 'POST',
+        url: `/api/tasks/${id}/handoff`,
+        headers: auth('tok-dev'),
+        payload: { to_agent: 'sm', note: 'maybe not' },
+      });
+      expect(handoff.statusCode).toBe(200);
+
+      const declined = await app.inject({
+        method: 'POST',
+        url: `/api/coordination/handoffs/${handoff.json().id}/decline`,
+        headers: auth('tok-sm'),
+      });
+      expect(declined.statusCode).toBe(200);
+      expect(declined.json().state).toBe('declined');
+      expect(await taskSummary(app, id)).toMatchObject({ assignee: 'dev', revision: 1 });
+
+      // The approval still covers the untouched (dev, revision 1) pair.
+      const done = await app.inject({
+        method: 'POST',
+        url: `/api/tasks/${id}/move`,
+        headers: auth('tok-human'),
+        payload: { to_status: 'Done', expected_status: 'To do' },
+      });
+      expect(done.statusCode).toBe(200);
+
+      const db = rows(config);
+      expect(db.prepare('SELECT assignee, revision FROM tasks WHERE id = ?').get(id)).toEqual({
+        assignee: 'dev',
+        revision: 1,
+      });
+      db.close();
+    } finally {
+      await app.close();
+    }
+  });
 });
 
 describe('ACM blockers', () => {

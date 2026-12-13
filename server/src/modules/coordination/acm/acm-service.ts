@@ -327,30 +327,39 @@ export class AcmService {
     toAgent: string,
     note: string,
   ): Promise<TaskHandoffRow> {
-    this.#require(caller, 'assign');
-    const task = this.#taskOr404(taskId);
-    requireProjectAccess(caller, task.project);
-    if (task.assignee === null) {
-      throw new AppError(409, 'task_unassigned', `task ${taskId} has no assignee`);
-    }
+    // The assignee may hand off their own task without `assign`; ownership is
+    // read inside the write transaction, so a stale read cannot authorize it.
+    const mayAssign = capabilitiesOf(caller, this.#tasks.roles()).has('assign');
     const target = toAgent.trim();
-    if (target === task.assignee) {
-      throw new AppError(409, 'handoff_same_assignee', `task ${taskId} is already assigned to ${target}`);
-    }
-    const entry = this.#agentEntry(target);
-    if (entry === null || entry.project !== task.project) {
-      throw new AppError(
-        409,
-        'handoff_target_invalid',
-        `${target} is not a registered agent of project ${task.project}`,
-      );
-    }
-    if (this.#store.pendingHandoffForTask(taskId) !== null) {
-      throw new AppError(409, 'handoff_pending', `task ${taskId} already has a pending handoff`);
-    }
 
     try {
       return this.#bus.transaction((persist) => {
+        const task = this.#taskOr404(taskId);
+        requireProjectAccess(caller, task.project);
+        if (task.assignee === null) {
+          throw new AppError(409, 'task_unassigned', `task ${taskId} has no assignee`);
+        }
+        if (!mayAssign && caller.name !== task.assignee) {
+          throw new AppError(
+            403,
+            'not_task_assignee',
+            `task ${taskId} is assigned to ${task.assignee}, not ${caller.name}`,
+          );
+        }
+        if (target === task.assignee) {
+          throw new AppError(409, 'handoff_same_assignee', `task ${taskId} is already assigned to ${target}`);
+        }
+        const entry = this.#agentEntry(target);
+        if (entry === null || entry.project !== task.project) {
+          throw new AppError(
+            409,
+            'handoff_target_invalid',
+            `${target} is not a registered agent of project ${task.project}`,
+          );
+        }
+        if (this.#store.pendingHandoffForTask(taskId) !== null) {
+          throw new AppError(409, 'handoff_pending', `task ${taskId} already has a pending handoff`);
+        }
         const handoff = this.#store.insertHandoff({
           taskId,
           project: task.project,

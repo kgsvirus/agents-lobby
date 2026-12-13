@@ -114,9 +114,12 @@ work on it.
 - **[policy]** Coordination is pull-based (OD-3): a delivery is an explicit
   prompt, otherwise an agent discovers work by reading the board. No push
   notification exists.
-- **[code]** Handoff is a pending request between agents of the same project;
-  only the target accepts, atomically fenced on the current owner; decline is
-  target-only; there is no co-ownership.
+- **[code]** Handoff is a pending request between agents of the same project; the
+  current assignee may request one without `assign`; only the target accepts,
+  atomically fenced on the current owner; decline is target-only; there is no
+  co-ownership.
+- **[policy]** A pending handoff sends no prompt. It is discovered by reading the
+  board (pull-based, OD-3).
 
 ## 7. Agent execution discipline
 

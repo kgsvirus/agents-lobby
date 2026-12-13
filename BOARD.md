@@ -385,10 +385,12 @@ GET  /api/coordination/portfolio
   its sender and points at the task already assigned on the board; the
   assignment, not the prefix, authorises the work, so an agent's delivery
   widens nothing.
-- **Handoff** - a pending request to another agent in the same project. Only the
-  target accepts, atomically fenced on the current owner (assignee change,
-  revision + 1, so an approval bound to the old pair goes stale); only the target
-  declines. No co-ownership.
+- **Handoff** - a pending request to another agent in the same project. The
+  current assignee may request one without `assign`; otherwise the caller needs
+  `assign` + membership. Only the target accepts, atomically fenced on the
+  current owner (assignee change, revision + 1, so an approval bound to the old
+  pair goes stale); only the target declines. No co-ownership. A pending handoff
+  sends no prompt - it is discovered by reading the board (pull-based, OD-3).
 - **Blockers** - raising needs `comment` + membership and writes a `blocked` task
   event; resolving needs `resolution` and one of the raiser, assignee,
   coordinator, scrum-master, boss or human. Blockers are project-scoped rows.
@@ -492,7 +494,7 @@ Envelope: `{ "error": { "code": "...", "message": "...", "details"?: {...} } }`.
 | `bypass_authorization_not_found` | 404 | unknown authorization id |
 | `task_has_approval_audit` / `project_has_tasks` / `project_has_planning_data` | 409 | a delete with dependent audit or planning rows |
 | `tag_in_use` / `duplicate_tag` / `duplicate_project` / `immutable_role` | 409 | see the route |
-| `not_delivery_target` / `not_handoff_target` | 403 | the caller is not the delivery or handoff target |
+| `not_delivery_target` / `not_handoff_target` / `not_task_assignee` | 403 | the caller is not the delivery or handoff target / is neither the task's assignee nor holds `assign` |
 | `not_resolvable` | 409 | the blocker is not open, or the caller may not resolve it |
 
 **A refusal stops the task.** Treat `403`, `404` and `409` like a refused
