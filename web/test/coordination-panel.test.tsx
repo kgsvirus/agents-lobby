@@ -26,7 +26,7 @@ const AGENTS = [
     project: 'TaskFlow',
     role: 'developer',
     capabilities: ['read', 'move'],
-    presence: { state: 'live', lastActivityAt: '2026-12-13T10:42:00.000Z', detail: null },
+    presence: { state: 'idle', lastActivityAt: '2026-12-13T10:42:00.000Z', detail: null },
     workload: { openTasks: 3, activeTasks: 1, blocked: 2 },
     lastSeenAt: '2026-12-13T10:42:00.000Z',
   },
@@ -35,7 +35,7 @@ const AGENTS = [
     project: 'TaskFlow',
     role: null,
     capabilities: ['read'],
-    presence: { state: 'unavailable', lastActivityAt: null, detail: 'no heartbeat' },
+    presence: { state: 'offline', lastActivityAt: null, detail: 'no heartbeat' },
     workload: { openTasks: 0, activeTasks: 0, blocked: 0 },
     lastSeenAt: null,
   },
@@ -134,12 +134,12 @@ describe('Coordination panel', () => {
 
     const live = within(agents).getByRole('row', { name: /dev/ });
     expect(within(live).getByText('developer')).toBeTruthy();
-    expect(within(live).getByText('live')).toBeTruthy();
+    expect(within(live).getByText('idle')).toBeTruthy();
     expect(within(live).getByText('3')).toBeTruthy();
     expect(within(live).getByText(hh('2026-12-13T10:42:00.000Z'))).toBeTruthy();
 
     const unavailable = within(agents).getByRole('row', { name: /qa/ });
-    expect(within(unavailable).getByText('unavailable')).toBeTruthy();
+    expect(within(unavailable).getByText('offline')).toBeTruthy();
     // Role and last activity are both absent for this agent.
     expect(within(unavailable).getAllByText('-').length).toBe(2);
     expect(within(unavailable).getByText('0')).toBeTruthy();
@@ -147,6 +147,46 @@ describe('Coordination panel', () => {
     const unknown = within(agents).getByRole('row', { name: /ops/ });
     expect(within(unknown).getByText('unknown')).toBeTruthy();
     expect(within(unknown).getByText('5')).toBeTruthy();
+  });
+
+  it('renders the six composed presence states distinctly and states the tracker limits', async () => {
+    const states = ['thinking', 'typing', 'working', 'idle', 'offline', 'unknown'] as const;
+    const agents = states.map((state, index) => ({
+      name: `agent${index}`,
+      project: 'TaskFlow',
+      role: null,
+      capabilities: ['read'],
+      presence: { state, lastActivityAt: null, detail: null },
+      workload: { openTasks: 0, activeTasks: 0 },
+      lastSeenAt: null,
+    }));
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string) => {
+        if (url === '/api/tasks?project=TaskFlow') return jsonResponse(200, []);
+        if (url === '/api/coordination/agents')
+          return jsonResponse(200, { agents, sessionWindow: { truncated: false, limit: 300 } });
+        if (url.startsWith('/api/coordination/blockers')) return jsonResponse(200, []);
+        if (url.startsWith('/api/coordination/history')) return jsonResponse(200, []);
+        return jsonResponse(404, { error: { code: 'not_found', message: `unexpected ${url}` } });
+      }),
+    );
+
+    const panel = await openPanel(['read']);
+    const table = await within(panel).findByRole('region', { name: 'Coordination agents' });
+    await waitFor(() => expect(within(table).getByText('agent0')).toBeTruthy());
+
+    // Every state has its own badge text and its own class.
+    const classNames = states.map((state, index) => {
+      const row = within(table).getByRole('row', { name: new RegExp(`agent${index}`) });
+      return within(row).getByText(state).className;
+    });
+    expect(classNames).toHaveLength(6);
+    expect(new Set(classNames).size).toBe(6);
+
+    // Both limits are stated, not implied.
+    expect(within(panel).getByText(/swept at 15 minutes/)).toBeTruthy();
+    expect(within(panel).getByText(/events reach the listener/)).toBeTruthy();
   });
 
   it('renders open blockers with severity, age and responsible party', async () => {
@@ -342,7 +382,7 @@ describe('Coordination panel', () => {
       project: 'Other',
       role: 'developer',
       capabilities: ['read'],
-      presence: { state: 'live', lastActivityAt: null, detail: null },
+      presence: { state: 'idle', lastActivityAt: null, detail: null },
       workload: { openTasks: 0, activeTasks: 0 },
       lastSeenAt: null,
     };

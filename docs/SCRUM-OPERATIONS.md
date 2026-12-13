@@ -249,11 +249,17 @@ prompts the assignee.
   116-130 ms, and the monitor then wrote nothing for ten consecutive intervals,
   where it previously wrote every minute. The monitor stays: a future line above
   500 ms reopens OPS-06 with evidence (checkpoints 8-10).
-- **Presence [code]:** at most 300 sessions are read (three pages of 100). The
-  agents payload carries `sessionWindow: { truncated, limit }`, so a reader can
-  tell a capped window from a complete one; an agent outside the window reads
-  `unavailable` even if its session is alive, and `truncated` is null when
-  presence could not be read at all.
+- **Presence [code]:** presence composes the live-session probe with the chat's
+  in-memory activity tracker: `thinking` / `typing` / `working` (the tracker's
+  phase for a live session), `idle` (live, no phase), `offline` (a registered
+  session outside the live window) and `unknown` (a failed probe). At most 300
+  sessions are read (three pages of 100). The agents payload carries
+  `sessionWindow: { truncated, limit }`, so a reader can tell a capped window from
+  a complete one; an agent outside the window reads `offline` even if its session
+  is alive, and `truncated` is null when presence could not be read at all. Two
+  limits: the tracker is in-memory and swept at 15 minutes, so a lost turn-end can
+  read as working that long; phases come only from sessions whose events reach
+  the listener.
 - **Delivery visibility [gap]:** the derived `processed` state is not counted in
   the portfolio; the stored state can be `accepted`, `failed` or `acked`.
 - **Handoff and blockers:** implemented and covered by tests; not yet exercised

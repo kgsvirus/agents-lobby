@@ -28,8 +28,11 @@ const failureText = (err: unknown, fallback: string): string =>
   err instanceof ApiError ? err.message : fallback;
 
 const PRESENCE_CLASS: Record<PresenceState, string> = {
-  live: 'bg-emerald-100 text-emerald-800 dark:bg-emerald-900/40 dark:text-emerald-200',
-  unavailable: 'bg-red-100 text-red-800 dark:bg-red-900/40 dark:text-red-200',
+  thinking: 'bg-violet-100 text-violet-800 dark:bg-violet-900/40 dark:text-violet-200',
+  typing: 'bg-blue-100 text-blue-800 dark:bg-blue-900/40 dark:text-blue-200',
+  working: 'bg-emerald-100 text-emerald-800 dark:bg-emerald-900/40 dark:text-emerald-200',
+  idle: 'bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-200',
+  offline: 'bg-red-100 text-red-800 dark:bg-red-900/40 dark:text-red-200',
   unknown: 'bg-muted text-muted-foreground',
 };
 
@@ -262,6 +265,11 @@ export function CoordinationPanel({
             </tbody>
           </table>
         )}
+        <p className="mt-1.5 text-[11px] text-muted-foreground">
+          Presence composes the live-session probe with the in-memory activity tracker. The
+          tracker is swept at 15 minutes, so a lost turn-end can read as working that long;
+          phases exist only for sessions whose events reach the listener.
+        </p>
       </section>
 
       <section aria-label="Blockers" className="rounded-md border border-border bg-background p-2">

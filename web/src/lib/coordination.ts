@@ -4,7 +4,7 @@
 // carry the bearer token plus a JSON body.
 import { requestJson, withReconnect, writeHeaders } from './api';
 
-export type PresenceState = 'live' | 'unavailable' | 'unknown';
+export type PresenceState = 'thinking' | 'typing' | 'working' | 'idle' | 'offline' | 'unknown';
 
 export interface CoordinationAgent {
   name: string;

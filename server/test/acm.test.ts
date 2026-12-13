@@ -107,44 +107,55 @@ function rows(config: AppConfig): Database.Database {
 }
 
 describe('ACM presence', () => {
-  it('reports live, unavailable and unknown from the injected session probe', async () => {
+  it('composes the live-session probe with the activity tracker into six states', async () => {
     const { app, fake } = await setupApp();
     try {
       await app.ready();
       fake.sessionList = [{ id: 'ses_dev', updatedAt: '2026-12-13T01:00:00.000Z' }];
-      const live = await app.inject({
-        method: 'GET',
-        url: '/api/coordination/agents',
-        headers: auth('tok-human'),
-      });
-      expect(live.statusCode).toBe(200);
-      const liveBody = live.json() as {
-        agents: Array<{ name: string; presence: { state: string; lastActivityAt: string | null }; lastSeenAt: string | null }>;
-        sessionWindow: { truncated: boolean | null; limit: number | null };
+      const read = async () => {
+        const res = await app.inject({
+          method: 'GET',
+          url: '/api/coordination/agents',
+          headers: auth('tok-human'),
+        });
+        expect(res.statusCode).toBe(200);
+        const body = res.json() as {
+          agents: Array<{ name: string; presence: { state: string; lastActivityAt: string | null }; lastSeenAt: string | null }>;
+          sessionWindow: { truncated: boolean | null; limit: number | null };
+        };
+        return { body, byName: new Map(body.agents.map((agent) => [agent.name, agent])) };
       };
-      expect(liveBody.sessionWindow).toEqual({ truncated: false, limit: 300 });
-      const byName = new Map(liveBody.agents.map((agent) => [agent.name, agent]));
-      expect(byName.get('dev')?.presence.state).toBe('live');
-      expect(byName.get('dev')?.presence.lastActivityAt).toBe('2026-12-13T01:00:00.000Z');
-      expect(byName.get('dev')?.lastSeenAt).toBe('2026-12-13T01:00:00.000Z');
-      expect(byName.get('sm')?.presence.state).toBe('unavailable');
-      expect(byName.get('sm')?.presence.lastActivityAt).toBeNull();
 
+      // A live session with no tracker phase is idle, not "live".
+      const first = await read();
+      expect(first.body.sessionWindow).toEqual({ truncated: false, limit: 300 });
+      expect(first.byName.get('dev')?.presence.state).toBe('idle');
+      expect(first.byName.get('dev')?.presence.lastActivityAt).toBe('2026-12-13T01:00:00.000Z');
+      expect(first.byName.get('dev')?.lastSeenAt).toBe('2026-12-13T01:00:00.000Z');
+      // A registered session outside the live window is offline.
+      expect(first.byName.get('sm')?.presence.state).toBe('offline');
+      expect(first.byName.get('sm')?.presence.lastActivityAt).toBeNull();
+
+      // The tracker's three phases compose onto the live session.
+      for (const phase of ['thinking', 'typing', 'working'] as const) {
+        app.typing.note('dev', phase);
+        expect((await read()).byName.get('dev')?.presence.state).toBe(phase);
+      }
+      // 'done' clears the tracker entry: back to idle while the session is live.
+      app.typing.note('dev', 'done');
+      expect((await read()).byName.get('dev')?.presence.state).toBe('idle');
+
+      // A tracker phase never makes an agent live: offline wins.
+      app.typing.note('sm', 'working');
+      expect((await read()).byName.get('sm')?.presence.state).toBe('offline');
+
+      // A failed probe is unknown, whatever the tracker holds.
       fake.sessionListError = 'probe failed';
-      const unknown = await app.inject({
-        method: 'GET',
-        url: '/api/coordination/agents',
-        headers: auth('tok-human'),
-      });
-      expect(unknown.statusCode).toBe(200);
-      const unknownBody = unknown.json() as {
-        agents: Array<{ presence: { state: string } }>;
-        sessionWindow: { truncated: boolean | null; limit: number | null };
-      };
-      for (const agent of unknownBody.agents) {
+      const unknown = await read();
+      for (const agent of unknown.body.agents) {
         expect(agent.presence.state).toBe('unknown');
       }
-      expect(unknownBody.sessionWindow).toEqual({ truncated: null, limit: null });
+      expect(unknown.body.sessionWindow).toEqual({ truncated: null, limit: null });
     } finally {
       await app.close();
     }
@@ -211,9 +222,9 @@ describe('ACM presence', () => {
       expect(body.sessionWindow).toEqual({ truncated: true, limit: 300 });
 
       const byName = new Map(body.agents.map((agent) => [agent.name, agent]));
-      expect(byName.get('dev')?.presence.state).toBe('live');
-      // Outside the truncated window: unavailable, never live, never a timestamp.
-      expect(byName.get('sm')?.presence.state).toBe('unavailable');
+      expect(byName.get('dev')?.presence.state).toBe('idle');
+      // Outside the truncated window: offline, never a phase, never a timestamp.
+      expect(byName.get('sm')?.presence.state).toBe('offline');
       expect(byName.get('sm')?.lastSeenAt).toBeNull();
     } finally {
       await app.close();

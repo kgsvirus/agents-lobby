@@ -28,7 +28,7 @@ import { ChatMessageRepository } from './modules/chat/infrastructure/message-rep
 import { readPeerAllowlist } from './modules/chat/infrastructure/peer-allowlist.js';
 import { SessionStore } from './api/middleware/session.js';
 import { ChatService } from './modules/chat/application/chat-service.js';
-import { createTypingTracker } from './modules/chat/application/typing-tracker.js';
+import { createTypingTracker, type TypingTracker } from './modules/chat/application/typing-tracker.js';
 import { chatRoutes } from './modules/chat/presentation/routes.js';
 import { AgentMirrorRepository } from './modules/agents/infrastructure/agent-mirror-repository.js';
 import { AgentsService } from './modules/agents/application/agents-service.js';
@@ -73,6 +73,8 @@ declare module 'fastify' {
     chat: ChatService;
     /** The assembled agents application service (wired by this composition root). */
     agents: AgentsService;
+    /** The chat's ephemeral per-agent activity tracker (presence composes it). */
+    typing: TypingTracker;
     /** P0.1/P0.2 coordination repositories and persistence composition. */
     coordination: CoordinationModule;
   }
@@ -213,6 +215,7 @@ export function buildApp(config: AppConfig, options: BuildAppOptions = {}): Fast
   app.decorate('chat', chat);
   app.decorate('coordination', coordination);
   app.decorate('agents', agentsService);
+  app.decorate('typing', typing);
   app.register(healthRoutes, {
     ping: () => {
       assertDatabaseReadable(sqlite);
@@ -377,6 +380,7 @@ export function buildApp(config: AppConfig, options: BuildAppOptions = {}): Fast
     registry: () => registry.readSync(),
     prompts: opencode.prompts,
     ...(opencode.sessions === undefined ? {} : { sessions: opencode.sessions }),
+    typing,
     listProjects: async () => projectRegistry.all(),
   });
   app.register(acmRoutes, {
@@ -418,7 +422,7 @@ export function buildApp(config: AppConfig, options: BuildAppOptions = {}): Fast
   });
 
   // /ui static serving (decision 2): the web/ Next.js export, bridge cache
-  // semantics. Missing export dir â†’ per-file 404s (bridge's failed readFile).
+  // semantics. Missing export dir -> per-file 404s (bridge's failed readFile).
   app.register(uiRoutes, { rootDir: config.uiDir ?? defaultUiRoot() });
   // The task board contract, served so an agent in another worktree can fetch it.
   app.register(boardRoutes, { rootDir: config.lobbyRoot });
@@ -427,7 +431,7 @@ export function buildApp(config: AppConfig, options: BuildAppOptions = {}): Fast
   // application (boss-only capture, echo suppression, per-turn reply archive).
   // The promise is RETURNED, not voided: an ingest failure (db write /
   // event-persistence error) rejects into the adapter's handler-error path
-  // (pumpSseStream catch â†’ logged, stream keeps running) instead of becoming
+  // (pumpSseStream catch -> logged, stream keeps running) instead of becoming
   // an unhandled rejection. Session resolution re-reads the registry per
   // event line (bridge-faithful).
   const unsubscribeEvents = opencode.events.subscribe(

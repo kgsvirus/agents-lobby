@@ -10,6 +10,7 @@ import type {
   OpenCodeSessionsPort,
 } from '../../../integrations/opencode/index.js';
 import type { RegistrySnapshot } from '../../chat/application/ports.js';
+import type { TypingTracker } from '../../chat/application/typing-tracker.js';
 import { CAPABILITIES, type Capability } from '../../tasks/domain/capabilities.js';
 import type { Status } from '../../tasks/domain/statuses.js';
 import type { TaskRecord } from '../../tasks/domain/task.js';
@@ -52,6 +53,8 @@ export interface AcmServiceDeps {
   readonly prompts: OpenCodePromptPort;
   /** Absent = presence is reported as unknown (no probe capability). */
   readonly sessions?: OpenCodeSessionsPort;
+  /** The chat's per-agent activity tracker; presence composes it, no second source. */
+  readonly typing: Pick<TypingTracker, 'snapshot'>;
   readonly listProjects: () => Promise<ReadonlyArray<{ id: number; name: string }>>;
 }
 
@@ -64,13 +67,19 @@ interface PresenceProbe {
   readonly limit: number | null;
 }
 
+/** Presence composes the live-session probe with the in-memory activity
+ *  tracker: the tracker's phase when the session is live, idle when live
+ *  without a phase, offline when the registered session is outside the probe's
+ *  window, unknown when the probe failed. */
+export type PresenceState = 'thinking' | 'typing' | 'working' | 'idle' | 'offline' | 'unknown';
+
 export interface AgentPresenceView {
   name: string;
   project: string;
   role: string | null;
   capabilities: Capability[];
   presence: {
-    state: 'live' | 'unavailable' | 'unknown';
+    state: PresenceState;
     lastActivityAt: string | null;
     detail: string | null;
   };
@@ -156,6 +165,7 @@ export class AcmService {
   readonly #registry: () => RegistrySnapshot;
   readonly #prompts: OpenCodePromptPort;
   readonly #sessions: OpenCodeSessionsPort | undefined;
+  readonly #typing: Pick<TypingTracker, 'snapshot'>;
   readonly #listProjects: () => Promise<ReadonlyArray<{ id: number; name: string }>>;
 
   constructor(deps: AcmServiceDeps) {
@@ -165,6 +175,7 @@ export class AcmService {
     this.#registry = deps.registry;
     this.#prompts = deps.prompts;
     this.#sessions = deps.sessions;
+    this.#typing = deps.typing;
     this.#listProjects = deps.listProjects;
   }
 
@@ -184,6 +195,8 @@ export class AcmService {
     const probe = await this.#probePresence();
     const workload = this.#workloadByProject(new Set(agents.map((entry) => entry.project)));
     const matrix = this.#tasks.roles();
+    // One tracker read per request; the phase is only meaningful for a live session.
+    const phases = new Map(this.#typing.snapshot().map((entry) => [entry.name, entry.phase]));
 
     const views = agents.map((entry): AgentPresenceView => {
       const role = entry.role ?? null;
@@ -192,8 +205,12 @@ export class AcmService {
         matrix,
       );
       const live = probe.ok ? probe.sessions.get(entry.session) : undefined;
-      const state = !probe.ok ? 'unknown' : live !== undefined ? 'live' : 'unavailable';
-      const lastActivityAt = state === 'live' ? (live ?? null) : null;
+      const state: PresenceState = !probe.ok
+        ? 'unknown'
+        : live === undefined
+          ? 'offline'
+          : (phases.get(entry.name) ?? 'idle');
+      const lastActivityAt = probe.ok && live !== undefined ? (live ?? null) : null;
       return {
         name: entry.name,
         project: entry.project,
@@ -202,9 +219,11 @@ export class AcmService {
         presence: {
           state,
           lastActivityAt,
-          detail: probe.ok
-            ? `session ${entry.session} ${state === 'live' ? 'is live' : 'is not in the live list'}`
-            : probe.detail,
+          detail: !probe.ok
+            ? probe.detail
+            : live === undefined
+              ? `session ${entry.session} is not in the live list`
+              : `session ${entry.session} is live - ${state}`,
         },
         workload: workload.get(entry.project)?.get(entry.name) ?? { openTasks: 0, activeTasks: 0 },
         lastSeenAt: lastActivityAt,

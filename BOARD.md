@@ -378,10 +378,15 @@ GET  /api/coordination/portfolio
 ```
 
 - **Agents** - `/api/coordination/agents` is membership-scoped: an agent sees its
-  own project's agents, the human and boss see all. Presence is derived from live
-  OpenCode sessions (`live` / `unavailable` / `unknown`) and is never inferred
-  from configuration. The newest 300 sessions are read; an agent outside that
-  window reads `unavailable`. The payload is
+  own project's agents, the human and boss see all. Presence composes the
+  live-session probe with the chat's in-memory activity tracker: `thinking`,
+  `typing` and `working` are the tracker's phase for a live session, `idle` is
+  live with no phase, `offline` is a registered session outside the live window,
+  and `unknown` is a failed probe. It is never inferred from configuration. The
+  newest 300 sessions are read; an agent outside that window reads `offline`.
+  Two limits: the tracker is in-memory and swept at 15 minutes, so a lost
+  turn-end can read as working that long; phases come only from sessions whose
+  events reach the listener. The payload is
   `{ agents, sessionWindow: { truncated, limit } }`: `truncated` is true when the
   300-session cap ended the read while the upstream still had more, and null when
   presence could not be read at all. `/api/agents` is the **unscoped** roster (no
