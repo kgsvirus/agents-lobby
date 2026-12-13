@@ -119,10 +119,13 @@ export class CoordinationCorrelationService {
   }
 
   #reconstructMissing(registry: CoordinationRegistrySnapshot, nowMs: number): void {
+    // One read of every existing key, then one set-based projection refresh,
+    // replaces the per-message scans this sweep used to run.
+    const keysByMessage = this.#repo.deliveryKeysByMessage();
     for (const message of this.#messages.listForCoordination()) {
       const messageAt = Date.parse(message.time);
       if (Number.isNaN(messageAt) || nowMs - messageAt < RECONSTRUCTION_MIN_AGE_MS) continue;
-      const existing = new Set(this.#repo.listByMessage(message.id).map((row) => row.deliveryKey));
+      const existing = new Set(keysByMessage.get(message.id) ?? []);
       const expected = this.#expectedDeliveries(message, registry);
       for (const item of expected) {
         if (existing.has(item.key)) continue;
@@ -146,15 +149,19 @@ export class CoordinationCorrelationService {
                 : null,
             now: new Date().toISOString(),
           });
+          existing.add(item.key);
         } catch (err) {
           // A conflict is a concurrent pass or the send path winning; the row
           // exists, which is the goal. Never a second logical delivery.
-          if (isUniqueConflict(err)) continue;
+          if (isUniqueConflict(err)) {
+            existing.add(item.key);
+            continue;
+          }
           console.error(`[coordination] reconcile insert skipped (message=${message.id} key=${item.key})`, err);
         }
       }
-      this.#repo.refreshMessageProjection(message.id);
     }
+    this.#repo.refreshAllMessageProjections();
   }
 
   #expectedDeliveries(
@@ -231,6 +238,7 @@ export class CoordinationCorrelationService {
       group.push(candidate);
       groups.set(candidate.correlationKey, group);
     }
+    const work: Array<{ candidate: DeliveryRow; key: string; promptText: string }> = [];
     for (const [key, group] of groups) {
       if (group.length > 1) {
         this.#markAmbiguous(group, 'observed');
@@ -243,13 +251,22 @@ export class CoordinationCorrelationService {
       if (message === null) continue;
       const promptText = composePrompt(senderOf(message.message.from), message.message.text);
       if (correlationKey(candidate.recipientSession, promptText) !== key) continue;
-      const rows = this.#sessionRows
-        .recentUserRows(candidate.recipientSession, this.#windowFloor(candidate))
-        .filter((row) => row.text === promptText);
-      if (rows.length === 0) continue;
+      work.push({ candidate, key, promptText });
+    }
+    if (work.length === 0) return;
+    // One OpenCode DB open for the whole sweep, not one per candidate.
+    const evidence = this.#sessionRows.recentUserRowsBatch(
+      work.map(({ candidate }) => ({
+        sessionId: candidate.recipientSession!,
+        sinceIso: this.#windowFloor(candidate),
+      })),
+    );
+    work.forEach(({ candidate, key, promptText }, index) => {
+      const rows = (evidence[index] ?? []).filter((row) => row.text === promptText);
+      if (rows.length === 0) return;
       if (rows.length > 1) {
         this.#markAmbiguous([candidate], 'estimated');
-        continue;
+        return;
       }
       // D13-07: a sibling already recorded ambiguous means an older version left
       // this group partial; the survivor must not be matched on that evidence.
@@ -258,11 +275,11 @@ export class CoordinationCorrelationService {
           .findByCorrelationKey(key)
           .some((sibling) => sibling.id !== candidate.id && sibling.correlationState === 'ambiguous')
       ) {
-        continue;
+        return;
       }
       const changed = this.#repo.markCorrelation(candidate.id, candidate.attemptGeneration, 'matched', 'estimated');
       if (changed !== null) this.#publish(changed);
-    }
+    });
   }
 
   /** D13: the whole group commits or nothing does; events follow the commit. */

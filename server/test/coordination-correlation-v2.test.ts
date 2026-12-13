@@ -397,6 +397,50 @@ describe('reconstruction race guards', () => {
   });
 });
 
+describe('OPS-07: reconcile reads and database opens', () => {
+  it('reads existing delivery keys once and opens the session-row DB once for all candidates', async () => {
+    const f = setup();
+    const a = message(f.sqlite, 'A', 'hello');
+    const b = message(f.sqlite, 'B', 'hello');
+    delivery(f.deliveries, a, 'ses_a', 'Boss: hello');
+    delivery(f.deliveries, b, 'ses_b', 'Boss: hello');
+
+    let keyReads = 0;
+    const original = (f.deliveries as unknown as { deliveryKeysByMessage?: () => unknown })
+      .deliveryKeysByMessage;
+    (f.deliveries as unknown as { deliveryKeysByMessage: () => unknown }).deliveryKeysByMessage = () => {
+      keyReads += 1;
+      return original === undefined ? new Map() : original.call(f.deliveries);
+    };
+    let opens = 0;
+    const requested: string[] = [];
+    const reader = {
+      recentUserRows() {
+        opens += 1;
+        return [];
+      },
+      recentUserRowsBatch(requests: Array<{ sessionId: string }>) {
+        opens += 1;
+        requested.push(...requests.map((request) => request.sessionId));
+        return requests.map(() => []);
+      },
+    };
+    const service = new CoordinationCorrelationService(
+      f.deliveries,
+      f.messages,
+      { read: async () => REGISTRY },
+      reader as never,
+      f.bus,
+    );
+
+    await service.reconcile();
+
+    expect(keyReads).toBe(1);
+    expect(opens).toBe(1);
+    expect(requested.sort()).toEqual(['ses_a', 'ses_b']);
+  });
+});
+
 describe('correlation key persistence', () => {
   it('persists the key of the exact prompt the send path dispatched', async () => {
     const f = makeChatFixture(fakeRegistry(exampleRegistry()), fakeOpenCode(), undefined, true);

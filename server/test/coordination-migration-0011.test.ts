@@ -2,7 +2,7 @@
 // exercised with the real migration runner on a disposable database built at
 // 0010, then upgraded; the fresh path builds an empty database end to end.
 import { describe, expect, it } from 'vitest';
-import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import Database from 'better-sqlite3';
@@ -12,16 +12,31 @@ import { tempDir } from './helpers.js';
 
 /** A migrations folder whose journal stops at 0010: a database built before 0011. */
 function folderAt0010(): string {
-  const dir = mkdtempSync(join(tmpdir(), 'mig-0010-'));
+  return folderAt(10);
+}
+
+/** A migrations folder whose journal stops at 0011: the 0011 upgrade alone. */
+function folderAt0011(): string {
+  return folderAt(11);
+}
+
+function folderAt(maxIdx: number): string {
+  const dir = mkdtempSync(join(tmpdir(), `mig-${maxIdx}-`));
   const out = join(dir, 'migrations');
   cpSync(migrationsFolder(), out, { recursive: true });
-  rmSync(join(out, '0011_cancel_audit.sql'));
-  rmSync(join(out, 'meta', '0011_snapshot.json'));
+  for (const name of readdirSync(out)) {
+    const match = /^(\d{4})_/.exec(name);
+    if (match !== null && Number(match[1]) > maxIdx) rmSync(join(out, name), { recursive: true });
+  }
+  for (const name of readdirSync(join(out, 'meta'))) {
+    const match = /^(\d{4})_/.exec(name);
+    if (match !== null && Number(match[1]) > maxIdx) rmSync(join(out, 'meta', name));
+  }
   const journalPath = join(out, 'meta', '_journal.json');
   const journal = JSON.parse(readFileSync(journalPath, 'utf8')) as {
     entries: Array<{ idx: number }>;
   };
-  journal.entries = journal.entries.filter((entry) => entry.idx <= 10);
+  journal.entries = journal.entries.filter((entry) => entry.idx <= maxIdx);
   writeFileSync(journalPath, JSON.stringify(journal));
   return out;
 }
@@ -63,7 +78,7 @@ describe('migration 0011 upgrade', () => {
 
     runMigrations(handle.db, migrationsFolder());
 
-    expect(migrationRows(handle.sqlite)).toBe(18);
+    expect(migrationRows(handle.sqlite)).toBe(19);
     expect(columns(handle.sqlite)).toEqual(expect.arrayContaining(['cancelled_by', 'cancel_reason']));
     expect(
       (handle.sqlite.prepare('SELECT COUNT(*) n FROM coordination_deliveries').get() as { n: number }).n,
@@ -89,7 +104,7 @@ describe('migration 0011 upgrade', () => {
         .get() as { sql: string }).sql;
     const before = shape();
     const beforeSql = tableSql();
-    runMigrations(handle.db, migrationsFolder());
+    runMigrations(handle.db, folderAt0011());
     const after = shape();
     const afterSql = tableSql();
 
@@ -141,7 +156,7 @@ describe('migration 0011 on a fresh database', () => {
     const handle = openDatabase(join(dir, 'fresh.db'));
     runMigrations(handle.db, migrationsFolder());
 
-    expect(migrationRows(handle.sqlite)).toBe(18);
+    expect(migrationRows(handle.sqlite)).toBe(19);
     expect(columns(handle.sqlite)).toEqual(expect.arrayContaining(['cancelled_by', 'cancel_reason']));
     const system = handle.sqlite
       .prepare("SELECT COUNT(*) n FROM role_permissions WHERE role = 'system'")

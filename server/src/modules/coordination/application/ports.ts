@@ -189,6 +189,10 @@ export interface DeliveryRepository {
   listAttempts(id: number): AttemptRow[];
   listResolutions(id: number): ResolutionRow[];
   listByMessage(messageId: number): DeliveryRow[];
+  /** Every existing delivery key, grouped by message, in one read. */
+  deliveryKeysByMessage(): Map<number, string[]>;
+  /** Set-based message projection refresh; only rows whose summary changed. */
+  refreshAllMessageProjections(): void;
   findByCorrelationKey(key: string): DeliveryRow[];
   reconciliationCandidates(): DeliveryRow[];
   markCorrelation(

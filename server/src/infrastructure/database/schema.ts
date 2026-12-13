@@ -260,6 +260,7 @@ export const coordinationDeliveries = sqliteTable(
     index('idx_coord_created').on(table.createdAt),
     index('idx_coord_ack_expires').on(table.ackState, table.expiresAt),
     index('idx_coord_correlation').on(table.correlationKey, table.transportState),
+    index('idx_coord_message').on(table.messageId),
     index('idx_coord_unknown').on(table.transportState, table.unknownSince),
     check('chk_coord_channel', sql`${table.channel} ${sql.raw(CHANNEL_CHECK)}`),
     check('chk_coord_transport', sql`${table.transportState} ${sql.raw(TRANSPORT_CHECK)}`),
