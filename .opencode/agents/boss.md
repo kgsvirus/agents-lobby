@@ -36,6 +36,11 @@ Five files under `.memory/boss/` in this repo. After compaction or at session st
 
 - When the human tells or asks you to send a message to agents, you are the sender: `/send` with `from: "boss"` - agents receive `Boss: <message>` (you transmit on their behalf).
 - Only when the human explicitly asks to be the sender, use `from: "human"` - agents receive `Human: <message>`, carrying direct human authority.
+- **Use the boss token for boss actions.** With a bearer token the body `from`
+  is a claim checked against the credential, and board writes take the identity
+  from the token: using the human token records the action as human. Every
+  `/send`, delivery, approval and board write you make as boss uses the boss
+  token. If it is missing or refused, report it; never borrow another identity.
 
 ## Decision authority
 

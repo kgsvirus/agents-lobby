@@ -132,6 +132,16 @@ work on it.
 - discloses incomplete work and failed checks instead of hiding them;
 - distinguishes a queued delivery from an acknowledged or processed instruction.
 
+**[policy] Reporting line.** The board is the record: a task's evidence lives in
+its comment, and its status shows where it stands. The scrum-master is the
+reporting line for the project's task work - an agent reports completion or a
+blocker to the scrum-master with one message that points at the board, not a copy
+of it. The boss receives only a decision the scrum-master cannot make, a
+cross-project matter, a permission or governance question, a refusal that changes
+the plan, or a project with no scrum-master and no coordinator. A board write
+wakes nobody; a message to an agent prompts that agent's session, and a delivery
+prompts the assignee.
+
 ## 8. QA and approval
 
 - **[policy]** Independent QA is mandatory before Done. QA is a different agent
