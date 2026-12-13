@@ -12,7 +12,7 @@ It describes the deployed platform (migration 18, terminal-delivery fix
 - **[gap]** a known gap, cap or defect; do not assume the capability exists.
 
 Related documents: `PROTOCOL.md` (messaging, identity, refusals),
-`BOARD.md` (board contract - stale, see section 13),
+`BOARD.md` (board/API contract),
 `.opencode/agents/boss.md` (Boss behavior), the governance decision pack
 (`2026-12-13-governance-decision-pack.md`, OD-1 to OD-4) and the Phase 1
 acceptance checklist (`2026-12-13-phase-1-acceptance-checklist.md`).
@@ -246,11 +246,11 @@ work on it.
 
 - `PROTOCOL.md` governs messaging, identity, refusals and reporting; it remains
   binding for every agent. This document does not change it.
-- The live API's refusal is the contract for board behavior. `BOARD.md` is stale
-  (it lists six capabilities and omits claim/sprint/backlog/review/approval and
-  coordination routes); the live API and this document's matrix are the
-  reference until `BOARD.md` is updated. The discrepancy is recorded as OPS-12
-  in the issue register.
+- The live API's refusal is the contract for board behavior. `BOARD.md` was
+  rewritten against the deployed routes and capabilities on 2026-12-13 (OPS-12)
+  and now covers the nine capabilities, the role matrix and every work domain;
+  where it and the running API differ, the API wins and the file is a defect to
+  fix.
 - This document governs Scrum, SDLC and agent operating rules. It adds no
   capability. Where it disagrees with the running API, the API wins; the
   disagreement is a documentation defect to fix.

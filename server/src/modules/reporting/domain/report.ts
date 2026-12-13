@@ -253,6 +253,6 @@ export const REPORT_GAPS: readonly string[] = [
   'Bypass supersession stores no actor.',
   'Task dependency events are stored but are not part of this activity feed.',
   'Operations "stale" is derived from tasks.updated_at: it means the row has not been written, not that nobody is working on it (a comment does not bump it).',
-  'Agent availability is not recorded anywhere; workload is shown as assigned tasks, never as presence.',
+  'Agent availability lives in the coordination panel (live OpenCode sessions); this report shows workload as assigned tasks, never presence.',
   'Operations "blocked" is evaluated for every non-Done task, not only at move time; a completed task is never listed.',
 ];

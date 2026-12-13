@@ -127,7 +127,7 @@ async function probe(): Promise<ProbeResult> {
     return { ok: response.ok, ms, error: response.ok ? null : `status ${response.status}` };
   } catch (err) {
     const ms = Math.round(performance.now() - started);
-    // The ms and the error name separate a timeout (AbortError at ~PROBE_TIMEOUT_MS)
+    // The ms and the error name separate a timeout (TimeoutError at ~PROBE_TIMEOUT_MS)
     // from a refused connection (fast ECONNREFUSED); OPS-06 needs that difference.
     return { ok: false, ms, error: err instanceof Error ? err.name : 'probe error' };
   }

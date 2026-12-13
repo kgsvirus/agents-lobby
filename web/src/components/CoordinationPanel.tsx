@@ -89,6 +89,10 @@ export function CoordinationPanel({
     setDrafts({});
     setNotice('');
     setActionError('');
+    // Blockers and history are project-scoped: drop the previous project's rows
+    // instead of rendering them under the new header until the refetch lands.
+    setBlockers(null);
+    setHistory(null);
   }, [project]);
 
   useEffect(() => {

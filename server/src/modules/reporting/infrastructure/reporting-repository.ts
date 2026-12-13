@@ -141,7 +141,7 @@ export class ReportingRepository implements ReportStore {
     );
 
     // Submission is the latest For approval move at or before the decision; a
-    // decision with no such move (for example a bypass) is excluded.
+    // decision with no recorded move before it is excluded.
     const review = durations(
       all(
         `SELECT a.ts AS decidedAt,
@@ -247,7 +247,7 @@ export class ReportingRepository implements ReportStore {
         handoff_turnaround:
           'Handoff request creation to its acceptance or decline. Pending handoffs are excluded.',
         commitment:
-          'Recorded item outcomes across completed and cancelled sprints: committed = completed + carried + dropped.',
+          'Recorded item outcomes across completed and cancelled sprints: committed = completed + carried + dropped. Every closed membership counts, including an item unscheduled mid-sprint and the open items of a cancelled sprint, both recorded as dropped.',
       },
       exclusions: [
         'Incomplete records contribute nothing: a task with no On-going or no Done move, a delivery never acked or never processed, an unresolved blocker or handoff.',

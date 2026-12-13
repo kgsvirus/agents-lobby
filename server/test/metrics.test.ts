@@ -129,8 +129,12 @@ describe('historical metrics', () => {
 
       const db = raw(config);
       db.prepare("UPDATE task_events SET ts = '2026-01-01T00:00:00.000Z' WHERE task_id = ? AND kind = 'moved' AND new_value = 'On-going'").run(id);
-      db.prepare("UPDATE task_events SET ts = '2026-01-01T00:01:00.000Z' WHERE task_id = ? AND kind = 'moved' AND new_value = 'Done' AND ts < '2026-01-01T00:05:00.000Z'").run(id);
-      db.prepare("UPDATE task_events SET ts = '2026-01-01T00:20:00.000Z' WHERE task_id = ? AND kind = 'moved' AND new_value = 'Done'").run(id);
+      // Both Done moves first, then only the LAST one moved forward: the two
+      // timestamps must differ or first-Done and last-Done are indistinguishable.
+      db.prepare("UPDATE task_events SET ts = '2026-01-01T00:01:00.000Z' WHERE task_id = ? AND kind = 'moved' AND new_value = 'Done'").run(id);
+      db.prepare(
+        "UPDATE task_events SET ts = '2026-01-01T00:20:00.000Z' WHERE id = (SELECT MAX(id) FROM task_events WHERE task_id = ? AND kind = 'moved' AND new_value = 'Done')",
+      ).run(id);
       db.close();
 
       const res = await get(app, '/api/reporting/scrums?project=TaskFlow');
@@ -216,10 +220,20 @@ describe('historical metrics', () => {
       });
       const itemId = created.json().id as number;
       expect((await post(app, `/api/backlog/${itemId}/ready`, {})).statusCode).toBe(200);
-      // Schedule while the item is ready: only a ready item can be added.
+      // A second item stays unfinished, so committed != completed.
+      const carriedCreated = await post(app, '/api/backlog', {
+        project: 'TaskFlow',
+        title: 'Unfinished item',
+        type: 'feature',
+        acceptance_criteria: 'green',
+      });
+      const carriedId = carriedCreated.json().id as number;
+      expect((await post(app, `/api/backlog/${carriedId}/ready`, {})).statusCode).toBe(200);
+      // Schedule while the items are ready: only a ready item can be added.
       const sprint = await post(app, '/api/sprints', { project: 'TaskFlow', name: 'S1', goal: 'g' });
       const sprintId = sprint.json().id as number;
       expect((await post(app, `/api/sprints/${sprintId}/items`, { backlog_item_id: itemId })).statusCode).toBe(200);
+      expect((await post(app, `/api/sprints/${sprintId}/items`, { backlog_item_id: carriedId })).statusCode).toBe(200);
       expect((await post(app, `/api/sprints/${sprintId}/start`, {})).statusCode).toBe(200);
       // A finished task linked to the item is what makes the outcome "completed".
       await finishedTask(app, 'Committed work', itemId);
@@ -231,11 +245,11 @@ describe('historical metrics', () => {
       expect(res.json().metrics.commitment).toMatchObject({
         sprints: 1,
         sufficient: false,
-        committed: 1,
+        committed: 2,
         completed: 1,
-        carried: 0,
+        carried: 1,
         dropped: 0,
-        completion_rate: 1,
+        completion_rate: 0.5,
       });
     } finally {
       await app.close();

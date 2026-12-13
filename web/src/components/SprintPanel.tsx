@@ -71,6 +71,10 @@ export function SprintPanel({
     setScheduleId('');
     setCarryoverTo('');
     setError('');
+    // The list belongs to the previous project until the refetch lands: empty it
+    // so a stale row (and its Open control) is never shown under the new header.
+    setSprints([]);
+    setBacklog([]);
   }, [project]);
 
   const refreshList = useCallback(async () => {

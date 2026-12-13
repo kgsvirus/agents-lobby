@@ -16,12 +16,12 @@ rendered in the project Reports panel.
 |---|---|---|---|
 | `cycle_time` | first `moved` event into `On-going` | **last** `moved` event into `Done` | tasks with no On-going or no Done move |
 | `lead_time` | `backlog_items.created_at` | last Done move among the item's linked tasks | items with no Done linked task |
-| `review_turnaround` | latest `moved` into `For approval` at or before the decision | `task_approvals.ts` (approved or rejected) | decisions with no such move (for example a bypass) |
+| `review_turnaround` | latest `moved` into `For approval` at or before the decision | `task_approvals.ts` (approved or rejected) | decisions with no recorded move before them |
 | `blocker_duration` | `task_blockers.created_at` | `resolved_at` | open blockers |
 | `delivery_to_ack` | `task_deliveries.created_at` | `acked_at` | deliveries never acked |
 | `delivery_to_processed` | `task_deliveries.created_at` | first task event by `to_agent` after the delivery | failed transports; deliveries never processed |
 | `handoff_turnaround` | `task_handoffs.created_at` | `resolved_at` | pending handoffs |
-| `commitment` | recorded item outcomes across `completed` and `cancelled` sprints (`committed = completed + carried + dropped`) | | sprints with no closed membership |
+| `commitment` | recorded item outcomes across `completed` and `cancelled` sprints (`committed = completed + carried + dropped`; every closed membership counts, including an item unscheduled mid-sprint and the open items of a cancelled sprint, both recorded as dropped) | | sprints with no closed membership |
 
 Rules applied to all of them:
 
@@ -90,8 +90,8 @@ Supervisor: the readiness probe now records its own duration and failure cause,
 so a stall is distinguishable from a refused connection:
 
 ```
-[supervisor] readiness failed (1/2) after 5001ms (AbortError)   <- timeout
-[supervisor] readiness failed (1/2) after 2ms (TypeError)         <- refused
+[supervisor] readiness failed (1/2) after 5001ms (TimeoutError)  <- timeout
+[supervisor] readiness failed (1/2) after 2ms (TypeError)        <- refused
 ```
 
 This changes no health semantics: `/api/health` and `/api/ready` are untouched,
