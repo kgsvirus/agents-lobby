@@ -94,10 +94,10 @@ GET /api/tasks?project=<name>[&phase=<0-7>][&status=<status>][&assignee=<name>][
 
 Items: `id`, `project`, `phase`, `title`, `description`, `assignee`, `status`,
 `tag` (`{id, name}` or null), `backlog_item_id`, `backlog_item`
-(`{number, title, sprint}` or null), `revision`, `implementation_ref`,
+(`{id, number, title, sprint}` or null), `revision`, `implementation_ref`,
 `implementation_ref_norm`, `approval` (`{revision, implementation_ref_norm,
-decision, bypass_kind}`, where `decision` is `approved`, `rejected` or null for
-the current pair), `created_at`, `updated_at`, and `blocked_by` - the tasks
+decision, bypass_kind}`, where `decision` is `approved`, `rejected`, `bypass` or
+null for the current pair), `created_at`, `updated_at`, and `blocked_by` - the tasks
 gating this one, each `{id, status, gate_status}`.
 
 ### Read one
@@ -426,7 +426,7 @@ average. A missing endpoint is `null`, never `0`.
 | `delivery_to_ack` | delivery creation | the target acknowledgement (acked only) |
 | `delivery_to_processed` | delivery creation | first task event by the target agent after it (accepted/acked only) |
 | `handoff_turnaround` | handoff creation | its acceptance or decline (pending excluded) |
-| `commitment` | recorded item outcomes across completed and cancelled sprints: committed = completed + carried + dropped | |
+| `commitment` | recorded item outcomes across completed and cancelled sprints: committed = completed + carried + dropped. Every closed membership counts, including an item unscheduled mid-sprint and the open items of a cancelled sprint (both recorded as dropped) | |
 
 ## Tags and settings (human only)
 
@@ -437,7 +437,7 @@ average. A missing endpoint is `null`, never `0`.
 | `PATCH /api/settings/tags/:id` | `{ "name": "..." }`; rename is safe, references are by id |
 | `DELETE /api/settings/tags/:id` | no body; `409 tag_in_use` while a task uses it |
 | `GET /api/settings/roles` | `[{ role, capabilities }]`, every known role, `[]` possible |
-| `PUT /api/settings/roles/:role` | `{ "capabilities": ["read", ...] }`; `409 immutable_role` for `human` and `system`; `400 validation_error` for an unknown role or a capability that does not exist |
+| `PUT /api/settings/roles/:role` | `{ "capabilities": [...], "vocabulary": [<all nine capabilities>] }` - `vocabulary` is required so an old client cannot silently revoke a capability; `409 immutable_role` for `human` and `system`; `400 validation_error` for an unknown role, a bad role name or an unknown capability; `409 client_outdated` when `vocabulary` is missing or incomplete |
 
 Every settings route answers `403 human_only` to an agent or the boss. Tokens,
 the role matrix and the registry are **not** an agent's to edit: ask the human or
@@ -476,7 +476,7 @@ Envelope: `{ "error": { "code": "...", "message": "...", "details"?: {...} } }`.
 | `item_not_ready` / `item_not_completable` / `item_dropped` / `item_scheduled` / `project_mismatch` | 409 | backlog and carryover transitions |
 | `review_exists` / `retro_exists` | 409 | a second review or retrospective |
 | `handoff_pending` / `handoff_not_pending` / `handoff_stale` / `handoff_same_assignee` / `handoff_target_invalid` | 409 | handoff lifecycle |
-| `blocker_not_open` / `delivery_terminal` / `not_delivery_target` | 409 | blocker or delivery lifecycle |
+| `blocker_not_open` / `delivery_terminal` | 409 | blocker or delivery lifecycle |
 | `task_unassigned` / `deliver_target_invalid` | 409 | delivery without an assignee / a target registered in another project |
 | `deliver_conflict` | 409 | the task changed between the read and the delivery insert |
 | `self_approval` / `approval_exists` / `revision_conflict` | 409 | self-approval refused / a decision already exists for this pair / a stale expected revision |
@@ -484,10 +484,13 @@ Envelope: `{ "error": { "code": "...", "message": "...", "details"?: {...} } }`.
 | `item_not_found` / `sprint_not_found` / `action_not_found` / `delivery_not_found` / `handoff_not_found` | 404 | unknown id |
 | `action_already_linked` | 409 | the retrospective action already has a backlog item |
 | `invalid_boss` | 400 | a bypass authorization names a principal that is not the boss |
-| `bypass_expired` / `bypass_revoked` / `bypass_consumed` / `bypass_stale` / `bypass_superseded` / `bypass_unauthorized` / `bypass_wrong_actor` / `bypass_authorization_not_found` | 409/404 | bypass authorization lifecycle |
+| `bypass_expired` / `bypass_revoked` / `bypass_consumed` / `bypass_stale` / `bypass_superseded` | 409 | bypass authorization lifecycle (expired, revoked, used, bound to another pair, replaced) |
+| `bypass_unauthorized` / `bypass_wrong_actor` | 403 | the caller may not create the authorization, or is not the boss consuming it |
+| `bypass_authorization_not_found` | 404 | unknown authorization id |
 | `task_has_approval_audit` / `project_has_tasks` / `project_has_planning_data` | 409 | a delete with dependent audit or planning rows |
 | `tag_in_use` / `duplicate_tag` / `duplicate_project` / `immutable_role` | 409 | see the route |
-| `not_delivery_target` / `not_handoff_target` / `not_resolvable` | 403 | the caller is not the target or an authorized resolver |
+| `not_delivery_target` / `not_handoff_target` | 403 | the caller is not the delivery or handoff target |
+| `not_resolvable` | 409 | the blocker is not open, or the caller may not resolve it |
 
 **A refusal stops the task.** Treat `403`, `404` and `409` like a refused
 `/send`: pause the work and report it (see `PROTOCOL.md`, "A refused send stops
