@@ -105,6 +105,15 @@ at the top of this file.)
   when PowerShell is unavoidable, filter on relative paths with `-notlike`
   and print the scanned-file count FIRST, so a filter that matches nothing
   (or everything) is visible before conclusions are drawn.
+- 2026-12-13 - Two sprints were run with long shell polling loops watching
+  agent tasks (checks every 15-20 s for 8-10 minutes). The turn stayed
+  occupied, incoming peer reports were delayed, and one peer report
+  arrived after the work it described had already been accepted. Lesson:
+  deliver work and yield; record the completion condition (task id,
+  revision, status) so the next check is one call; bounded checks at a
+  stated interval only when the human asked to see the run through. The
+  discipline now lives in `boss.md` under "Waiting discipline". (Gates 1-7,
+  plus the pull-based model: yielding does not wake the boss.)
 
 ## Memory governance
 
