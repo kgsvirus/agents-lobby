@@ -42,8 +42,27 @@ export interface SprintDetail extends Sprint {
   items: SprintItem[];
 }
 
-export const fetchSprints = async (project: string): Promise<Sprint[]> => {
+export type SprintSort = 'newest' | 'oldest';
+
+export interface SprintQuery {
+  sort?: SprintSort;
+  limit?: number;
+  /** The created_at half of the (created_at, id) cursor; paired with afterId. */
+  afterCreatedAt?: string;
+  afterId?: number;
+}
+
+export const fetchSprints = async (
+  project: string,
+  query: SprintQuery = {},
+): Promise<Sprint[]> => {
   const params = new URLSearchParams({ project });
+  // Only the parameters the caller set are sent: the no-argument read stays the
+  // unchanged request and the unchanged response.
+  if (query.sort !== undefined) params.set('sort', query.sort);
+  if (query.limit !== undefined) params.set('limit', String(query.limit));
+  if (query.afterCreatedAt !== undefined) params.set('after_created_at', query.afterCreatedAt);
+  if (query.afterId !== undefined) params.set('after_id', String(query.afterId));
   return withReconnect(() =>
     requestJson<Sprint[]>(`/api/sprints?${params}`, { headers: writeHeaders() }),
   );

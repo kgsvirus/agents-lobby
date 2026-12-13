@@ -37,6 +37,16 @@ export interface SprintSummary extends SprintRecord {
   outcomes: Record<Outcome, number>;
 }
 
+/** Sprint list options. Absent sort keeps number ASC and the whole list. */
+export interface SprintListFilter {
+  project: string;
+  sort?: 'newest' | 'oldest';
+  limit?: number;
+  /** The created_at half of the (created_at, id) cursor; paired with afterId. */
+  afterCreatedAt?: string;
+  afterId?: number;
+}
+
 /** A membership joined with the backlog item it schedules. */
 export interface SprintItemRecord {
   id: number;

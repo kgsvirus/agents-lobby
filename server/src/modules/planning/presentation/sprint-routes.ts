@@ -18,9 +18,27 @@ const itemParamsSchema = z.object({
   itemId: z.coerce.number().int().positive(),
 });
 
-const listQuerySchema = z.object({
-  project: z.string().min(1),
-});
+const listQuerySchema = z
+  .object({
+    project: z.string().min(1),
+    /** Created-at order; absent keeps today's number ASC list. */
+    sort: z.enum(['newest', 'oldest']).optional(),
+    limit: z.coerce.number().int().min(1).max(100).optional(),
+    /** The created_at half of the (created_at, id) cursor; paired with after_id. */
+    after_created_at: z.string().min(1).optional(),
+    after_id: z.coerce.number().int().positive().optional(),
+  })
+  .superRefine((value, ctx) => {
+    // Additive: a caller that sends no sort is untouched by these rules.
+    if (value.sort === undefined) return;
+    if ((value.after_created_at === undefined) !== (value.after_id === undefined)) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['after_created_at'],
+        message: 'after_created_at and after_id must be sent together',
+      });
+    }
+  });
 
 const createBodySchema = z.object({
   project: z.string().min(1),
@@ -102,7 +120,16 @@ export function sprintRoutes(app: FastifyInstance, opts: SprintRoutesOptions): v
 
   app.get('/api/sprints', { preHandler }, async (request) => {
     const query = listQuerySchema.parse(request.query);
-    return (await opts.service.list(request.caller!, query.project)).map(sprintView);
+    return (
+      await opts.service.list(request.caller!, query.project, {
+        ...(query.sort === undefined ? {} : { sort: query.sort }),
+        ...(query.limit === undefined ? {} : { limit: query.limit }),
+        ...(query.after_created_at === undefined
+          ? {}
+          : { afterCreatedAt: query.after_created_at }),
+        ...(query.after_id === undefined ? {} : { afterId: query.after_id }),
+      })
+    ).map(sprintView);
   });
 
   app.post('/api/sprints', { preHandler }, async (request) => {

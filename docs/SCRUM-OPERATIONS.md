@@ -88,6 +88,9 @@ work on it.
   `sprint_already_active`. Adding items to a *planned* sprint is allowed while
   another sprint is active; only a second active sprint is refused.
   **[policy]** Keep one active sprint deliberately.
+- **[code]** The sprint list is `number ASC` unless `sort=newest|oldest` asks for
+  `created_at`; that order pages on the `(created_at, id)` pair, so sprints
+  sharing a timestamp still page deterministically. `limit` bounds either order.
 - **[code]** A sprint needs a name and a non-empty goal; it starts only with at
   least one scheduled item, and every scheduled item must still be `ready`.
   Readiness is rechecked at start: an item done or dropped after it was scheduled

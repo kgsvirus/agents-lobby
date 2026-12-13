@@ -63,10 +63,10 @@ function stub(): void {
   const fetchMock = vi.fn(async (url: string) => {
     if (url === '/api/tasks?project=TaskFlow') return jsonResponse(200, []);
     if (url === '/api/tasks?project=Other') return jsonResponse(200, []);
-    if (url === '/api/sprints?project=TaskFlow') return jsonResponse(200, [SPRINT]);
-    if (url === '/api/sprints?project=Other') return jsonResponse(200, []);
-    if (url === '/api/backlog?project=TaskFlow') return jsonResponse(200, []);
-    if (url === '/api/backlog?project=Other') return jsonResponse(200, []);
+    if (url.startsWith('/api/sprints?project=TaskFlow')) return jsonResponse(200, [SPRINT]);
+    if (url.startsWith('/api/sprints?project=Other')) return jsonResponse(200, []);
+    if (url.startsWith('/api/backlog?project=TaskFlow')) return jsonResponse(200, []);
+    if (url.startsWith('/api/backlog?project=Other')) return jsonResponse(200, []);
     if (url === '/api/sprints/1') return jsonResponse(200, DETAIL);
     return jsonResponse(404, { error: { code: 'not_found', message: `unexpected ${url}` } });
   });

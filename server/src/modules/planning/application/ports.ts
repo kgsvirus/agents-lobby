@@ -13,6 +13,7 @@ import type {
   Outcome,
   RemovalReason,
   SprintDetail,
+  SprintListFilter,
   SprintRecord,
   SprintSummary,
 } from '../domain/sprint.js';
@@ -90,7 +91,7 @@ export interface OpenSprintItem {
 
 export interface SprintStore {
   transaction<T>(fn: () => T): T;
-  list(filter: { project: string }): SprintSummary[];
+  list(filter: SprintListFilter): SprintSummary[];
   findById(id: number): SprintRecord | null;
   detail(id: number): SprintDetail | null;
   /** Allocates the next number inside the caller's transaction, then inserts. */

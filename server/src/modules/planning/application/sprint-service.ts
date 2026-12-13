@@ -16,6 +16,7 @@ import {
   isTerminal,
   type Outcome,
   type SprintDetail,
+  type SprintListFilter,
   type SprintRecord,
   type SprintSummary,
 } from '../domain/sprint.js';
@@ -50,11 +51,34 @@ export class SprintService {
     this.#listProjects = deps.listProjects;
   }
 
-  async list(caller: Caller, project: string): Promise<SprintSummary[]> {
+  async list(
+    caller: Caller,
+    project: string,
+    options: Omit<SprintListFilter, 'project'> = {},
+  ): Promise<SprintSummary[]> {
     this.#require(caller, 'read');
     this.#requireAccess(caller, project);
     await this.#projectByName(project);
-    return this.#store.list({ project });
+    // Additive: no sort keeps today's number ASC list; the created-at order
+    // needs the (created_at, id) pair sent together.
+    if (options.sort !== undefined) {
+      if ((options.afterCreatedAt === undefined) !== (options.afterId === undefined)) {
+        throw new AppError(
+          400,
+          'validation_error',
+          'after_created_at and after_id must be sent together',
+        );
+      }
+    }
+    return this.#store.list({
+      project,
+      ...(options.sort === undefined ? {} : { sort: options.sort }),
+      ...(options.limit === undefined ? {} : { limit: options.limit }),
+      ...(options.afterCreatedAt === undefined
+        ? {}
+        : { afterCreatedAt: options.afterCreatedAt }),
+      ...(options.afterId === undefined ? {} : { afterId: options.afterId }),
+    });
   }
 
   async detail(caller: Caller, id: number): Promise<SprintDetail> {

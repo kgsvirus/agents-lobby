@@ -27,6 +27,13 @@ import { SprintReviewPanel } from './SprintReviewPanel';
 const failureText = (err: unknown, fallback: string): string =>
   err instanceof ApiError ? err.message : fallback;
 
+/** All walks pages of the API maximum, never one unbounded request. */
+const ALL_PAGE = 100;
+interface SprintCursor {
+  afterCreatedAt: string;
+  afterId: number;
+}
+
 const isTerminal = (status: string): boolean => status === 'completed' || status === 'cancelled';
 
 interface EditState {
@@ -61,6 +68,13 @@ export function SprintPanel({
   const [editing, setEditing] = useState<EditState | null>(null);
   const [scheduleId, setScheduleId] = useState('');
   const [carryoverTo, setCarryoverTo] = useState('');
+  // Sprint list paging: newest first by default, radio 20/50/100/All, and a
+  // (created_at, id) keyset cursor per page.
+  const [sprintSort, setSprintSort] = useState<'newest' | 'oldest'>('newest');
+  const [sprintPageSize, setSprintPageSize] = useState<20 | 50 | 100 | 'all'>(20);
+  const [sprintPage, setSprintPage] = useState(1);
+  const [sprintCursors, setSprintCursors] = useState<Array<SprintCursor | null>>([null]);
+  const [nextSprintCursor, setNextSprintCursor] = useState<SprintCursor | null>(null);
 
   // Every panel below the project header is mounted once and re-used when the
   // caller switches project, so per-project selection must be dropped: a sprint
@@ -75,14 +89,51 @@ export function SprintPanel({
     // so a stale row (and its Open control) is never shown under the new header.
     setSprints([]);
     setBacklog([]);
+    setSprintPage(1);
+    setSprintCursors([null]);
   }, [project]);
 
   const refreshList = useCallback(async () => {
     if (!canRead) return;
-    const [nextSprints, nextBacklog] = await Promise.all([fetchSprints(project), fetchBacklog(project)]);
+    const backlogPromise = fetchBacklog(project);
+    let nextSprints: Sprint[];
+    if (sprintPageSize === 'all') {
+      nextSprints = [];
+      let at: SprintCursor | null = null;
+      for (;;) {
+        const rows = await fetchSprints(project, {
+          sort: sprintSort,
+          limit: ALL_PAGE,
+          ...(at === null
+            ? {}
+            : { afterCreatedAt: at.afterCreatedAt, afterId: at.afterId }),
+        });
+        nextSprints.push(...rows);
+        const last = rows[rows.length - 1];
+        if (rows.length < ALL_PAGE || last === undefined) break;
+        at = { afterCreatedAt: last.created_at, afterId: last.id };
+      }
+      setNextSprintCursor(null);
+    } else {
+      const cursor = sprintCursors[sprintPage - 1] ?? null;
+      nextSprints = await fetchSprints(project, {
+        sort: sprintSort,
+        limit: sprintPageSize,
+        ...(cursor === null
+          ? {}
+          : { afterCreatedAt: cursor.afterCreatedAt, afterId: cursor.afterId }),
+      });
+      const last = nextSprints[nextSprints.length - 1];
+      setNextSprintCursor(
+        nextSprints.length === sprintPageSize && last !== undefined
+          ? { afterCreatedAt: last.created_at, afterId: last.id }
+          : null,
+      );
+    }
+    const nextBacklog = await backlogPromise;
     setSprints(nextSprints);
     setBacklog(nextBacklog);
-  }, [project, canRead]);
+  }, [project, canRead, sprintSort, sprintPageSize, sprintPage, sprintCursors]);
 
   useEffect(() => {
     let live = true;
@@ -193,46 +244,125 @@ export function SprintPanel({
       {error !== '' && <p className="mt-1 text-sm text-destructive">{error}</p>}
 
       {canPlan && (
-        <form
-          className="mt-2 flex flex-wrap items-center gap-1.5"
-          onSubmit={(event) => {
-            event.preventDefault();
-            submitCreate();
-          }}
+        <section
+          aria-label="Create sprint"
+          className="mt-2 rounded-md border border-border bg-background p-2"
         >
-          <Input
-            aria-label="New sprint name"
-            value={name}
-            onChange={(event) => setName(event.target.value)}
-            placeholder="New sprint"
-            autoComplete="off"
-          />
-          <Input
-            aria-label="New sprint goal"
-            value={goal}
-            onChange={(event) => setGoal(event.target.value)}
-            placeholder="Goal"
-            autoComplete="off"
-          />
-          <Input
-            aria-label="New sprint start date"
-            type="date"
-            value={startDate}
-            onChange={(event) => setStartDate(event.target.value)}
-          />
-          <Input
-            aria-label="New sprint end date"
-            type="date"
-            value={endDate}
-            onChange={(event) => setEndDate(event.target.value)}
-          />
-          <Button type="submit" size="sm" disabled={busy || name.trim() === ''}>
-            Create sprint
-          </Button>
-        </form>
+          <form
+            className="flex flex-wrap items-center gap-1.5"
+            onSubmit={(event) => {
+              event.preventDefault();
+              submitCreate();
+            }}
+          >
+            <Input
+              aria-label="New sprint name"
+              value={name}
+              onChange={(event) => setName(event.target.value)}
+              placeholder="New sprint"
+              autoComplete="off"
+            />
+            <Input
+              aria-label="New sprint goal"
+              value={goal}
+              onChange={(event) => setGoal(event.target.value)}
+              placeholder="Goal"
+              autoComplete="off"
+            />
+            <Input
+              aria-label="New sprint start date"
+              type="date"
+              value={startDate}
+              onChange={(event) => setStartDate(event.target.value)}
+            />
+            <Input
+              aria-label="New sprint end date"
+              type="date"
+              value={endDate}
+              onChange={(event) => setEndDate(event.target.value)}
+            />
+            <Button type="submit" size="sm" disabled={busy || name.trim() === ''}>
+              Create sprint
+            </Button>
+          </form>
+        </section>
       )}
 
-      <ul aria-label="Sprints list" className="mt-2 flex flex-col gap-1">
+      <div className="mt-2 flex flex-wrap items-center gap-2 text-[11px] text-muted-foreground">
+        <label className="flex items-center gap-1">
+          Sort:
+          <select
+            aria-label="Sort sprints"
+            value={sprintSort}
+            onChange={(event) => {
+              setSprintSort(event.target.value === 'oldest' ? 'oldest' : 'newest');
+              // A different order invalidates the keyset cursors.
+              setSprintPage(1);
+              setSprintCursors([null]);
+            }}
+            className="h-6 cursor-pointer rounded-md border border-border bg-background px-1 text-[11px] text-foreground focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none"
+          >
+            <option value="newest">Newest first</option>
+            <option value="oldest">Oldest first</option>
+          </select>
+        </label>
+
+        <fieldset className="flex items-center gap-2">
+          <legend className="float-left mr-1">Show</legend>
+          {([20, 50, 100, 'all'] as const).map((size) => (
+            <label key={String(size)} className="flex items-center gap-1">
+              <input
+                type="radio"
+                name="sprint-page-size"
+                aria-label={`Sprints per page ${size === 'all' ? 'All' : size}`}
+                checked={sprintPageSize === size}
+                onChange={() => {
+                  setSprintPageSize(size);
+                  setSprintPage(1);
+                  setSprintCursors([null]);
+                }}
+                className="size-3.5 accent-blue-600"
+              />
+              {size === 'all' ? 'All' : size}
+            </label>
+          ))}
+        </fieldset>
+
+        {sprintPageSize !== 'all' && (
+          <div className="ml-auto flex items-center gap-1.5">
+            <button
+              type="button"
+              aria-label="Previous sprint page"
+              disabled={sprintPage <= 1}
+              onClick={() => setSprintPage((current) => Math.max(1, current - 1))}
+              className="h-6 cursor-pointer rounded-md border border-border bg-background px-1.5 text-[11px] text-foreground hover:bg-accent disabled:cursor-default disabled:opacity-50 focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none"
+            >
+              Prev
+            </button>
+            <span>Page {sprintPage}</span>
+            <button
+              type="button"
+              aria-label="Next sprint page"
+              disabled={nextSprintCursor === null}
+              onClick={() => {
+                if (nextSprintCursor === null) return;
+                setSprintCursors((previous) => {
+                  const next = previous.slice(0, sprintPage);
+                  next[sprintPage] = nextSprintCursor;
+                  return next;
+                });
+                setSprintPage(sprintPage + 1);
+              }}
+              className="h-6 cursor-pointer rounded-md border border-border bg-background px-1.5 text-[11px] text-foreground hover:bg-accent disabled:cursor-default disabled:opacity-50 focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none"
+            >
+              Next
+            </button>
+          </div>
+        )}
+      </div>
+
+      <section aria-label="Sprint list" className="mt-2">
+        <ul aria-label="Sprints list" className="flex flex-col gap-1">
         {openSprints.map((sprint) => (
           <li key={sprint.id} className="flex flex-wrap items-center gap-1.5 text-sm">
             {editing?.id === sprint.id ? (
@@ -471,6 +601,7 @@ export function SprintPanel({
             <li className="text-sm text-muted-foreground">No closed sprints yet.</li>
           )}
         </ul>
+      </section>
       </section>
     </section>
   );

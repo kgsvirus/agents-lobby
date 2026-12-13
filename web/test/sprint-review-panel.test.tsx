@@ -91,8 +91,8 @@ function stubFetch(overrides: (url: string, init?: RequestInit) => Response | nu
     const handled = overrides(url, init);
     if (handled !== null) return handled;
     if (url === '/api/tasks?project=TaskFlow') return jsonResponse(200, []);
-    if (url === '/api/sprints?project=TaskFlow') return jsonResponse(200, [sprint()]);
-    if (url === '/api/backlog?project=TaskFlow') return jsonResponse(200, []);
+    if (url.startsWith('/api/sprints?project=TaskFlow')) return jsonResponse(200, [sprint()]);
+    if (url.startsWith('/api/backlog?project=TaskFlow')) return jsonResponse(200, []);
     if (url === '/api/sprints/2') return jsonResponse(200, DETAIL);
     if (url === '/api/sprints/2/review') return jsonResponse(200, REVIEW);
     if (url === '/api/sprints/2/retro') return jsonResponse(200, { retro: RETRO, actions: [ACTION] });
@@ -146,8 +146,8 @@ describe('sprint review panel', () => {
           : jsonResponse(200, { retro: null, actions: [] });
       }
       if (url === '/api/tasks?project=TaskFlow') return jsonResponse(200, []);
-      if (url === '/api/sprints?project=TaskFlow') return jsonResponse(200, [sprint()]);
-      if (url === '/api/backlog?project=TaskFlow') return jsonResponse(200, []);
+      if (url.startsWith('/api/sprints?project=TaskFlow')) return jsonResponse(200, [sprint()]);
+      if (url.startsWith('/api/backlog?project=TaskFlow')) return jsonResponse(200, []);
       if (url === '/api/sprints/2') return jsonResponse(200, DETAIL);
       return jsonResponse(404, { error: { code: 'not_found', message: `unexpected ${url}` } });
     });

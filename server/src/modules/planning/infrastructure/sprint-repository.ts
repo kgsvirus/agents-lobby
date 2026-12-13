@@ -9,6 +9,7 @@ import type {
   RemovalReason,
   SprintDetail,
   SprintItemRecord,
+  SprintListFilter,
   SprintRecord,
   SprintSummary,
 } from '../domain/sprint.js';
@@ -64,6 +65,9 @@ export class SprintRepository implements SprintStore {
   readonly #insertStmt: Database.Statement;
   readonly #byIdStmt: Database.Statement;
   readonly #listStmt: Database.Statement;
+  readonly #listLimitedStmt: Database.Statement;
+  readonly #listNewestStmt: Database.Statement;
+  readonly #listOldestStmt: Database.Statement;
   readonly #summaryByIdStmt: Database.Statement;
   readonly #itemsStmt: Database.Statement;
   readonly #setNameStmt: Database.Statement;
@@ -99,6 +103,24 @@ export class SprintRepository implements SprintStore {
     this.#byIdStmt = db.prepare(`SELECT ${SPRINT_COLS} FROM ${SPRINT_FROM} WHERE s.id = ?`);
     this.#listStmt = db.prepare(
       `SELECT ${SUMMARY_COLS} FROM ${SPRINT_FROM} WHERE rp.name = ? ORDER BY s.number ASC, s.id ASC`,
+    );
+    // limit without sort bounds today's number ASC order.
+    this.#listLimitedStmt = db.prepare(
+      `SELECT ${SUMMARY_COLS} FROM ${SPRINT_FROM} WHERE rp.name = ? ORDER BY s.number ASC, s.id ASC LIMIT ?`,
+    );
+    // Created-at keyset paging: the cursor is the (created_at, id) PAIR in the
+    // sort direction, so sprints sharing a timestamp page deterministically.
+    this.#listNewestStmt = db.prepare(
+      `SELECT ${SUMMARY_COLS} FROM ${SPRINT_FROM} WHERE rp.name = ?
+         AND (? IS NULL OR s.created_at < ? OR (s.created_at = ? AND s.id < ?))
+       ORDER BY s.created_at DESC, s.id DESC
+       LIMIT ?`,
+    );
+    this.#listOldestStmt = db.prepare(
+      `SELECT ${SUMMARY_COLS} FROM ${SPRINT_FROM} WHERE rp.name = ?
+         AND (? IS NULL OR s.created_at > ? OR (s.created_at = ? AND s.id > ?))
+       ORDER BY s.created_at ASC, s.id ASC
+       LIMIT ?`,
     );
     this.#summaryByIdStmt = db.prepare(
       `SELECT ${SUMMARY_COLS} FROM ${SPRINT_FROM} WHERE s.id = ?`,
@@ -161,8 +183,27 @@ export class SprintRepository implements SprintStore {
     return this.#db.transaction(fn).immediate();
   }
 
-  list(filter: { project: string }): SprintSummary[] {
-    return (this.#listStmt.all(filter.project) as SummaryRow[]).map(toSummary);
+  list(filter: SprintListFilter): SprintSummary[] {
+    // Absent sort keeps today's number ASC list, on the untouched statement.
+    if (filter.sort === undefined) {
+      if (filter.limit === undefined) {
+        return (this.#listStmt.all(filter.project) as SummaryRow[]).map(toSummary);
+      }
+      return (this.#listLimitedStmt.all(filter.project, filter.limit) as SummaryRow[]).map(
+        toSummary,
+      );
+    }
+    const statement = filter.sort === 'newest' ? this.#listNewestStmt : this.#listOldestStmt;
+    return (
+      statement.all(
+        filter.project,
+        filter.afterCreatedAt ?? null,
+        filter.afterCreatedAt ?? null,
+        filter.afterCreatedAt ?? null,
+        filter.afterId ?? null,
+        filter.limit ?? -1,
+      ) as SummaryRow[]
+    ).map(toSummary);
   }
 
   findById(id: number): SprintRecord | null {

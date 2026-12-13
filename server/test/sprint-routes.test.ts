@@ -937,4 +937,133 @@ describe('sprints - isolation, history and authorization', () => {
       await app.close();
     }
   });
+
+  it('pages newest and oldest with a (created_at, id) cursor over sprints sharing a timestamp', async () => {
+    const { app, config } = await setupApp();
+    try {
+      await app.ready();
+      const created: number[] = [];
+      for (let index = 1; index <= 4; index += 1) {
+        const res = await post(app, '/api/sprints', {
+          project: 'TaskFlow',
+          name: `S${index}`,
+          goal: 'g',
+        });
+        expect(res.statusCode).toBe(200);
+        created.push((res.json() as { id: number }).id);
+      }
+      // Force one shared created_at: the pair cursor must not repeat or skip.
+      const raw = new Database(config.dbPath);
+      raw.prepare('UPDATE sprints SET created_at = ?').run('2026-12-01T00:00:00.000Z');
+      raw.close();
+      const tie = '2026-12-01T00:00:00.000Z';
+      const list = async (query: string): Promise<number[]> => {
+        const res = await app.inject({
+          method: 'GET',
+          url: `/api/sprints?project=TaskFlow&${query}`,
+          headers: auth('tok-human'),
+        });
+        expect(res.statusCode).toBe(200);
+        return (res.json() as Array<{ id: number }>).map((sprint) => sprint.id);
+      };
+
+      expect(await list('sort=newest&limit=2')).toEqual([created[3]!, created[2]!]);
+      expect(
+        await list(
+          `sort=newest&limit=2&after_created_at=${encodeURIComponent(tie)}&after_id=${created[2]!}`,
+        ),
+      ).toEqual([created[1]!, created[0]!]);
+      expect(await list('sort=oldest&limit=2')).toEqual([created[0]!, created[1]!]);
+      expect(
+        await list(
+          `sort=oldest&limit=2&after_created_at=${encodeURIComponent(tie)}&after_id=${created[1]!}`,
+        ),
+      ).toEqual([created[2]!, created[3]!]);
+
+      // Half of the pair is refused, in both directions.
+      for (const query of [
+        `sort=newest&after_id=${created[0]!}`,
+        `sort=oldest&after_created_at=${encodeURIComponent(tie)}`,
+      ]) {
+        const res = await app.inject({
+          method: 'GET',
+          url: `/api/sprints?project=TaskFlow&${query}`,
+          headers: auth('tok-human'),
+        });
+        expect(res.statusCode).toBe(400);
+        expect(res.json().error.code).toBe('validation_error');
+      }
+    } finally {
+      await app.close();
+    }
+  });
+
+  it("returns today's response when no new parameter is sent", async () => {
+    const { app } = await setupApp();
+    try {
+      await app.ready();
+      const created: Array<{ id: number; number: number }> = [];
+      for (let index = 1; index <= 3; index += 1) {
+        const res = await post(app, '/api/sprints', {
+          project: 'TaskFlow',
+          name: `S${index}`,
+          goal: 'g',
+        });
+        expect(res.statusCode).toBe(200);
+        created.push(res.json() as { id: number; number: number });
+      }
+
+      const plain = await app.inject({
+        method: 'GET',
+        url: '/api/sprints?project=TaskFlow',
+        headers: auth('tok-human'),
+      });
+      expect(plain.statusCode).toBe(200);
+      const sprints = plain.json() as Array<Record<string, unknown>>;
+      // Today's shape: a bare array in number ASC order, with today's keys.
+      expect(Array.isArray(sprints)).toBe(true);
+      expect(sprints.map((sprint) => sprint.number)).toEqual([1, 2, 3]);
+      expect(Object.keys(sprints[0]!).sort()).toEqual(
+        [
+          'carryover_to_sprint_id',
+          'created_at',
+          'created_by',
+          'end_date',
+          'ended_at',
+          'goal',
+          'id',
+          'item_count',
+          'name',
+          'number',
+          'outcomes',
+          'project',
+          'start_date',
+          'started_at',
+          'status',
+          'updated_at',
+        ].sort(),
+      );
+
+      // Byte-for-byte: the no-parameter call equals the bounded default window.
+      const explicit = await app.inject({
+        method: 'GET',
+        url: '/api/sprints?project=TaskFlow&limit=100',
+        headers: auth('tok-human'),
+      });
+      expect(explicit.statusCode).toBe(200);
+      expect(sprints).toEqual(explicit.json() as Array<Record<string, unknown>>);
+      // limit alone bounds the number ASC order.
+      const bounded = await app.inject({
+        method: 'GET',
+        url: '/api/sprints?project=TaskFlow&limit=2',
+        headers: auth('tok-human'),
+      });
+      expect((bounded.json() as Array<{ id: number }>).map((sprint) => sprint.id)).toEqual([
+        created[0]!.id,
+        created[1]!.id,
+      ]);
+    } finally {
+      await app.close();
+    }
+  });
 });

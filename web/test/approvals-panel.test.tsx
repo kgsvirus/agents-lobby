@@ -78,7 +78,7 @@ function stubFetch(
     if (handled !== null) return handled;
     if (url === '/api/tasks?project=TaskFlow') return jsonResponse(200, [TASK]);
     if (url === '/api/tasks/1/approvals') return jsonResponse(200, approvalView(callerKind, authorizations));
-    if (url === '/api/backlog?project=TaskFlow') return jsonResponse(200, []);
+    if (url.startsWith('/api/backlog?project=TaskFlow')) return jsonResponse(200, []);
     return jsonResponse(404, { error: { code: 'not_found', message: `unexpected ${url}` } });
   });
   vi.stubGlobal('fetch', fetchMock);

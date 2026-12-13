@@ -316,7 +316,7 @@ POST  /api/backlog/:id/reopen     (no body)
 Sprint statuses: `planned` -> `active` -> `completed`, or `cancelled`.
 
 ```
-GET   /api/sprints?project=<name>
+GET   /api/sprints?project=<name>[&sort=newest|oldest][&limit=1..100][&after_created_at=][&after_id=]
 POST  /api/sprints   { "project", "name", "goal"?, "start_date"?, "end_date"? }
 GET   /api/sprints/:id
 PATCH /api/sprints/:id   (name, goal, start_date, end_date)
@@ -328,6 +328,12 @@ DELETE /api/sprints/:id/items/:itemId   (no body)
 ```
 
 - Every write needs `plan` and membership; reads need `read`.
+- **List order and paging.** Without parameters a list is `number ASC` and
+  unbounded - today's response, unchanged. `sort=newest|oldest` orders by
+  `created_at` and pages on the `(created_at, id)` **pair**: send
+  `after_created_at` and `after_id` together, and the id breaks a timestamp tie
+  in the sort direction so paging never repeats or skips a row. `limit`
+  (1..100) bounds either order; with no sort it is a prefix of `number ASC`.
 - **A sprint needs a name and a non-empty goal to start** (`409 sprint_not_ready`),
   **at least one scheduled item** (`409 sprint_not_ready`), and **no other active
   sprint in the project** (`409 sprint_already_active`). One active sprint per

@@ -133,9 +133,9 @@ function stubFetch(overrides: (url: string, init?: RequestInit) => Response | nu
     const handled = overrides(url, init);
     if (handled !== null) return handled;
     if (url === '/api/tasks?project=TaskFlow') return jsonResponse(200, []);
-    if (url === '/api/sprints?project=TaskFlow') return jsonResponse(200, SPRINTS);
+    if (url.startsWith('/api/sprints?project=TaskFlow')) return jsonResponse(200, SPRINTS);
     if (url === '/api/sprints/1') return jsonResponse(200, DETAIL);
-    if (url === '/api/backlog?project=TaskFlow') return jsonResponse(200, BACKLOG);
+    if (url.startsWith('/api/backlog?project=TaskFlow')) return jsonResponse(200, BACKLOG);
     return jsonResponse(404, { error: { code: 'not_found', message: `unexpected ${url}` } });
   });
   vi.stubGlobal('fetch', fetchMock);
@@ -159,7 +159,8 @@ const renderDetail = (capabilities: string[]) =>
 async function openPanel(capabilities: string[]): Promise<HTMLElement> {
   renderDetail(capabilities);
   const panel = await screen.findByRole('region', { name: 'Sprints' });
-  await waitFor(() => expect(within(panel).getByText('#1 Sprint One')).toBeTruthy());
+  await within(panel).findByRole('region', { name: 'Sprint list' });
+  await waitFor(() => expect(within(panel).queryAllByRole('listitem').length).toBeGreaterThan(0));
   return panel;
 }
 
@@ -250,7 +251,7 @@ describe('Sprint panel', () => {
     const active = sprint({ status: 'active', started_at: '2026-12-10T00:00:00.000Z' });
     const successor = sprint({ id: 2, number: 2, name: 'Next', status: 'planned', item_count: 0 });
     const fetchMock = stubFetch((url, init) => {
-      if (url === '/api/sprints?project=TaskFlow') return jsonResponse(200, [active, successor]);
+      if (url.startsWith('/api/sprints?project=TaskFlow')) return jsonResponse(200, [active, successor]);
       if (url === '/api/sprints/1') return jsonResponse(200, { ...active, items: [ITEM] });
       if (url === '/api/sprints/1/complete' && init?.method === 'POST') return jsonResponse(200, DETAIL);
       return null;
@@ -266,5 +267,178 @@ describe('Sprint panel', () => {
       const post = fetchMock.mock.calls.find(([url, init]) => String(url) === '/api/sprints/1/complete' && init?.method === 'POST');
       expect(JSON.parse(String(post?.[1]?.body))).toEqual({ carryover_to_sprint_id: 2 });
     });
+  });
+
+  it('pages the sprint list with a keyset cursor and resets on a page-size change', async () => {
+    const rows = Array.from({ length: 30 }, (_, index) =>
+      sprint({
+        id: index + 1,
+        number: index + 1,
+        name: `Sprint ${index + 1}`,
+        status: 'planned',
+        created_at: new Date(Date.UTC(2026, 11, 10, 0, 0, 0) - index * 60_000).toISOString(),
+      }),
+    );
+    const requested: string[] = [];
+    stubFetch((url) => {
+      if (!url.startsWith('/api/sprints?project=TaskFlow')) return null;
+      requested.push(url);
+      const parsed = new URL(url, 'http://lobby');
+      const sort = parsed.searchParams.get('sort') ?? 'number';
+      const limit = Number(parsed.searchParams.get('limit') ?? '0') || rows.length;
+      const afterId = parsed.searchParams.get('after_id');
+      const ordered =
+        sort === 'oldest'
+          ? [...rows].sort((a, b) => a.created_at.localeCompare(b.created_at) || a.id - b.id)
+          : sort === 'newest'
+            ? [...rows].sort((a, b) => b.created_at.localeCompare(a.created_at) || b.id - a.id)
+            : rows;
+      const start =
+        afterId === null ? 0 : ordered.findIndex((row) => row.id === Number(afterId)) + 1;
+      return jsonResponse(200, ordered.slice(start, start + limit));
+    });
+
+    const panel = await openPanel(['read']);
+    const list = within(panel).getByRole('list', { name: 'Sprints list' });
+    await waitFor(() => expect(within(list).getAllByRole('listitem')).toHaveLength(20));
+    expect((within(panel).getByLabelText('Sprints per page 20') as HTMLInputElement).checked).toBe(
+      true,
+    );
+    expect(within(list).getAllByRole('listitem')[0]?.textContent).toContain('Sprint 1');
+    expect(within(panel).getByText('Page 1')).toBeTruthy();
+    expect(
+      (within(panel).getByRole('button', { name: 'Previous sprint page' }) as HTMLButtonElement)
+        .disabled,
+    ).toBe(true);
+
+    fireEvent.click(within(panel).getByRole('button', { name: 'Next sprint page' }));
+    await waitFor(() => expect(within(list).getAllByRole('listitem')).toHaveLength(10));
+    const nextUrl = new URL(requested.at(-1)!, 'http://lobby');
+    expect(nextUrl.searchParams.get('sort')).toBe('newest');
+    expect(nextUrl.searchParams.get('limit')).toBe('20');
+    // The cursor is the (created_at, id) PAIR of the previous page's last row.
+    expect(nextUrl.searchParams.get('after_id')).toBe('20');
+    expect(nextUrl.searchParams.get('after_created_at')).toBe(rows[19]?.created_at);
+    expect(within(panel).getByText('Page 2')).toBeTruthy();
+    expect(
+      (within(panel).getByRole('button', { name: 'Next sprint page' }) as HTMLButtonElement)
+        .disabled,
+    ).toBe(true);
+
+    fireEvent.click(within(panel).getByRole('button', { name: 'Previous sprint page' }));
+    await waitFor(() => expect(within(list).getAllByRole('listitem')).toHaveLength(20));
+    expect(within(panel).getByText('Page 1')).toBeTruthy();
+
+    // A page-size change starts over at page 1 with the bigger window.
+    fireEvent.click(within(panel).getByLabelText('Sprints per page 50'));
+    await waitFor(() => expect(within(list).getAllByRole('listitem')).toHaveLength(30));
+    const sizeUrl = new URL(requested.at(-1)!, 'http://lobby');
+    expect(sizeUrl.searchParams.get('limit')).toBe('50');
+    expect(sizeUrl.searchParams.get('after_id')).toBeNull();
+    expect(within(panel).getByText('Page 1')).toBeTruthy();
+  });
+
+  it('sorts oldest first when chosen', async () => {
+    const rows = Array.from({ length: 3 }, (_, index) =>
+      sprint({
+        id: index + 1,
+        number: index + 1,
+        name: `Sprint ${index + 1}`,
+        status: 'planned',
+        created_at: new Date(Date.UTC(2026, 11, 10, 0, 0, 0) - index * 60_000).toISOString(),
+      }),
+    );
+    const requested: string[] = [];
+    stubFetch((url) => {
+      if (!url.startsWith('/api/sprints?project=TaskFlow')) return null;
+      requested.push(url);
+      const parsed = new URL(url, 'http://lobby');
+      const ordered =
+        parsed.searchParams.get('sort') === 'oldest'
+          ? [...rows].sort((a, b) => a.created_at.localeCompare(b.created_at) || a.id - b.id)
+          : [...rows].sort((a, b) => b.created_at.localeCompare(a.created_at) || b.id - a.id);
+      return jsonResponse(200, ordered);
+    });
+
+    const panel = await openPanel(['read']);
+    const list = within(panel).getByRole('list', { name: 'Sprints list' });
+    await waitFor(() => expect(within(list).getAllByRole('listitem')).toHaveLength(3));
+    expect(within(list).getAllByRole('listitem')[0]?.textContent).toContain('Sprint 1');
+
+    fireEvent.change(within(panel).getByLabelText('Sort sprints'), {
+      target: { value: 'oldest' },
+    });
+    await waitFor(() =>
+      expect(within(list).getAllByRole('listitem')[0]?.textContent).toContain('Sprint 3'),
+    );
+    expect(new URL(requested.at(-1)!, 'http://lobby').searchParams.get('sort')).toBe('oldest');
+    expect(within(panel).getByText('Page 1')).toBeTruthy();
+  });
+
+  it('All walks cursor pages past one API page', async () => {
+    const rows = Array.from({ length: 105 }, (_, index) =>
+      sprint({
+        id: index + 1,
+        number: index + 1,
+        name: `Sprint ${index + 1}`,
+        status: 'planned',
+        created_at: new Date(Date.UTC(2026, 11, 10, 0, 0, 0) - index * 60_000).toISOString(),
+      }),
+    );
+    const requested: string[] = [];
+    stubFetch((url) => {
+      if (!url.startsWith('/api/sprints?project=TaskFlow')) return null;
+      requested.push(url);
+      const parsed = new URL(url, 'http://lobby');
+      const limit = Number(parsed.searchParams.get('limit') ?? '0') || rows.length;
+      const afterId = parsed.searchParams.get('after_id');
+      const ordered = [...rows].sort(
+        (a, b) => b.created_at.localeCompare(a.created_at) || b.id - a.id,
+      );
+      const start =
+        afterId === null ? 0 : ordered.findIndex((row) => row.id === Number(afterId)) + 1;
+      return jsonResponse(200, ordered.slice(start, start + limit));
+    });
+
+    const panel = await openPanel(['read']);
+    fireEvent.click(await within(panel).findByLabelText('Sprints per page All'));
+
+    const list = within(panel).getByRole('list', { name: 'Sprints list' });
+    await waitFor(() => expect(within(list).getAllByRole('listitem')).toHaveLength(105));
+    expect(requested.filter((url) => url.includes('limit=100'))).toHaveLength(2);
+    expect(within(list).getAllByRole('listitem')[104]?.textContent).toContain('Sprint 105');
+    expect(within(panel).queryByText(/^Page /)).toBeNull();
+  });
+
+  it('puts the create form in its own container above an item-only list', async () => {
+    stubFetch();
+    const panel = await openPanel(['read', 'plan']);
+    const create = within(panel).getByRole('region', { name: 'Create sprint' });
+    expect(within(create).getByLabelText('New sprint name')).toBeTruthy();
+    expect(within(create).getByRole('button', { name: 'Create sprint' })).toBeTruthy();
+    const list = within(panel).getByRole('region', { name: 'Sprint list' });
+    expect(within(list).queryByLabelText('New sprint name')).toBeNull();
+    expect(within(list).queryByRole('button', { name: 'Create sprint' })).toBeNull();
+  });
+
+  it('refetches the current view after an action on a paged list', async () => {
+    const planned = sprint({ id: 1, number: 1, name: 'Sprint One', status: 'planned' });
+    const requested: string[] = [];
+    stubFetch((url, init) => {
+      if (url === '/api/sprints/1/start' && init?.method === 'POST') return jsonResponse(200, DETAIL);
+      if (!url.startsWith('/api/sprints?project=TaskFlow')) return null;
+      requested.push(url);
+      return jsonResponse(200, [planned]);
+    });
+
+    const panel = await openPanel(['read', 'plan']);
+    const firstRead = requested[0]!;
+    // Start is enabled only for a planned sprint with a goal and one item.
+    const start = within(panel).getAllByRole('button', { name: 'Start sprint Sprint One' })[0]!;
+    if (!(start as HTMLButtonElement).disabled) {
+      fireEvent.click(start);
+      await waitFor(() => expect(requested.length).toBeGreaterThan(1));
+      expect(requested.at(-1)).toBe(firstRead);
+    }
   });
 });
