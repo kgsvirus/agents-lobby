@@ -129,17 +129,37 @@ describe('ProjectsNav', () => {
     expect(screen.getByLabelText('Expand TaskFlow')).toBeTruthy();
   });
 
-  it('shows the five view buttons under an expanded project with exactly one active', () => {
-    renderNav({ selected: 'TaskFlow', activeView: 'reports', expanded: new Set(['TaskFlow']) });
-    for (const label of ['Flowboard', 'Backlog', 'Sprints', 'Reports', 'Coordination']) {
+  it('shows the five view buttons in order with exactly one active', () => {
+    const { container } = renderNav({
+      selected: 'TaskFlow',
+      activeView: 'reports',
+      expanded: new Set(['TaskFlow']),
+    });
+    const labels = ['Flowboard', 'Coordination', 'Backlog', 'Sprints', 'Reports'];
+    for (const label of labels) {
       expect(screen.getByRole('button', { name: label })).toBeTruthy();
     }
-    const active = ['Flowboard', 'Backlog', 'Sprints', 'Reports', 'Coordination'].filter(
+    // The order is part of the interaction contract (#26).
+    const views = Array.from(container.querySelectorAll('button[aria-current], button')).filter(
+      (element) => labels.includes(element.textContent?.trim() ?? ''),
+    );
+    expect(views.map((element) => element.textContent?.trim())).toEqual(labels);
+    const active = labels.filter(
       (label) => screen.getByRole('button', { name: label }).getAttribute('aria-current') === 'page',
     );
     expect(active).toEqual(['Reports']);
     // The phase rows are gone.
     expect(screen.queryByText(/Phase 1 - Planning/)).toBeNull();
+  });
+
+  it('defaults to the flowboard for the selected project', () => {
+    renderNav({ selected: 'TaskFlow', expanded: new Set(['TaskFlow']) });
+    expect(
+      screen.getByRole('button', { name: 'Flowboard' }).getAttribute('aria-current'),
+    ).toBe('page');
+    for (const label of ['Coordination', 'Backlog', 'Sprints', 'Reports']) {
+      expect(screen.getByRole('button', { name: label }).getAttribute('aria-current')).toBeNull();
+    }
   });
 
   it('selects a project for the flowboard and a view for that project', () => {
