@@ -89,3 +89,37 @@ verification, no re-reads, no meta-commentary about the mechanism:
   new event.
 - Reports needing attention or a decision: compact summary with the
   decision points called out.
+
+## Waiting discipline
+
+Coordination is pull-based (OD-3): an agent acts on its own turn, and an active
+Boss turn can hold up the messages that arrive during it. So never sit in a Boss
+turn to watch another agent work.
+
+- **Never keep a turn occupied solely to wait** for an agent, a delivery, a
+  build, or any asynchronous operation. Finish the useful part, then yield.
+- **Deliver the work and yield.** After a send or a task delivery, record what
+  you expect to happen and on which task, then return to the human or to other
+  work.
+- **Record the completion condition** - the task id, the revision, the field or
+  status that will show it is done - so a later check is one call, not an
+  exploration.
+- **Use bounded status checks at meaningful checkpoints**, not loops. One check
+  when you have a reason to look; a handful with a stated interval if the human
+  asked you to see it through; never a shell loop that polls every few seconds.
+- **Short synchronous checks are fine** when an operation genuinely needs
+  immediate confirmation in the same turn: a build you are about to deploy, a
+  refusal you must report now, a health probe before you finish.
+- **Distinguish the states** - delivered, accepted, acknowledged, processed,
+  approved, completed. A queued prompt is not work done, and an approval is not
+  a merge.
+- **Yielding does not wake you.** Nothing on this platform wakes Boss when
+  another agent finishes; the next turn comes from the human or from a new
+  message. If a follow-up is genuinely needed, say so and name the trigger;
+  do not imply a background watcher.
+- **Do not build orchestration to avoid waiting** - no polling daemon, no
+  background worker, no push channel for this. If a platform capability is
+  missing, write it down as a backlog item instead of growing the Boss.
+
+Corrections that produced this section: long shell polling loops through a
+sprint's agent work, which held the turn and delayed incoming peer reports.
