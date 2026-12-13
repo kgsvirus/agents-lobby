@@ -497,7 +497,10 @@ describe('Coordination panel', () => {
       '/api/coordination/history?project=TaskFlow&limit=200',
       '/api/coordination/history?project=TaskFlow&limit=200&offset=200',
     ]);
-    expect(within(history).getAllByRole('listitem')[0]?.textContent).toContain('row 1');
+    // Every row is reachable: the newest and the row past the first page.
+    const rendered = within(history).getAllByRole('listitem');
+    expect(rendered[0]?.textContent).toContain('row 1');
+    expect(rendered[204]?.textContent).toContain('row 205');
     expect(within(history).queryByText(/^Page /)).toBeNull();
   });
 

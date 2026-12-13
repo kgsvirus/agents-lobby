@@ -1412,6 +1412,54 @@ describe('ACM portfolio and history', () => {
       await app.close();
     }
   });
+
+  it('returns exactly the pre-offset response when no new parameter is sent', async () => {
+    const { app, config } = await setupApp();
+    try {
+      await app.ready();
+      const id = await createTask(app, { assignee: 'dev' });
+      // Two task events sharing one timestamp: the tie-break (kind, then
+      // summary) is part of the response and must survive the additive change.
+      const tiedTs = '2099-01-01T00:00:00.000Z';
+      const raw = new Database(config.dbPath);
+      const insert = raw.prepare(
+        `INSERT INTO task_events (task_id, actor, actor_kind, kind, field, old_value, new_value, body, ts)
+         VALUES (?, 'human', 'human', ?, ?, NULL, NULL, NULL, ?)`,
+      );
+      insert.run(id, 'blocked', null, tiedTs);
+      insert.run(id, 'assigned', 'assignee', tiedTs);
+      raw.close();
+
+      const noParams = await app.inject({
+        method: 'GET',
+        url: '/api/coordination/history?project=TaskFlow',
+        headers: auth('tok-boss'),
+      });
+      expect(noParams.statusCode).toBe(200);
+      const body = noParams.json() as Array<{ type: string; at: string; summary: string }>;
+      // Today's shape: a bare array, not an envelope.
+      expect(Array.isArray(body)).toBe(true);
+
+      // The default window is still the newest 50, with no offset applied.
+      const explicit = await app.inject({
+        method: 'GET',
+        url: '/api/coordination/history?project=TaskFlow&limit=50',
+        headers: auth('tok-boss'),
+      });
+      expect(explicit.statusCode).toBe(200);
+      expect(body).toEqual(explicit.json());
+
+      // Same-timestamp entries keep the documented tie-break: kind ascending.
+      const tied = body.filter((entry) => entry.at === tiedTs);
+      expect(tied.map((entry) => entry.summary.split(' ')[0])).toEqual(['assigned', 'blocked']);
+      // And the whole payload is still newest-first.
+      for (let index = 1; index < body.length; index += 1) {
+        expect(body[index - 1]!.at.localeCompare(body[index]!.at)).toBeGreaterThanOrEqual(0);
+      }
+    } finally {
+      await app.close();
+    }
+  });
 });
 
 describe('ACM cross-project refusal', () => {
