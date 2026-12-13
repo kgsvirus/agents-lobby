@@ -223,7 +223,7 @@ function stubFetch(overrides: (url: string, init?: RequestInit) => Response | nu
   const fetchMock = vi.fn(async (url: string, init?: RequestInit) => {
     const handled = overrides(url, init);
     if (handled !== null) return handled;
-    if (url === '/api/tasks?project=TaskFlow&phase=0') return jsonResponse(200, []);
+    if (url === '/api/tasks?project=TaskFlow') return jsonResponse(200, []);
     if (url === '/api/reporting/portfolio')
       return jsonResponse(200, {
         generated_at: 't',
@@ -252,7 +252,7 @@ const renderDetail = (capabilities: string[]) =>
   render(
     <ProjectDetail
       project="TaskFlow"
-      phaseIndex={0}
+      view="reports"
       phases={['Planning']}
       statuses={['To do']}
       agents={[]}
@@ -263,7 +263,6 @@ const renderDetail = (capabilities: string[]) =>
 
 async function openReports(capabilities: string[]): Promise<HTMLElement> {
   renderDetail(capabilities);
-  fireEvent.click(screen.getByRole('button', { name: 'Reports' }));
   const panel = await screen.findByRole('region', { name: 'Reports' });
   await waitFor(() => expect(within(panel).getByRole('region', { name: 'Overview' })).toBeTruthy());
   return panel;
@@ -351,8 +350,7 @@ describe('Reports panel', () => {
   it('shows the no-access state without read and fetches nothing', async () => {
     const fetchMock = stubFetch();
     renderDetail([]);
-    fireEvent.click(screen.getByRole('button', { name: 'Reports' }));
-    const panel = await screen.findByRole('region', { name: 'Reports' });
+      const panel = await screen.findByRole('region', { name: 'Reports' });
     expect(within(panel).getByText('No report access for this caller.')).toBeTruthy();
     expect(fetchMock.mock.calls.some(([url]) => String(url).startsWith('/api/reporting/'))).toBe(false);
   });

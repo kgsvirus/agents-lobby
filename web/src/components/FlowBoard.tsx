@@ -17,20 +17,24 @@ const linkLabel = (item: TaskListItem): string => {
   return `Backlog #${link.number} ${link.title}${sprint}`;
 };
 
-// Flow board for one phase: columns come from the meta statuses, cards from
-// the real task list. A card shows its backlog link; a caller with `update`
-// may link or unlink it to a same-project backlog item.
+// Flow board for a project: columns come from the meta statuses, cards from
+// the real task list. The Phase control filters client-side; a card shows its
+// own phase and backlog link. A caller with `update` may link or unlink it to a
+// same-project backlog item.
 export function FlowBoard({
-  phaseIndex,
-  phaseLabel,
+  phases,
+  phaseFilter,
+  onPhaseFilter,
   statuses,
   items,
   project,
   capabilities = [],
   onChanged,
 }: {
-  phaseIndex: number;
-  phaseLabel: string;
+  phases: string[];
+  /** null = All phases. */
+  phaseFilter: number | null;
+  onPhaseFilter: (index: number | null) => void;
   statuses: string[];
   items: TaskListItem[];
   project: string;
@@ -62,7 +66,11 @@ export function FlowBoard({
   const activeCount = facetKeys.filter((key) => hidden.has(key)).length;
 
   const q = query.trim().toLowerCase();
-  const visible = items.filter(
+  // Per-phase totals for the Phase control; the current selection then narrows
+  // the list before the search and the facet checkboxes see it.
+  const phaseCounts = phases.map((_, index) => items.filter((it) => it.phase === index).length);
+  const phaseScoped = phaseFilter === null ? items : items.filter((it) => it.phase === phaseFilter);
+  const visible = phaseScoped.filter(
     (it) =>
       !hidden.has(`status:${it.status}`) &&
       !hidden.has(`agent:${assigneeOf(it)}`) &&
@@ -130,13 +138,26 @@ export function FlowBoard({
         <div className="flex min-w-0 items-center gap-2 text-[13px] font-semibold">
           <span className="size-[7px] shrink-0 rounded-full bg-green-500 ring-3 ring-green-500/15" />
           <span className="shrink-0">Flow board</span>
-          <span className="truncate font-normal text-muted-foreground">
-            - Phase {phaseIndex + 1}
-            {phaseLabel ? ` - ${phaseLabel}` : ''}
-          </span>
         </div>
 
         <div className="ml-auto flex items-center gap-2">
+          <label className="flex items-center gap-1.5 text-[11.5px] text-muted-foreground">
+            Phase:
+            <select
+              aria-label="Phase filter"
+              value={phaseFilter === null ? '' : String(phaseFilter)}
+              onChange={(e) => onPhaseFilter(e.target.value === '' ? null : Number(e.target.value))}
+              className="h-7 cursor-pointer rounded-md border border-border bg-background px-1.5 text-[11.5px] text-foreground focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none"
+            >
+              <option value="">All ({items.length})</option>
+              {phases.map((label, index) => (
+                <option key={label} value={String(index)}>
+                  {`Phase ${index + 1} - ${label} (${phaseCounts[index]})`}
+                </option>
+              ))}
+            </select>
+          </label>
+
           <div className="relative w-[210px] shrink-0">
             <svg
               className="absolute top-1/2 left-2 -translate-y-1/2 text-muted-foreground"
@@ -229,34 +250,41 @@ export function FlowBoard({
         </div>
       </div>
 
-      <div className="grid min-w-0 flex-1 auto-cols-[minmax(178px,1fr)] grid-flow-col gap-2 overflow-x-auto p-2.5">
+      {/* The grid owns the vertical space: one bounded row, so a tall column
+          scrolls its own cards instead of growing the page. */}
+      <div className="grid min-h-0 min-w-0 flex-1 auto-cols-[minmax(178px,1fr)] grid-flow-col grid-rows-[minmax(0,1fr)] gap-2 overflow-x-auto p-2.5">
         {visibleStatuses.map((s) => {
           const inColumn = visible.filter((it) => it.status === s);
           return (
             <section
               key={s}
-              className="flex min-h-[180px] flex-col gap-2 rounded-lg border border-border bg-background p-2"
+              className="flex min-h-0 flex-col gap-2 overflow-hidden rounded-lg border border-border bg-background p-2"
             >
-              <h3 className="flex items-center gap-1.5 text-[11px] font-semibold tracking-[0.04em] text-foreground uppercase">
+              <h3 className="flex shrink-0 items-center gap-1.5 text-[11px] font-semibold tracking-[0.04em] text-foreground uppercase">
                 {s}
                 <span className="ml-auto rounded-full bg-muted px-1.5 text-[10px] text-muted-foreground">
                   {inColumn.length}
                 </span>
               </h3>
-              {inColumn.length === 0 ? (
-                <div className="rounded-md border border-dashed border-border px-1.5 py-3.5 text-center text-[10.5px] text-muted-foreground">
-                  No items
-                </div>
-              ) : (
-                inColumn.map((it) => (
-                  <div
-                    key={it.id}
-                    className="rounded-md border border-border bg-card px-2 py-2"
-                  >
-                    <p className="text-[11.5px] leading-snug font-semibold text-foreground">
-                      {it.title}
-                    </p>
-                    <p className="mt-0.5 text-[10.5px] text-muted-foreground">{assigneeOf(it)}</p>
+              <div className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto">
+                {inColumn.length === 0 ? (
+                  <div className="rounded-md border border-dashed border-border px-1.5 py-3.5 text-center text-[10.5px] text-muted-foreground">
+                    No items
+                  </div>
+                ) : (
+                  inColumn.map((it) => (
+                    <div
+                      key={it.id}
+                      className="rounded-md border border-border bg-card px-2 py-2"
+                    >
+                      <p className="text-[11.5px] leading-snug font-semibold text-foreground">
+                        {it.title}
+                      </p>
+                      <p className="mt-0.5 text-[10.5px] text-muted-foreground">
+                        Phase {it.phase + 1}
+                        {phases[it.phase] ? ` - ${phases[it.phase]}` : ''}
+                      </p>
+                      <p className="mt-0.5 text-[10.5px] text-muted-foreground">{assigneeOf(it)}</p>
                     <p className="mt-0.5 text-[10.5px] text-muted-foreground">{linkLabel(it)}</p>
                     <p className="mt-0.5 text-[10.5px] text-muted-foreground">
                       Approval: {it.approval.decision ?? 'none'} - revision {it.approval.revision}
@@ -352,9 +380,10 @@ export function FlowBoard({
                         )}
                       </div>
                     )}
-                  </div>
-                ))
-              )}
+                    </div>
+                  ))
+                )}
+              </div>
             </section>
           );
         })}

@@ -95,7 +95,7 @@ function stubFetch(overrides: (url: string, init?: RequestInit) => Response | nu
   const fetchMock = vi.fn(async (url: string, init?: RequestInit) => {
     const handled = overrides(url, init);
     if (handled !== null) return handled;
-    if (url === '/api/tasks?project=TaskFlow&phase=0') return jsonResponse(200, TASKS);
+    if (url === '/api/tasks?project=TaskFlow') return jsonResponse(200, TASKS);
     if (url === '/api/coordination/agents') return jsonResponse(200, { agents: AGENTS, sessionWindow: { truncated: false, limit: 300 } });
     if (url === '/api/coordination/blockers?project=TaskFlow&status=open')
       return jsonResponse(200, BLOCKERS);
@@ -111,7 +111,7 @@ const renderDetail = (capabilities: string[]) =>
   render(
     <ProjectDetail
       project="TaskFlow"
-      phaseIndex={0}
+      view="coordination"
       phases={['Planning']}
       statuses={['To do']}
       agents={[]}
@@ -122,7 +122,6 @@ const renderDetail = (capabilities: string[]) =>
 
 async function openPanel(capabilities: string[]): Promise<HTMLElement> {
   renderDetail(capabilities);
-  fireEvent.click(screen.getByRole('button', { name: 'Coordination' }));
   return screen.findByRole('region', { name: 'Coordination' });
 }
 
@@ -378,7 +377,7 @@ describe('Coordination panel', () => {
 
   it('shows each empty state', async () => {
     stubFetch((url) => {
-      if (url === '/api/tasks?project=TaskFlow&phase=0') return jsonResponse(200, []);
+      if (url === '/api/tasks?project=TaskFlow') return jsonResponse(200, []);
       if (url === '/api/coordination/agents') return jsonResponse(200, { agents: [], sessionWindow: { truncated: false, limit: 300 } });
       if (url === '/api/coordination/blockers?project=TaskFlow&status=open') return jsonResponse(200, []);
       if (url === '/api/coordination/history?project=TaskFlow&limit=20') return jsonResponse(200, []);

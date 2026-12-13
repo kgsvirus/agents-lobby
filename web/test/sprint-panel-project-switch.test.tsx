@@ -61,8 +61,8 @@ const DETAIL = {
 
 function stub(): void {
   const fetchMock = vi.fn(async (url: string) => {
-    if (url === '/api/tasks?project=TaskFlow&phase=0') return jsonResponse(200, []);
-    if (url === '/api/tasks?project=Other&phase=0') return jsonResponse(200, []);
+    if (url === '/api/tasks?project=TaskFlow') return jsonResponse(200, []);
+    if (url === '/api/tasks?project=Other') return jsonResponse(200, []);
     if (url === '/api/sprints?project=TaskFlow') return jsonResponse(200, [SPRINT]);
     if (url === '/api/sprints?project=Other') return jsonResponse(200, []);
     if (url === '/api/backlog?project=TaskFlow') return jsonResponse(200, []);
@@ -75,7 +75,7 @@ function stub(): void {
 
 const detailProps = (project: string) => ({
   project,
-  phaseIndex: 0,
+  view: 'sprints' as const,
   phases: ['Planning'],
   statuses: ['To do'],
   counts: { phases: [0], statuses: { 'To do': 0 } },
@@ -88,7 +88,6 @@ describe('Sprint panel project switch', () => {
   it('drops the open sprint detail when the project changes', async () => {
     stub();
     const { rerender } = render(<ProjectDetail {...detailProps('TaskFlow')} />);
-    fireEvent.click(screen.getByRole('button', { name: 'Sprints' }));
     const panel = await screen.findByRole('region', { name: 'Sprints' });
 
     fireEvent.click(await within(panel).findByRole('button', { name: 'Open sprint Sprint One' }));

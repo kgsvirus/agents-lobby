@@ -8,7 +8,7 @@ import { ContentBar } from './components/ContentBar';
 import { OfflineBanner } from './components/OfflineBanner';
 import { Rail, type Module } from './components/Rail';
 import { ChatNav } from './components/Sidebar';
-import { ProjectsNav } from './components/ProjectsSidebar';
+import { ProjectsNav, type ProjectView } from './components/ProjectsSidebar';
 import { ProjectDetail } from './components/ProjectDetail';
 import { AddProjectDialog } from './components/AddProjectDialog';
 import { ChatFeed } from './components/ChatFeed';
@@ -33,9 +33,12 @@ export default function App() {
   const [lastActivity, setLastActivity] = useState<Record<string, string | null>>({});
   const [projects, setProjects] = useState<RegisteredProject[]>([]);
   const [addOpen, setAddOpen] = useState(false);
-  // Projects module selection: project name + phase index.
+  // Projects module selection: project name, the view it shows, and the board's
+  // phase filter (null = All). The filter lives here so the breadcrumb can name
+  // the selected phase.
   const [project, setProject] = useState<string | null>(null);
-  const [phaseIndex, setPhaseIndex] = useState(0);
+  const [projectView, setProjectView] = useState<ProjectView>('flowboard');
+  const [boardPhase, setBoardPhase] = useState<number | null>(null);
   const [projectsExpanded, setProjectsExpanded] = useState<Set<string>>(() => new Set());
   // Task vocabulary and per-project counts: meta drives the phase/status names
   // everywhere; counts drives the sidebar and the work-items metric.
@@ -139,10 +142,8 @@ export default function App() {
     retryFeed();
   };
 
-  // Phase names come from meta; an out-of-range index (meta reloaded shorter)
-  // is clamped rather than pointing at a missing phase.
+  // Phase names come from meta.
   const phases = meta?.phases ?? [];
-  const activePhase = phases.length === 0 ? 0 : Math.min(phaseIndex, phases.length - 1);
 
   const title =
     view.kind === 'all'
@@ -169,7 +170,7 @@ export default function App() {
       : module === 'projects'
         ? project === null
           ? ['Projects', 'ALL']
-          : ['Projects', project, `Phase ${activePhase + 1}`]
+          : ['Projects', project, ...(boardPhase === null ? [] : [`Phase ${boardPhase + 1}`])]
         : ['Office'];
 
   return (
@@ -210,11 +211,9 @@ export default function App() {
               projects={projects.map((p) => p.name)}
               agents={agents}
               lastActivity={lastActivity}
-              phases={phases}
-              phaseCounts={project === null ? undefined : taskCounts[project]?.phases}
               error={readFailures.projects}
               selected={project}
-              selectedPhase={activePhase}
+              activeView={projectView}
               expanded={projectsExpanded}
               onToggleExpand={(p) =>
                 setProjectsExpanded((prev) => {
@@ -223,14 +222,21 @@ export default function App() {
                   return next;
                 })
               }
-              onSelect={(p, phase) => {
+              onSelectProject={(p) => {
                 if (p === '') {
                   setProject(null);
-                  setPhaseIndex(0);
+                  setProjectView('flowboard');
+                  setBoardPhase(null);
                   return;
                 }
                 setProject(p);
-                setPhaseIndex(Math.max(0, Math.min(phase, Math.max(0, phases.length - 1))));
+                setProjectView('flowboard');
+                setBoardPhase(null);
+                setProjectsExpanded((prev) => new Set(prev).add(p));
+              }}
+              onSelectView={(p, next) => {
+                setProject(p);
+                setProjectView(next);
                 setProjectsExpanded((prev) => new Set(prev).add(p));
               }}
               onAddProject={() => setAddOpen(true)}
@@ -278,7 +284,7 @@ export default function App() {
           <>
             <ProjectDetail
               project={project}
-              phaseIndex={activePhase}
+              view={projectView}
               version={tasksVersion}
               phases={phases}
               statuses={meta?.statuses ?? []}
@@ -288,6 +294,8 @@ export default function App() {
               globalOffline={offline}
               reloadKey={reloadKey}
               capabilities={meta?.capabilities ?? []}
+              boardPhase={boardPhase}
+              onBoardPhase={setBoardPhase}
             />
             <AddProjectDialog
               open={addOpen}

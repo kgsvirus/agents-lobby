@@ -100,7 +100,7 @@ function stubFetch(overrides: (url: string, init?: RequestInit) => Response | nu
   const fetchMock = vi.fn(async (url: string, init?: RequestInit) => {
     const handled = overrides(url, init);
     if (handled !== null) return handled;
-    if (url === '/api/tasks?project=TaskFlow&phase=0') return jsonResponse(200, [TASK]);
+    if (url === '/api/tasks?project=TaskFlow') return jsonResponse(200, [TASK]);
     if (url === '/api/backlog?project=TaskFlow') return jsonResponse(200, BACKLOG);
     if (url === '/api/planning/meta') {
       return jsonResponse(200, {
@@ -116,11 +116,11 @@ function stubFetch(overrides: (url: string, init?: RequestInit) => Response | nu
   return fetchMock;
 }
 
-const renderDetail = (capabilities: string[]) =>
+const renderDetail = (capabilities: string[], view: 'flowboard' | 'backlog' = 'flowboard') =>
   render(
     <ProjectDetail
       project="TaskFlow"
-      phaseIndex={0}
+      view={view}
       phases={['Planning']}
       statuses={['To do', 'Done']}
       counts={{ phases: [1, 0], statuses: { 'To do': 1, Done: 0 } }}
@@ -166,12 +166,11 @@ describe('board backlog linkage', () => {
 
   it('renders an unlinked task and hides the control without update', async () => {
     stubFetch((url) =>
-      url === '/api/tasks?project=TaskFlow&phase=0' ? jsonResponse(200, [UNLINKED_TASK]) : null,
+      url === '/api/tasks?project=TaskFlow' ? jsonResponse(200, [UNLINKED_TASK]) : null,
     );
     render(
       <ProjectDetail
         project="TaskFlow"
-        phaseIndex={0}
         phases={['Planning']}
         statuses={['To do']}
         agents={[]}
@@ -186,8 +185,7 @@ describe('board backlog linkage', () => {
 
   it('shows the Done count on a backlog item', async () => {
     stubFetch();
-    renderDetail(['read', 'plan']);
-    fireEvent.click(screen.getByRole('button', { name: 'Backlog' }));
+    renderDetail(['read', 'plan'], 'backlog');
     const panel = await screen.findByRole('region', { name: 'Backlog' });
     await waitFor(() => expect(within(panel).getByText(/#4 Backlog Item/)).toBeTruthy());
     expect(within(panel).getByText(/1\/2 tasks Done/)).toBeTruthy();

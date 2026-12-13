@@ -1,5 +1,7 @@
 // @vitest-environment jsdom
 // Flow board: presentational columns from meta statuses, cards from task items.
+// The Phase control filters client-side; every column scrolls its own cards.
+import { useState } from 'react';
 import { afterEach, describe, expect, it } from 'vitest';
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { FlowBoard } from '../src/components/FlowBoard';
@@ -8,6 +10,17 @@ import type { TaskListItem } from '../src/lib/tasks';
 afterEach(cleanup);
 
 const STATUSES = ['To do', 'On-going', 'Ready for testing', 'Testing', 'For approval', 'Done'];
+
+const PHASES = [
+  'Planning',
+  'Requirements',
+  'System Design',
+  'Implementation plan',
+  'Implementation',
+  'Testing',
+  'Deployment',
+  'Maintenance',
+];
 
 const item = (over: Partial<TaskListItem> = {}): TaskListItem => ({
   id: 1,
@@ -30,16 +43,24 @@ const item = (over: Partial<TaskListItem> = {}): TaskListItem => ({
   ...over,
 });
 
-const renderBoard = (items: TaskListItem[], phaseIndex = 0, phaseLabel = 'Planning') =>
-  render(
+// The phase filter is owned by the page (so the breadcrumb can name it); the
+// test wrapper is that owner.
+function Board({ items, initial = null }: { items: TaskListItem[]; initial?: number | null }) {
+  const [phase, setPhase] = useState<number | null>(initial);
+  return (
     <FlowBoard
-      phaseIndex={phaseIndex}
-      phaseLabel={phaseLabel}
+      phases={PHASES}
+      phaseFilter={phase}
+      onPhaseFilter={setPhase}
       statuses={STATUSES}
       items={items}
       project="TaskFlow"
-    />,
+    />
   );
+}
+
+const renderBoard = (items: TaskListItem[], initial: number | null = null) =>
+  render(<Board items={items} initial={initial} />);
 
 describe('FlowBoard', () => {
   it('renders the real count and every status column', () => {
@@ -53,13 +74,87 @@ describe('FlowBoard', () => {
     }
   });
 
-  it('renders title, assignee, tag and the phase label; no sample badge', () => {
-    renderBoard([item({ id: 1, title: 'Wire the gate', assignee: null, tag: { id: 2, name: 'api' } })], 1, 'Requirements');
+  it("renders title, assignee, tag and the card's own phase; no sample badge", () => {
+    renderBoard([
+      item({
+        id: 1,
+        title: 'Wire the gate',
+        assignee: null,
+        tag: { id: 2, name: 'api' },
+        phase: 1,
+      }),
+    ]);
     expect(screen.getByText('Wire the gate')).toBeTruthy();
     expect(screen.getByText('Unassigned')).toBeTruthy();
     expect(screen.getByText('api')).toBeTruthy();
     expect(screen.queryByText('sample')).toBeNull();
-    expect(screen.getByText(/Flow board/).parentElement?.textContent).toContain('Phase 2');
+    // The header no longer names one phase; the card does.
+    expect(screen.getByText('Phase 2 - Requirements')).toBeTruthy();
+  });
+
+  it('defaults the Phase control to All with per-phase counts and filters the board', () => {
+    const items = [
+      item({ id: 1, title: 'Planning work', phase: 0 }),
+      item({ id: 2, title: 'Planning too', phase: 0 }),
+      item({ id: 3, title: 'Testing work', phase: 5 }),
+    ];
+    renderBoard(items);
+    const control = screen.getByLabelText('Phase filter') as HTMLSelectElement;
+    expect(control.value).toBe('');
+    expect(within(control).getByText('All (3)')).toBeTruthy();
+    expect(within(control).getByText('Phase 1 - Planning (2)')).toBeTruthy();
+    expect(within(control).getByText('Phase 6 - Testing (1)')).toBeTruthy();
+    expect(screen.getByText('3 items')).toBeTruthy();
+
+    fireEvent.change(control, { target: { value: '5' } });
+    expect(screen.getByText('Testing work')).toBeTruthy();
+    expect(screen.queryByText('Planning work')).toBeNull();
+    expect(screen.getByText('1 item')).toBeTruthy();
+  });
+
+  it('combines the phase filter with the search and the status filter', () => {
+    renderBoard([
+      item({ id: 1, title: 'Alpha card', phase: 4, status: 'To do' }),
+      item({ id: 2, title: 'Beta card', phase: 4, status: 'Done' }),
+      item({ id: 3, title: 'Gamma card', phase: 0, status: 'To do' }),
+    ]);
+    fireEvent.change(screen.getByLabelText('Phase filter'), { target: { value: '4' } });
+    expect(screen.getByText('2 items')).toBeTruthy();
+
+    fireEvent.change(screen.getByPlaceholderText('Filter work items...'), {
+      target: { value: 'alpha' },
+    });
+    expect(screen.getByText('1 item')).toBeTruthy();
+    expect(screen.queryByText('Beta card')).toBeNull();
+
+    // The checkbox filter still applies on top: restore the search, drop Done.
+    fireEvent.change(screen.getByPlaceholderText('Filter work items...'), { target: { value: '' } });
+    fireEvent.click(screen.getByRole('button', { name: /Filter:/ }));
+    fireEvent.click(screen.getByLabelText('Done'));
+    expect(screen.getByText('1 item')).toBeTruthy();
+    expect(screen.queryByText('Beta card')).toBeNull();
+    // The phase filter still excludes phase 1.
+    expect(screen.queryByText('Gamma card')).toBeNull();
+  });
+
+  it('gives every column its own scroll container and keeps six Done cards reachable', () => {
+    renderBoard(
+      Array.from({ length: 6 }, (_, index) =>
+        item({ id: index + 1, title: `Done card ${index + 1}`, status: 'Done' }),
+      ),
+    );
+    const column = screen.getByText('Done', { selector: 'h3' }).closest('section') as HTMLElement;
+    // Every card is rendered (the column scrolls, nothing is clipped away).
+    for (let index = 1; index <= 6; index += 1) {
+      expect(within(column).getByText(`Done card ${index}`)).toBeTruthy();
+    }
+    // The column owns an overflow container, and the grid is bounded so the
+    // board cannot grow the page.
+    expect(column.querySelector('.overflow-y-auto')).not.toBeNull();
+    const grid = column.parentElement as HTMLElement;
+    expect(grid.className).toContain('min-h-0');
+    expect(grid.className).toContain('grid-rows-[minmax(0,1fr)]');
+    expect(column.className).toContain('overflow-hidden');
   });
 
   it('renders a Blocked by N badge only when dependencies are unsatisfied', () => {
@@ -122,7 +217,16 @@ describe('FlowBoard', () => {
   });
 
   it('says the vocabulary is unavailable when meta has no statuses', () => {
-    render(<FlowBoard phaseIndex={0} phaseLabel="" statuses={[]} items={[]} project="TaskFlow" />);
+    render(
+      <FlowBoard
+        phases={[]}
+        phaseFilter={null}
+        onPhaseFilter={() => {}}
+        statuses={[]}
+        items={[]}
+        project="TaskFlow"
+      />,
+    );
     expect(screen.getByText('Task vocabulary unavailable.')).toBeTruthy();
     expect(screen.queryByText('Every status is filtered out.')).toBeNull();
   });

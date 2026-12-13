@@ -7,16 +7,17 @@ import { BacklogPanel } from './BacklogPanel';
 import { SprintPanel } from './SprintPanel';
 import { ReportsPanel } from './ReportsPanel';
 import { CoordinationPanel } from './CoordinationPanel';
-import { Button } from './ui/button';
 import { FlowBoard } from './FlowBoard';
 import { OfflineBanner } from './OfflineBanner';
+import type { ProjectView } from './ProjectsSidebar';
 
-// Projects detail: page header, metrics strip, and one flow board for the
-// selected phase. Agents and last activity stay chat-derived; phases and work
-// items come from /api/tasks/counts, the board from the task list.
+// Projects detail: page header, metrics strip, and the selected view. Agents
+// and last activity stay chat-derived; phases and work items come from
+// /api/tasks/counts, the board from the whole project task list (the board
+// filters by phase client-side).
 export function ProjectDetail({
   project,
-  phaseIndex,
+  view = 'flowboard',
   version = 0,
   phases,
   statuses,
@@ -26,9 +27,11 @@ export function ProjectDetail({
   globalOffline = false,
   reloadKey = 0,
   capabilities = [],
+  boardPhase = null,
+  onBoardPhase,
 }: {
   project: string | null;
-  phaseIndex: number;
+  view?: ProjectView;
   version?: number;
   phases: string[];
   statuses: string[];
@@ -41,32 +44,31 @@ export function ProjectDetail({
   reloadKey?: number;
   /** The caller's capabilities (meta.capabilities): gates the backlog controls. */
   capabilities?: string[];
+  /** The board's phase filter; null is All. Owned by App so the crumb can name it. */
+  boardPhase?: number | null;
+  onBoardPhase?: (index: number | null) => void;
 }) {
   const [items, setItems] = useState<TaskListItem[]>([]);
-  const [backlogOpen, setBacklogOpen] = useState(false);
-  const [sprintsOpen, setSprintsOpen] = useState(false);
-  const [reportsOpen, setReportsOpen] = useState(false);
-  const [coordinationOpen, setCoordinationOpen] = useState(false);
   const [listFailed, setListFailed] = useState(false);
   const [listKey, setListKey] = useState(0);
   // A task link change changes the linked-task counts the panels render.
   const [linkedKey, setLinkedKey] = useState(0);
-  // Which (project, phase) the shown cards belong to; a switch clears them,
-  // a live-update refetch keeps them until the fresh list lands.
+  // Which project the shown cards belong to; a switch clears them, a
+  // live-update refetch keeps them until the fresh list lands.
   const shown = useRef<string | null>(null);
 
   useEffect(() => {
-    const selection = project === null ? null : `${project}/${phaseIndex}`;
-    // Start empty so a project/phase switch never shows the previous cards
-    // while the new read is in flight.
-    if (shown.current !== selection) {
-      shown.current = selection;
+    // Start empty so a project switch never shows the previous cards while the
+    // new read is in flight.
+    if (shown.current !== project) {
+      shown.current = project;
       setItems([]);
       setListFailed(false);
     }
     if (project === null) return;
     let live = true;
-    fetchTasks({ project, phase: phaseIndex })
+    // Every phase: the board's Phase control filters the fetched list.
+    fetchTasks({ project })
       .then((next) => {
         if (!live) return;
         setItems(next);
@@ -78,7 +80,7 @@ export function ProjectDetail({
     return () => {
       live = false;
     };
-  }, [project, phaseIndex, version, listKey, reloadKey]);
+  }, [project, version, listKey, reloadKey]);
 
   if (project === null) {
     return (
@@ -86,7 +88,7 @@ export function ProjectDetail({
         <div className="w-full max-w-md rounded-xl border border-border bg-card p-6 text-center">
           <p className="text-sm font-semibold">Select a project</p>
           <p className="mt-1 text-sm text-muted-foreground">
-            Pick a folder on the left, then a phase, to open its flow board.
+            Pick a project on the left to open its flow board.
           </p>
         </div>
       </div>
@@ -100,7 +102,6 @@ export function ProjectDetail({
     .filter(Boolean)
     .sort()
     .slice(-1)[0];
-  const phaseLabel = phases[phaseIndex] ?? '';
 
   const metrics = [
     { label: 'Agents', value: String(projectAgents.length) },
@@ -126,61 +127,7 @@ export function ProjectDetail({
             {stamp ? hh(stamp) : '-'}
           </p>
         </div>
-        <div className="ml-auto flex gap-2">
-          <Button variant="outline" size="sm" onClick={() => setBacklogOpen((open) => !open)}>
-            Backlog
-          </Button>
-          <Button variant="outline" size="sm" onClick={() => setSprintsOpen((open) => !open)}>
-            Sprints
-          </Button>
-          <Button variant="outline" size="sm" onClick={() => setReportsOpen((open) => !open)}>
-            Reports
-          </Button>
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={() => setCoordinationOpen((open) => !open)}
-          >
-            Coordination
-          </Button>
-          <Button variant="outline" size="sm" disabled title="Not wired yet">
-            Open folder
-          </Button>
-        </div>
       </div>
-
-      {backlogOpen && (
-        <BacklogPanel
-          project={project}
-          capabilities={capabilities}
-          reloadKey={reloadKey + version + linkedKey}
-        />
-      )}
-
-      {sprintsOpen && (
-        <SprintPanel
-          project={project}
-          capabilities={capabilities}
-          reloadKey={reloadKey + version + linkedKey}
-        />
-      )}
-
-      {reportsOpen && (
-        <ReportsPanel
-          project={project}
-          capabilities={capabilities}
-          reloadKey={reloadKey + version + linkedKey}
-        />
-      )}
-
-      {coordinationOpen && (
-        <CoordinationPanel
-          project={project}
-          capabilities={capabilities}
-          reloadKey={reloadKey + version + linkedKey}
-          tasks={items.map(({ id, title, assignee, status }) => ({ id, title, assignee, status }))}
-        />
-      )}
 
       <div className="grid grid-cols-2 gap-2.5 md:grid-cols-4">
         {metrics.map((m) => (
@@ -193,19 +140,55 @@ export function ProjectDetail({
         ))}
       </div>
 
-      <FlowBoard
-        key={`${project}/${phaseIndex}`}
-        phaseIndex={phaseIndex}
-        phaseLabel={phaseLabel}
-        statuses={statuses}
-        items={items}
-        project={project}
-        capabilities={capabilities}
-        onChanged={() => {
-          setListKey((k) => k + 1);
-          setLinkedKey((k) => k + 1);
-        }}
-      />
+      {view === 'backlog' && (
+        <BacklogPanel
+          project={project}
+          capabilities={capabilities}
+          reloadKey={reloadKey + version + linkedKey}
+        />
+      )}
+
+      {view === 'sprints' && (
+        <SprintPanel
+          project={project}
+          capabilities={capabilities}
+          reloadKey={reloadKey + version + linkedKey}
+        />
+      )}
+
+      {view === 'reports' && (
+        <ReportsPanel
+          project={project}
+          capabilities={capabilities}
+          reloadKey={reloadKey + version + linkedKey}
+        />
+      )}
+
+      {view === 'coordination' && (
+        <CoordinationPanel
+          project={project}
+          capabilities={capabilities}
+          reloadKey={reloadKey + version + linkedKey}
+          tasks={items.map(({ id, title, assignee, status }) => ({ id, title, assignee, status }))}
+        />
+      )}
+
+      {view === 'flowboard' && (
+        <FlowBoard
+          key={project}
+          phases={phases}
+          phaseFilter={boardPhase}
+          onPhaseFilter={(index) => onBoardPhase?.(index)}
+          statuses={statuses}
+          items={items}
+          project={project}
+          capabilities={capabilities}
+          onChanged={() => {
+            setListKey((k) => k + 1);
+            setLinkedKey((k) => k + 1);
+          }}
+        />
+      )}
     </div>
   );
 }

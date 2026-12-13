@@ -76,7 +76,7 @@ function stubFetch(
   const fetchMock = vi.fn(async (url: string, init?: RequestInit) => {
     const handled = overrides(url, init);
     if (handled !== null) return handled;
-    if (url === '/api/tasks?project=TaskFlow&phase=0') return jsonResponse(200, [TASK]);
+    if (url === '/api/tasks?project=TaskFlow') return jsonResponse(200, [TASK]);
     if (url === '/api/tasks/1/approvals') return jsonResponse(200, approvalView(callerKind, authorizations));
     if (url === '/api/backlog?project=TaskFlow') return jsonResponse(200, []);
     return jsonResponse(404, { error: { code: 'not_found', message: `unexpected ${url}` } });
@@ -89,7 +89,6 @@ const renderDetail = (capabilities: string[]) =>
   render(
     <ProjectDetail
       project="TaskFlow"
-      phaseIndex={0}
       phases={['Planning']}
       statuses={['To do']}
       counts={{ phases: [1], statuses: { 'To do': 1 } }}

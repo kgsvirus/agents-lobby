@@ -78,11 +78,11 @@ const task = (over: Partial<TaskListItem> = {}): TaskListItem => ({
   ...over,
 });
 
-const stubTasks = (items: TaskListItem[], project = 'TaskFlow', phase = 0) =>
+const stubTasks = (items: TaskListItem[], project = 'TaskFlow') =>
   vi.stubGlobal(
     'fetch',
     vi.fn(async (url: string) =>
-      url === `/api/tasks?project=${project}&phase=${phase}`
+      url === `/api/tasks?project=${project}`
         ? jsonResponse(200, items)
         : jsonResponse(404, { error: { code: 'not_found', message: 'unexpected url' } }),
     ),
@@ -91,7 +91,6 @@ const stubTasks = (items: TaskListItem[], project = 'TaskFlow', phase = 0) =>
 const detail = (props: Partial<React.ComponentProps<typeof ProjectDetail>> = {}) => (
   <ProjectDetail
     project="TaskFlow"
-    phaseIndex={0}
     phases={PHASES}
     statuses={STATUSES}
     counts={COUNTS}
@@ -110,74 +109,58 @@ const renderNav = (props: Partial<React.ComponentProps<typeof ProjectsNav>> = {}
       projects={['TaskFlow', 'ImmigApp']}
       agents={AGENTS}
       lastActivity={{}}
-      phases={PHASES}
       selected={null}
-      selectedPhase={0}
+      activeView="flowboard"
       expanded={new Set<string>()}
       onToggleExpand={() => {}}
-      onSelect={() => {}}
+      onSelectProject={() => {}}
+      onSelectView={() => {}}
       onAddProject={() => {}}
       {...props}
     />,
   );
 
 describe('ProjectsNav', () => {
-  it('lists every project and hides phases until expanded', () => {
+  it('lists every project and hides the views until expanded', () => {
     renderNav();
     expect(screen.getByText('TaskFlow')).toBeTruthy();
     expect(screen.getByText('ImmigApp')).toBeTruthy();
-    expect(screen.queryByText(/Phase 1 - Planning/)).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Flowboard' })).toBeNull();
     expect(screen.getByLabelText('Expand TaskFlow')).toBeTruthy();
   });
 
-  it('renders the eight phases under an expanded project', () => {
-    renderNav({ expanded: new Set(['TaskFlow']) });
-    for (let i = 0; i < PHASES.length; i += 1) {
-      expect(screen.getByText(`Phase ${i + 1} - ${PHASES[i]}`)).toBeTruthy();
+  it('shows the five view buttons under an expanded project with exactly one active', () => {
+    renderNav({ selected: 'TaskFlow', activeView: 'reports', expanded: new Set(['TaskFlow']) });
+    for (const label of ['Flowboard', 'Backlog', 'Sprints', 'Reports', 'Coordination']) {
+      expect(screen.getByRole('button', { name: label })).toBeTruthy();
     }
+    const active = ['Flowboard', 'Backlog', 'Sprints', 'Reports', 'Coordination'].filter(
+      (label) => screen.getByRole('button', { name: label }).getAttribute('aria-current') === 'page',
+    );
+    expect(active).toEqual(['Reports']);
+    // The phase rows are gone.
+    expect(screen.queryByText(/Phase 1 - Planning/)).toBeNull();
   });
 
-  it('shows the real per-phase count in the sidebar', () => {
-    renderNav({
-      selected: 'TaskFlow',
-      expanded: new Set(['TaskFlow']),
-      phaseCounts: COUNTS.phases,
-    });
-    const first = screen.getByText('Phase 1 - Planning').closest('button') as HTMLElement;
-    const last = screen.getByText('Phase 8 - Maintenance').closest('button') as HTMLElement;
-    expect(within(first).getByText('2')).toBeTruthy();
-    expect(within(last).getByText('1')).toBeTruthy();
+  it('selects a project for the flowboard and a view for that project', () => {
+    const onSelectProject = vi.fn();
+    const onSelectView = vi.fn();
+    renderNav({ expanded: new Set(['TaskFlow']), onSelectProject, onSelectView });
+    fireEvent.click(screen.getByText('TaskFlow'));
+    expect(onSelectProject).toHaveBeenCalledWith('TaskFlow');
+    fireEvent.click(screen.getByRole('button', { name: 'Backlog' }));
+    expect(onSelectView).toHaveBeenCalledWith('TaskFlow', 'backlog');
   });
 
-  it('shows no count for a phase when the project has none', () => {
-    renderNav({ selected: 'TaskFlow', expanded: new Set(['TaskFlow']) });
-    const row = screen.getByText('Phase 1 - Planning').closest('button') as HTMLElement;
-    expect(row.textContent).toBe('Phase 1 - Planning');
-  });
-
-  it('paints counts only on the selected project', () => {
-    // Regression: phaseCounts is one project's array, but every expanded row
-    // read it, so a second expanded project showed the selected project's
-    // numbers.
-    renderNav({
-      selected: 'TaskFlow',
-      expanded: new Set(['TaskFlow', 'ImmigApp']),
-      phaseCounts: COUNTS.phases,
-    });
-    const [selectedRow, otherRow] = screen
-      .getAllByText('Phase 1 - Planning')
-      .map((el) => el.closest('button') as HTMLElement);
-
-    expect(within(selectedRow).getByText('2')).toBeTruthy();
-    expect(otherRow.textContent).toBe('Phase 1 - Planning');
-    expect(within(otherRow).queryByText('2')).toBeNull();
-  });
-
-  it('selects a phase by index', () => {
-    const onSelect = vi.fn();
-    renderNav({ expanded: new Set(['TaskFlow']), onSelect });
-    fireEvent.click(screen.getByText('Phase 4 - Implementation plan'));
-    expect(onSelect).toHaveBeenCalledWith('TaskFlow', 3);
+  it('filters project names only, not phases', () => {
+    renderNav({ expanded: new Set(['TaskFlow', 'ImmigApp']) });
+    const search = screen.getByPlaceholderText('Search projects...');
+    fireEvent.change(search, { target: { value: 'immig' } });
+    expect(screen.getByText('ImmigApp')).toBeTruthy();
+    expect(screen.queryByText('TaskFlow')).toBeNull();
+    // A phase name is no longer a match.
+    fireEvent.change(search, { target: { value: 'planning' } });
+    expect(screen.getByText('No matches.')).toBeTruthy();
   });
 
   it('reports the chevron state through aria-expanded', () => {
@@ -185,21 +168,9 @@ describe('ProjectsNav', () => {
     expect(screen.getByLabelText('Collapse TaskFlow').getAttribute('aria-expanded')).toBe('true');
   });
 
-  it('keeps the real phase number and index when the list is filtered', () => {
-    // Regression: the offset came from the filtered array, so a search that
-    // left only one phase renumbered it as "Phase 1" and selected phase 0.
-    const onSelect = vi.fn();
-    renderNav({ expanded: new Set(['TaskFlow']), onSelect });
-    fireEvent.change(screen.getByPlaceholderText('Search projects and phases...'), {
-      target: { value: 'test' },
-    });
-    fireEvent.click(screen.getByText('Phase 6 - Testing'));
-    expect(onSelect).toHaveBeenCalledWith('TaskFlow', 5);
-  });
-
   it('says "No matches" when a search finds nothing', () => {
     renderNav();
-    fireEvent.change(screen.getByPlaceholderText('Search projects and phases...'), {
+    fireEvent.change(screen.getByPlaceholderText('Search projects...'), {
       target: { value: 'zzzz' },
     });
     expect(screen.getByText('No matches.')).toBeTruthy();
@@ -211,7 +182,6 @@ describe('ProjectsNav', () => {
     expect(screen.queryByText('No projects found.')).toBeNull();
   });
 });
-
 describe('App projects sidebar', () => {
   it('renders registered projects from the API, not folder names', async () => {
     const fetchMock = vi.fn(async (url: string) => {
@@ -335,10 +305,94 @@ describe('App projects sidebar', () => {
     // placeholder instead of rendering a project that left the sidebar.
     expect(await screen.findByText('Select a project')).toBeTruthy();
   });
+
+  it('switches the main view from the sidebar and keeps the header and metrics', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string) => {
+        if (url === '/api/projects')
+          return jsonResponse(200, [{ id: 1, name: 'TaskFlow', path: 'C:/x/TaskFlow' }]);
+        if (url === '/api/agents') return jsonResponse(200, AGENTS);
+        if (url === '/api/last-activity') return jsonResponse(200, {});
+        if (url === '/api/tasks/meta')
+          return jsonResponse(200, {
+            phases: PHASES,
+            statuses: STATUSES,
+            tags: [],
+            capabilities: ['read', 'plan'],
+          });
+        if (url === '/api/tasks/counts')
+          return jsonResponse(200, { TaskFlow: COUNTS });
+        if (url === '/api/tasks?project=TaskFlow')
+          return jsonResponse(200, [task({ id: 1, title: 'Board card' })]);
+        if (url.startsWith('/api/backlog?')) return jsonResponse(200, []);
+        if (url.startsWith('/api/sprints?')) return jsonResponse(200, []);
+        return jsonResponse(404, { error: { code: 'not_found', message: `unexpected ${url}` } });
+      }),
+    );
+    vi.stubGlobal('EventSource', vi.fn((url: string) => new FakeEventSource(url)));
+
+    render(<App />);
+    fireEvent.click(screen.getByLabelText('Projects'));
+    fireEvent.click(await screen.findByText('TaskFlow'));
+
+    // Selecting the project opens its flowboard.
+    expect(await screen.findByText('Board card')).toBeTruthy();
+    for (const label of ['Agents', 'Phases', 'Work items', 'Last activity']) {
+      expect(screen.getByText(label)).toBeTruthy();
+    }
+
+    // The sidebar view replaces the main view; the header and metrics stay.
+    fireEvent.click(screen.getByRole('button', { name: 'Backlog' }));
+    expect(await screen.findByRole('region', { name: 'Backlog' })).toBeTruthy();
+    expect(screen.queryByText('Board card')).toBeNull();
+    expect(screen.getByRole('heading', { name: 'TaskFlow' })).toBeTruthy();
+    expect(screen.getByText('Work items')).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Flowboard' }));
+    expect(await screen.findByText('Board card')).toBeTruthy();
+    expect(screen.queryByRole('region', { name: 'Backlog' })).toBeNull();
+  });
+
+  it('shows the phase crumb only when the board phase is not All', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string) => {
+        if (url === '/api/projects')
+          return jsonResponse(200, [{ id: 1, name: 'TaskFlow', path: 'C:/x/TaskFlow' }]);
+        if (url === '/api/agents') return jsonResponse(200, AGENTS);
+        if (url === '/api/last-activity') return jsonResponse(200, {});
+        if (url === '/api/tasks/meta')
+          return jsonResponse(200, {
+            phases: PHASES,
+            statuses: STATUSES,
+            tags: [],
+            capabilities: ['read'],
+          });
+        if (url === '/api/tasks/counts') return jsonResponse(200, { TaskFlow: COUNTS });
+        if (url === '/api/tasks?project=TaskFlow')
+          return jsonResponse(200, [task({ id: 1, title: 'Planning card', phase: 0 })]);
+        return jsonResponse(404, { error: { code: 'not_found', message: `unexpected ${url}` } });
+      }),
+    );
+    vi.stubGlobal('EventSource', vi.fn((url: string) => new FakeEventSource(url)));
+
+    render(<App />);
+    fireEvent.click(screen.getByLabelText('Projects'));
+    fireEvent.click(await screen.findByText('TaskFlow'));
+
+    expect(await screen.findByText('Planning card')).toBeTruthy();
+    // Phase All: no phase segment in the breadcrumb.
+    expect(screen.queryByText('Phase 1')).toBeNull();
+
+    fireEvent.change(screen.getByLabelText('Phase filter'), { target: { value: '1' } });
+    expect(await screen.findByText('Phase 2')).toBeTruthy();
+    expect(screen.queryByText('Planning card')).toBeNull();
+  });
 });
 
 describe('ProjectDetail', () => {
-  it('keeps the detail header free of project registration', () => {
+  it('keeps the detail header free of project registration and view buttons', () => {
     stubTasks([]);
     renderDetail();
 
@@ -346,9 +400,52 @@ describe('ProjectDetail', () => {
     // only entry point is the sidebar header.
     expect(screen.queryByRole('button', { name: 'Manage projects' })).toBeNull();
     expect(screen.queryByText('Add agent')).toBeNull();
-    expect((screen.getByRole('button', { name: 'Open folder' }) as HTMLButtonElement).disabled).toBe(
-      true,
-    );
+    // The disabled folder button and the four view buttons moved out: views
+    // live in the sidebar now.
+    expect(screen.queryByRole('button', { name: 'Open folder' })).toBeNull();
+    for (const label of ['Backlog', 'Sprints', 'Reports', 'Coordination']) {
+      expect(screen.queryByRole('button', { name: label })).toBeNull();
+    }
+    // The header still names the project and its agents' last activity.
+    expect(screen.getByRole('heading', { name: 'TaskFlow' })).toBeTruthy();
+    expect(screen.getByText(/2 agents - last activity/)).toBeTruthy();
+  });
+
+  it('shows exactly the selected view and keeps the header and four metrics', async () => {
+    for (const [view, region] of [
+      ['backlog', 'Backlog'],
+      ['sprints', 'Sprints'],
+      ['reports', 'Reports'],
+      ['coordination', 'Coordination'],
+    ] as const) {
+      cleanup();
+      const fetchMock = vi.fn(async (url: string) => {
+        if (url === '/api/tasks?project=TaskFlow') return jsonResponse(200, []);
+        if (url.startsWith('/api/backlog?')) return jsonResponse(200, []);
+        if (url.startsWith('/api/sprints?')) return jsonResponse(200, []);
+        if (url.startsWith('/api/coordination/')) return jsonResponse(200, []);
+        if (url.startsWith('/api/reporting/')) return jsonResponse(200, {});
+        return jsonResponse(404, { error: { code: 'not_found', message: `unexpected ${url}` } });
+      });
+      vi.stubGlobal('fetch', fetchMock);
+      renderDetail({ view });
+      expect(await screen.findByRole('region', { name: region })).toBeTruthy();
+      // The header and the four metric cards survive every view.
+      expect(screen.getByRole('heading', { name: 'TaskFlow' })).toBeTruthy();
+      for (const label of ['Agents', 'Phases', 'Work items', 'Last activity']) {
+        expect(screen.getByText(label)).toBeTruthy();
+      }
+      // And only that view is mounted.
+      if (view !== 'backlog') expect(screen.queryByRole('region', { name: 'Backlog' })).toBeNull();
+    }
+    cleanup();
+    stubTasks([task({ id: 1, title: 'Board card' })]);
+    renderDetail();
+    expect(await screen.findByText('Board card')).toBeTruthy();
+    expect(screen.queryByRole('region', { name: 'Backlog' })).toBeNull();
+    expect(screen.queryByRole('region', { name: 'Sprints' })).toBeNull();
+    expect(screen.queryByRole('region', { name: 'Reports' })).toBeNull();
+    expect(screen.queryByRole('region', { name: 'Coordination' })).toBeNull();
   });
 
   it('renders the board from the API, not the seed', async () => {
@@ -415,7 +512,7 @@ describe('ProjectDetail', () => {
     rerender(detail({ version: 1 }));
 
     expect(fetchMock).toHaveBeenCalledTimes(2);
-    expect(fetchMock.mock.calls[1][0]).toBe('/api/tasks?project=TaskFlow&phase=0');
+    expect(fetchMock.mock.calls[1][0]).toBe('/api/tasks?project=TaskFlow');
     // The old cards stay on screen until the fresh list lands.
     expect(screen.getByText('Before the event')).toBeTruthy();
 
@@ -453,7 +550,7 @@ describe('ProjectDetail', () => {
     });
     vi.stubGlobal('fetch', fetchMock);
     vi.stubGlobal('EventSource', vi.fn((url: string) => new FakeEventSource(url)));
-    const listUrl = '/api/tasks?project=TaskFlow&phase=0';
+    const listUrl = '/api/tasks?project=TaskFlow';
     const listCalls = () => fetchMock.mock.calls.filter(([u]) => u === listUrl).length;
 
     render(<App />);

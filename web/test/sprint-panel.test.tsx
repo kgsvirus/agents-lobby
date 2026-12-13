@@ -132,7 +132,7 @@ function stubFetch(overrides: (url: string, init?: RequestInit) => Response | nu
   const fetchMock = vi.fn(async (url: string, init?: RequestInit) => {
     const handled = overrides(url, init);
     if (handled !== null) return handled;
-    if (url === '/api/tasks?project=TaskFlow&phase=0') return jsonResponse(200, []);
+    if (url === '/api/tasks?project=TaskFlow') return jsonResponse(200, []);
     if (url === '/api/sprints?project=TaskFlow') return jsonResponse(200, SPRINTS);
     if (url === '/api/sprints/1') return jsonResponse(200, DETAIL);
     if (url === '/api/backlog?project=TaskFlow') return jsonResponse(200, BACKLOG);
@@ -146,7 +146,7 @@ const renderDetail = (capabilities: string[]) =>
   render(
     <ProjectDetail
       project="TaskFlow"
-      phaseIndex={0}
+      view="sprints"
       phases={['Planning']}
       statuses={['To do']}
       counts={{ phases: [0], statuses: { 'To do': 0 } }}
@@ -158,7 +158,6 @@ const renderDetail = (capabilities: string[]) =>
 
 async function openPanel(capabilities: string[]): Promise<HTMLElement> {
   renderDetail(capabilities);
-  fireEvent.click(screen.getByRole('button', { name: 'Sprints' }));
   const panel = await screen.findByRole('region', { name: 'Sprints' });
   await waitFor(() => expect(within(panel).getByText('#1 Sprint One')).toBeTruthy());
   return panel;
@@ -257,8 +256,7 @@ describe('Sprint panel', () => {
       return null;
     });
     renderDetail(['read', 'plan']);
-    fireEvent.click(screen.getByRole('button', { name: 'Sprints' }));
-    const panel = await screen.findByRole('region', { name: 'Sprints' });
+      const panel = await screen.findByRole('region', { name: 'Sprints' });
     await waitFor(() => expect(within(panel).getByText('#1 Sprint One')).toBeTruthy());
 
     fireEvent.change(within(panel).getByLabelText('Carryover target'), { target: { value: '2' } });

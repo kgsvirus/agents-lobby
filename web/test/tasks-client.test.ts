@@ -31,6 +31,13 @@ describe('fetchTasks', () => {
     expect(fetchMock.mock.calls[0]?.[0]).toBe('/api/tasks?project=TaskFlow&phase=3');
   });
 
+  it('omits the phase when it is not given (the whole project)', async () => {
+    const fetchMock = vi.fn(async (_url: string, _init?: RequestInit) => jsonResponse(200, []));
+    vi.stubGlobal('fetch', fetchMock);
+    await fetchTasks({ project: 'TaskFlow' });
+    expect(fetchMock.mock.calls[0]?.[0]).toBe('/api/tasks?project=TaskFlow');
+  });
+
   it('returns the list payload unchanged', async () => {
     const item = {
       id: 7,

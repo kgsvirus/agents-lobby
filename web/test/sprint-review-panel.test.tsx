@@ -90,7 +90,7 @@ function stubFetch(overrides: (url: string, init?: RequestInit) => Response | nu
   const fetchMock = vi.fn(async (url: string, init?: RequestInit) => {
     const handled = overrides(url, init);
     if (handled !== null) return handled;
-    if (url === '/api/tasks?project=TaskFlow&phase=0') return jsonResponse(200, []);
+    if (url === '/api/tasks?project=TaskFlow') return jsonResponse(200, []);
     if (url === '/api/sprints?project=TaskFlow') return jsonResponse(200, [sprint()]);
     if (url === '/api/backlog?project=TaskFlow') return jsonResponse(200, []);
     if (url === '/api/sprints/2') return jsonResponse(200, DETAIL);
@@ -106,7 +106,7 @@ const renderDetail = (capabilities: string[]) =>
   render(
     <ProjectDetail
       project="TaskFlow"
-      phaseIndex={0}
+      view="sprints"
       phases={['Planning']}
       statuses={['To do']}
       agents={[]}
@@ -117,7 +117,6 @@ const renderDetail = (capabilities: string[]) =>
 
 async function openTerminalSprint(capabilities: string[]): Promise<HTMLElement> {
   renderDetail(capabilities);
-  fireEvent.click(screen.getByRole('button', { name: 'Sprints' }));
   const panel = await screen.findByRole('region', { name: 'Sprints' });
   await waitFor(() => expect(within(panel).getByText(/#2 Sprint Zero/)).toBeTruthy());
   fireEvent.click(within(panel).getByRole('button', { name: 'Open sprint Sprint Zero' }));
@@ -146,7 +145,7 @@ describe('sprint review panel', () => {
           ? jsonResponse(200, RETRO)
           : jsonResponse(200, { retro: null, actions: [] });
       }
-      if (url === '/api/tasks?project=TaskFlow&phase=0') return jsonResponse(200, []);
+      if (url === '/api/tasks?project=TaskFlow') return jsonResponse(200, []);
       if (url === '/api/sprints?project=TaskFlow') return jsonResponse(200, [sprint()]);
       if (url === '/api/backlog?project=TaskFlow') return jsonResponse(200, []);
       if (url === '/api/sprints/2') return jsonResponse(200, DETAIL);

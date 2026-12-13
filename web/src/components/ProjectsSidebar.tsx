@@ -1,43 +1,53 @@
 import { useState } from 'react';
-import { ChevronDown, ChevronRight, Folder, LayoutGrid } from 'lucide-react';
+import { ChevronDown, Folder, LayoutGrid } from 'lucide-react';
 import type { Agent } from '../lib/api';
 import { hh } from '../lib/api';
 import { Button } from './ui/button';
+
+/** The five views a selected project can show. Flowboard is the default. */
+export const PROJECT_VIEWS = [
+  { id: 'flowboard', label: 'Flowboard' },
+  { id: 'backlog', label: 'Backlog' },
+  { id: 'sprints', label: 'Sprints' },
+  { id: 'reports', label: 'Reports' },
+  { id: 'coordination', label: 'Coordination' },
+] as const;
+
+export type ProjectView = (typeof PROJECT_VIEWS)[number]['id'];
 
 interface Props {
   projects: string[];
   agents: Agent[];
   lastActivity: Record<string, string | null>;
-  /** Phase names from /api/tasks/meta; empty until meta loads. */
-  phases: string[];
-  /** The selected project's per-phase counts; absent = no tasks (or no meta). */
-  phaseCounts?: number[];
   /** The projects read failed: say so instead of claiming there are none. */
   error?: boolean;
   selected: string | null;
-  selectedPhase: number;
+  /** The view the selected project is showing; exactly one row is active. */
+  activeView: ProjectView;
   expanded: Set<string>;
   onToggleExpand: (project: string) => void;
-  onSelect: (project: string, phase: number) => void;
+  /** Picking a project opens its flow board. */
+  onSelectProject: (project: string) => void;
+  /** Picking a view swaps the main view for that project. */
+  onSelectView: (project: string, view: ProjectView) => void;
   /** Opens the projects dialog (add and remove); lives in the header so it exists with zero projects. */
   onAddProject: () => void;
 }
 
-// Projects -> phases. The chevron sits at the far right of the project row
-// (it replaced the old "N agents" label); phases are indented under it and
-// selecting one swaps the flow board.
+// Projects -> views. The chevron sits at the far right of the project row; the
+// five views hang under it and selecting one swaps the main view. The search
+// filters project names.
 export function ProjectsNav({
   projects,
   agents,
   lastActivity,
-  phases,
-  phaseCounts,
   error = false,
   selected,
-  selectedPhase,
+  activeView,
   expanded,
   onToggleExpand,
-  onSelect,
+  onSelectProject,
+  onSelectView,
   onAddProject,
 }: Props) {
   const [query, setQuery] = useState('');
@@ -59,7 +69,7 @@ export function ProjectsNav({
       active ? 'bg-accent shadow-[inset_2px_0_0_var(--primary)]' : ''
     }`;
 
-  const visible = projects.filter((p) => !q || p.toLowerCase().includes(q) || phases.some((ph) => ph.toLowerCase().includes(q)));
+  const visible = projects.filter((p) => !q || p.toLowerCase().includes(q));
 
   return (
     <div className="flex h-full min-h-0 flex-col">
@@ -80,7 +90,7 @@ export function ProjectsNav({
         <input
           value={query}
           onChange={(e) => setQuery(e.target.value)}
-          placeholder="Search projects and phases..."
+          placeholder="Search projects..."
           className="h-8 w-full rounded-lg border border-border bg-background px-2.5 text-xs text-foreground placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none"
         />
       </div>
@@ -89,7 +99,7 @@ export function ProjectsNav({
         {(!q || 'all'.includes(q)) && (
           <button
             type="button"
-            onClick={() => onSelect('', 0)}
+            onClick={() => onSelectProject('')}
             className={`${rowClass(selected === null)} cursor-pointer focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none`}
           >
             <LayoutGrid size={15} className="mt-0.5 shrink-0 text-muted-foreground" />
@@ -114,7 +124,7 @@ export function ProjectsNav({
               <div className={rowClass(active)}>
                 <button
                   type="button"
-                  onClick={() => onSelect(project, 0)}
+                  onClick={() => onSelectProject(project)}
                   className="flex min-w-0 flex-1 items-start gap-2 text-left focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none"
                 >
                   <Folder size={15} className="mt-0.5 shrink-0 text-muted-foreground" />
@@ -145,36 +155,24 @@ export function ProjectsNav({
 
               {open && (
                 <div className="mr-2 mb-1.5 ml-5 border-l border-border pl-1.5">
-                  {phases.filter((ph) => !q || ph.toLowerCase().includes(q) || project.toLowerCase().includes(q)).map(
-                    (label) => {
-                      // Index must come from the full list: filtering hides rows,
-                      // it must not renumber phases or point at the wrong one.
-                      const index = phases.indexOf(label);
-                      const phaseActive = active && selectedPhase === index;
-                      // phaseCounts is one project's array: only the selected
-                      // project may paint it on its rows.
-                      const count = active ? phaseCounts?.[index] : undefined;
-                      return (
-                        <button
-                          key={label}
-                          type="button"
-                          onClick={() => onSelect(project, index)}
-                          className={`flex w-full cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 text-left text-[12px] hover:bg-accent focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none ${
-                            phaseActive
-                              ? 'bg-accent text-foreground shadow-[inset_2px_0_0_var(--primary)]'
-                              : 'text-muted-foreground'
-                          }`}
-                        >
-                          <span className="truncate">
-                            Phase {index + 1} - {label}
-                          </span>
-                          {count !== undefined && (
-                            <span className="ml-auto shrink-0 text-[10px]">{count}</span>
-                          )}
-                        </button>
-                      );
-                    },
-                  )}
+                  {PROJECT_VIEWS.map((entry) => {
+                    const viewActive = active && activeView === entry.id;
+                    return (
+                      <button
+                        key={entry.id}
+                        type="button"
+                        aria-current={viewActive ? 'page' : undefined}
+                        onClick={() => onSelectView(project, entry.id)}
+                        className={`flex w-full cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 text-left text-[12px] hover:bg-accent focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none ${
+                          viewActive
+                            ? 'bg-accent text-foreground shadow-[inset_2px_0_0_var(--primary)]'
+                            : 'text-muted-foreground'
+                        }`}
+                      >
+                        <span className="truncate">{entry.label}</span>
+                      </button>
+                    );
+                  })}
                 </div>
               )}
             </div>

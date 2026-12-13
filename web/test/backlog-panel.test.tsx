@@ -77,7 +77,7 @@ function stubFetch(
   const fetchMock = vi.fn(async (url: string, init?: RequestInit) => {
     const handled = overrides(url, init);
     if (handled !== null) return handled;
-    if (url === '/api/tasks?project=TaskFlow&phase=0') return jsonResponse(200, []);
+    if (url === '/api/tasks?project=TaskFlow') return jsonResponse(200, []);
     if (url === '/api/backlog?project=TaskFlow') return jsonResponse(200, ITEMS);
     if (url === '/api/planning/meta') {
       return jsonResponse(200, {
@@ -97,7 +97,7 @@ const renderDetail = (capabilities: string[]) =>
   render(
     <ProjectDetail
       project="TaskFlow"
-      phaseIndex={0}
+      view="backlog"
       phases={['Planning']}
       statuses={['To do']}
       counts={{ phases: [0], statuses: { 'To do': 0 } }}
@@ -109,7 +109,6 @@ const renderDetail = (capabilities: string[]) =>
 
 async function openPanel(capabilities: string[]): Promise<HTMLElement> {
   renderDetail(capabilities);
-  fireEvent.click(screen.getByRole('button', { name: 'Backlog' }));
   const panel = await screen.findByRole('region', { name: 'Backlog' });
   await waitFor(() => expect(within(panel).getByText('#1 First')).toBeTruthy());
   return panel;

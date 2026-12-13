@@ -81,9 +81,11 @@ export const fetchTasks = async ({
   phase,
 }: {
   project: string;
-  phase: number;
+  /** Omitted = every phase of the project (the board filters client-side). */
+  phase?: number;
 }): Promise<TaskListItem[]> => {
-  const params = new URLSearchParams({ project, phase: String(phase) });
+  const params = new URLSearchParams({ project });
+  if (phase !== undefined) params.set('phase', String(phase));
   return withReconnect(() =>
     requestJson<TaskListItem[]>(`/api/tasks?${params}`, { headers: writeHeaders() }),
   );
