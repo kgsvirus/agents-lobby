@@ -170,6 +170,11 @@ POST /api/tasks/:id/move
   with `details.status` set to the current one. The move was **not** applied:
   re-read the task and report the conflict (do not blind-retry).
 - Backward and same-status moves are allowed.
+- **Work starts by moving `To do` -> `On-going`:** a forward move straight out of
+  `To do` to `Ready for testing`, `Testing` or `For approval` answers
+  `409 work_not_started`. `To do` -> `On-going` is allowed, and every move from
+  `On-going` onward behaves as before. `To do` -> `Done` stays with the approval
+  gate below.
 - **A forward move needs every dependency satisfied:** the gate is satisfied when
   the dependency's status is at or past `gate_status`. Otherwise
   `409 blocked_by_dependency`, with `details.blockers` listing every unsatisfied
@@ -187,8 +192,9 @@ POST /api/tasks/:id/claim          (no body)
 ```
 
 Revision, no body. A developer may claim an **unassigned, non-Done** task in its
-**own** project, atomically: the assignee becomes the caller, the revision is
-incremented and an `assigned` event is written. Refusals: `403 missing_capability`
+**own** project, atomically: the assignee becomes the caller, the status becomes
+`On-going`, the revision is incremented and an `assigned` event is written - all
+in one conditional UPDATE and transaction. Refusals: `403 missing_capability`
 (no `claim`), `403 project_forbidden`, `409 task_already_assigned` (already
 owned), `409 task_terminal` (Done). No cross-project claim, and claim grants no
 assignment or handoff authority.
@@ -512,6 +518,7 @@ Envelope: `{ "error": { "code": "...", "message": "...", "details"?: {...} } }`.
 | `dependency_cycle` / `dependency_project_mismatch` | 409 | bad dependency |
 | `approval_required` / `approval_rejected` / `approval_stale` | 409 | a Done move without a valid approval for this revision and ref |
 | `task_terminal` | 409 | a delivery or claim for a Done task |
+| `work_not_started` | 409 | a forward move out of To do beyond On-going (start by moving to On-going) |
 | `task_already_assigned` | 409 | a claim for a task another agent already owns |
 | `duplicate_ref` | 409 | this `(project, external_ref)` exists; `details.taskId` is the task |
 | `sprint_not_ready` / `sprint_already_active` / `sprint_not_terminal` / `sprint_conflict` | 409 | sprint start/complete preconditions |

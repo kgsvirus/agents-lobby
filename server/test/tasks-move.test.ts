@@ -155,7 +155,10 @@ describe('task moves', () => {
         title: 'Gated child',
         dependencies: [{ depends_on_task_id: parent.id, gate_status: 'Testing' }],
       });
-      expect((await move(app, child.id, 'Testing', 'To do')).statusCode).toBe(200);
+      // Work starts at On-going (#27): reach Testing through the normal path.
+      expect((await move(app, child.id, 'On-going', 'To do')).statusCode).toBe(200);
+      expect((await move(app, child.id, 'Ready for testing', 'On-going')).statusCode).toBe(200);
+      expect((await move(app, child.id, 'Testing', 'Ready for testing')).statusCode).toBe(200);
       // Break the gate: the parent drops below Testing.
       expect((await move(app, parent.id, 'On-going', 'Done')).statusCode).toBe(200);
       // The gate now blocks a forward move ...
@@ -163,6 +166,35 @@ describe('task moves', () => {
       // ... but a backward move skips the gate entirely.
       const backward = await move(app, child.id, 'On-going', 'Testing');
 
+      expect(backward.statusCode).toBe(200);
+      expect(backward.json()).toMatchObject({ status: 'On-going' });
+    } finally {
+      await app.close();
+    }
+  });
+
+  it('refuses a To do jump to Ready for testing, Testing or For approval (409 work_not_started)', async () => {
+    const { app } = await setupApp();
+    try {
+      await app.ready();
+      for (const target of ['Ready for testing', 'Testing', 'For approval']) {
+        const task = await createTask(app, { title: `skip start ${target}` });
+        const res = await move(app, task.id, target, 'To do');
+        expect(res.statusCode).toBe(409);
+        expect(res.json().error.code).toBe('work_not_started');
+        // Refused means nothing changed: status, revision and events.
+        const after = await detail(app, task.id);
+        expect(after.status).toBe('To do');
+        expect(after.revision).toBe(1);
+        expect(after.events.map((event: { kind: string }) => event.kind)).toEqual(['created']);
+      }
+
+      // The allowed start, and every move from On-going onward, still works.
+      const started = await createTask(app, { title: 'started properly' });
+      expect((await move(app, started.id, 'On-going', 'To do')).statusCode).toBe(200);
+      expect((await move(app, started.id, 'For approval', 'On-going')).statusCode).toBe(200);
+      // A backward move from beyond On-going is untouched.
+      const backward = await move(app, started.id, 'On-going', 'For approval');
       expect(backward.statusCode).toBe(200);
       expect(backward.json()).toMatchObject({ status: 'On-going' });
     } finally {

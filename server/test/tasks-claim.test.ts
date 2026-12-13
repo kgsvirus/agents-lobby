@@ -92,11 +92,15 @@ describe('OD-1 scoped self-claim', () => {
     const res = await claim(app, id, 'tok-dev');
     expect(res.statusCode).toBe(200);
     expect(res.json().assignee).toBe('dev');
+    expect(res.json().status).toBe('On-going');
     expect(res.json().revision).toBe(2);
 
     const body = await detail(app, id);
-    const event = body.events.at(-1);
-    expect(event.kind).toBe('assigned');
+    expect(body.status).toBe('On-going');
+    // One event only: the claim is the assignment, no extra kind.
+    const events = body.events as Array<{ kind: string; field: string; actor: string; actor_kind: string; old_value: string | null; new_value: string }>;
+    expect(events.map((event) => event.kind)).toEqual(['created', 'assigned']);
+    const event = events.at(-1)!;
     expect(event.field).toBe('assignee');
     expect(event.actor).toBe('dev');
     expect(event.actor_kind).toBe('agent');
@@ -108,6 +112,7 @@ describe('OD-1 scoped self-claim', () => {
     const { app } = await setupApp();
     const id = await createTask(app);
     expect((await claim(app, id, 'tok-dev')).statusCode).toBe(200);
+    const before = await detail(app, id);
 
     const second = await claim(app, id, 'tok-devb');
     expect(second.statusCode).toBe(409);
@@ -115,7 +120,10 @@ describe('OD-1 scoped self-claim', () => {
 
     const body = await detail(app, id);
     expect(body.assignee).toBe('dev');
+    expect(body.status).toBe('On-going');
     expect(body.revision).toBe(2);
+    // Nothing moved: same events, same status.
+    expect(body.events).toEqual(before.events);
   });
 
   it('refuses a claim from an agent of another project (membership gate)', async () => {

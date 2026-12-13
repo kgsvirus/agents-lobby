@@ -140,6 +140,8 @@ work on it.
 **[policy]** An agent:
 
 - works only on assigned or legitimately self-claimed tasks;
+- **[policy]** starting work on a task moves it to On-going before the first edit;
+- **[code]** a task is never submitted for approval from To do (`409 work_not_started`);
 - reads the task description and acceptance criteria before implementing;
 - does not silently change scope; a scope change is a task update and a comment;
 - reports blockers honestly and promptly;

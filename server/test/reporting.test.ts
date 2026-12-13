@@ -505,7 +505,9 @@ describe('project operations and portfolio', () => {
 
       // A third task waiting at For approval, so the review queue is non-empty.
       const review = await task(app, 'Waiting for review');
-      expect((await move(app, review.id, 'For approval', 'To do')).statusCode).toBe(200);
+      // Work starts at On-going (#27), then moves on.
+      expect((await move(app, review.id, 'On-going', 'To do')).statusCode).toBe(200);
+      expect((await move(app, review.id, 'For approval', 'On-going')).statusCode).toBe(200);
 
       const body = await report(app);
       const ops = body.operations;
@@ -571,7 +573,8 @@ describe('operations edge cases', () => {
       await app.ready();
       const old = await task(app, 'Old work');
       const finished = await task(app, 'Finished work');
-      expect((await move(app, finished.id, 'For approval', 'To do')).statusCode).toBe(200);
+      expect((await move(app, finished.id, 'On-going', 'To do')).statusCode).toBe(200);
+      expect((await move(app, finished.id, 'For approval', 'On-going')).statusCode).toBe(200);
       expect((await approve(app, finished.id)).statusCode).toBe(200);
       expect((await move(app, finished.id, 'Done', 'For approval')).statusCode).toBe(200);
 
@@ -602,7 +605,8 @@ describe('operations edge cases', () => {
       await app.ready();
       const prerequisite = await task(app, 'Open prerequisite');
       const finished = await task(app, 'Done then depended on');
-      expect((await move(app, finished.id, 'For approval', 'To do')).statusCode).toBe(200);
+      expect((await move(app, finished.id, 'On-going', 'To do')).statusCode).toBe(200);
+      expect((await move(app, finished.id, 'For approval', 'On-going')).statusCode).toBe(200);
       expect((await approve(app, finished.id)).statusCode).toBe(200);
       expect((await move(app, finished.id, 'Done', 'For approval')).statusCode).toBe(200);
       // A dependency added after completion: allowed by the API, and it must

@@ -19,7 +19,12 @@ import { capabilitiesOf, requireCapability, requireHuman, requireProjectAccess, 
  *  rejects __proto__, and Object.hasOwn rejects prototype keys such as
  *  constructor that the pattern would otherwise allow. */
 const ROLE_PATTERN = /^[a-z0-9][a-z0-9-]{0,39}$/;
-
+/** Statuses a task must not jump to straight out of To do (#27). */
+const SKIPS_START: ReadonlySet<Status> = new Set<Status>([
+  'Ready for testing',
+  'Testing',
+  'For approval',
+]);
 export interface BlockedBy {
   id: number;
   status: Status;
@@ -347,6 +352,7 @@ export class TaskService {
       });
     }
     const from = task.status;
+    this.#assertStarted(from, to);
     if (isForwardMove(from, to)) {
       const blockers = unsatisfiedGates(this.#store.dependenciesOf(id));
       if (blockers.length > 0) {
@@ -377,6 +383,8 @@ export class TaskService {
           status: current.status,
         });
       }
+      // The same rule again inside the transaction: a race cannot skip it.
+      this.#assertStarted(current.status, to);
       if (isForwardMove(current.status, to)) {
         const blockers = unsatisfiedGates(this.#store.dependenciesOf(id));
         if (blockers.length > 0) {
@@ -839,6 +847,18 @@ export class TaskService {
     if (value === null || value === undefined) return;
     if (value.trim() === '') {
       throw new AppError(400, 'validation_error', 'implementation_ref must not be empty');
+    }
+  }
+
+  /** #27: work starts by moving To do -> On-going. To do -> Done stays with the
+   *  approval gate (approval_required), so it is not part of this rule. */
+  #assertStarted(from: Status, to: Status): void {
+    if (from === 'To do' && SKIPS_START.has(to)) {
+      throw new AppError(
+        409,
+        'work_not_started',
+        'move the task to On-going before submitting it for approval',
+      );
     }
   }
 

@@ -173,7 +173,7 @@ export class TaskRepository implements TaskStore {
     // OD-1: the conditional WHERE is the whole concurrency story - only the
     // first claimer sees assignee IS NULL, and the bump keeps T18 satisfied.
     this.#claimStmt = db.prepare(
-      `UPDATE tasks SET assignee = ?, revision = revision + 1,
+      `UPDATE tasks SET assignee = ?, status = 'On-going', revision = revision + 1,
          implementation_ref_norm = coalesce(implementation_ref, ''), updated_at = ?
        WHERE id = ? AND assignee IS NULL AND status <> 'Done'`,
     );
