@@ -74,8 +74,7 @@ describe('FlowBoard', () => {
     }
   });
 
-  it("renders title, assignee, tag and the card's own phase; no sample badge", () => {
-    renderBoard([
+  it("renders title, assignee, tag and the card's own phase; no sample badge", () => {    renderBoard([
       item({
         id: 1,
         title: 'Wire the gate',
@@ -135,6 +134,74 @@ describe('FlowBoard', () => {
     expect(screen.queryByText('Beta card')).toBeNull();
     // The phase filter still excludes phase 1.
     expect(screen.queryByText('Gamma card')).toBeNull();
+  });
+
+  it('sorts each column newest first by created_at and switches to oldest', () => {
+    renderBoard([
+      item({ id: 1, title: 'Card A', created_at: '2026-12-01T10:00:00.000Z' }),
+      item({ id: 2, title: 'Card B', created_at: '2026-12-03T10:00:00.000Z' }),
+      item({ id: 3, title: 'Card C', created_at: '2026-12-02T10:00:00.000Z' }),
+    ]);
+    const column = () =>
+      screen.getByText('To do', { selector: 'h3' }).closest('section') as HTMLElement;
+    const titles = () =>
+      within(column())
+        .getAllByText(/^Card [ABC]$/)
+        .map((element) => element.textContent);
+
+    const sort = screen.getByLabelText('Sort cards') as HTMLSelectElement;
+    expect(sort.value).toBe('newest');
+    expect(within(sort).getByText('Newest first')).toBeTruthy();
+    expect(within(sort).getByText('Oldest first')).toBeTruthy();
+    expect(titles()).toEqual(['Card B', 'Card C', 'Card A']);
+
+    fireEvent.change(sort, { target: { value: 'oldest' } });
+    expect(titles()).toEqual(['Card A', 'Card C', 'Card B']);
+  });
+
+  it('breaks created_at ties on id in both directions', () => {
+    const same = '2026-12-02T10:00:00.000Z';
+    renderBoard([
+      item({ id: 5, title: 'Tie five', created_at: same }),
+      item({ id: 9, title: 'Tie nine', created_at: same }),
+    ]);
+    const column = () =>
+      screen.getByText('To do', { selector: 'h3' }).closest('section') as HTMLElement;
+    const titles = () =>
+      within(column())
+        .getAllByText(/^Tie (five|nine)$/)
+        .map((element) => element.textContent);
+
+    expect(titles()).toEqual(['Tie nine', 'Tie five']);
+    fireEvent.change(screen.getByLabelText('Sort cards'), { target: { value: 'oldest' } });
+    expect(titles()).toEqual(['Tie five', 'Tie nine']);
+  });
+
+  it('keeps the sort when the phase filter and the search change, and combines', () => {
+    renderBoard([
+      item({ id: 1, title: 'Alpha older', phase: 4, created_at: '2026-12-01T10:00:00.000Z' }),
+      item({ id: 2, title: 'Beta newer', phase: 4, created_at: '2026-12-03T10:00:00.000Z' }),
+      item({ id: 3, title: 'Alpine old', phase: 0, created_at: '2026-11-30T10:00:00.000Z' }),
+    ]);
+    fireEvent.change(screen.getByLabelText('Sort cards'), { target: { value: 'oldest' } });
+
+    // A phase change must not silently reset the sort.
+    fireEvent.change(screen.getByLabelText('Phase filter'), { target: { value: '4' } });
+    expect((screen.getByLabelText('Sort cards') as HTMLSelectElement).value).toBe('oldest');
+    const column = () =>
+      screen.getByText('To do', { selector: 'h3' }).closest('section') as HTMLElement;
+    const titles = () =>
+      within(column())
+        .getAllByText(/^(Alpha older|Beta newer|Alpine old)$/)
+        .map((element) => element.textContent);
+    expect(titles()).toEqual(['Alpha older', 'Beta newer']);
+
+    // The search combines with the phase and the sort; the sort survives it too.
+    fireEvent.change(screen.getByPlaceholderText('Filter work items...'), {
+      target: { value: 'alp' },
+    });
+    expect((screen.getByLabelText('Sort cards') as HTMLSelectElement).value).toBe('oldest');
+    expect(titles()).toEqual(['Alpha older']);
   });
 
   it('gives every column its own scroll container and keeps six Done cards reachable', () => {

@@ -51,6 +51,9 @@ export function FlowBoard({
   const [linkBusy, setLinkBusy] = useState(false);
   const [query, setQuery] = useState('');
   const [panel, setPanel] = useState(false);
+  // Card order inside a column: created_at, tie-broken on id. Deliberately not
+  // updated_at - a card moving between columns must not reshuffle.
+  const [sort, setSort] = useState<'newest' | 'oldest'>('newest');
   // Hidden facets rather than selected ones: a facet that appears later (a new
   // tag or assignee) is visible by default and stale entries filter nothing.
   const [hidden, setHidden] = useState<Set<string>>(() => new Set());
@@ -70,6 +73,11 @@ export function FlowBoard({
   // the list before the search and the facet checkboxes see it.
   const phaseCounts = phases.map((_, index) => items.filter((it) => it.phase === index).length);
   const phaseScoped = phaseFilter === null ? items : items.filter((it) => it.phase === phaseFilter);
+  const order = sort === 'newest' ? -1 : 1;
+  const byCreated = (a: TaskListItem, b: TaskListItem): number => {
+    const at = a.created_at.localeCompare(b.created_at);
+    return at !== 0 ? at * order : (a.id - b.id) * order;
+  };
   const visible = phaseScoped.filter(
     (it) =>
       !hidden.has(`status:${it.status}`) &&
@@ -155,6 +163,19 @@ export function FlowBoard({
                   {`Phase ${index + 1} - ${label} (${phaseCounts[index]})`}
                 </option>
               ))}
+            </select>
+          </label>
+
+          <label className="flex items-center gap-1.5 text-[11.5px] text-muted-foreground">
+            Sort:
+            <select
+              aria-label="Sort cards"
+              value={sort}
+              onChange={(e) => setSort(e.target.value === 'oldest' ? 'oldest' : 'newest')}
+              className="h-7 cursor-pointer rounded-md border border-border bg-background px-1.5 text-[11.5px] text-foreground focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none"
+            >
+              <option value="newest">Newest first</option>
+              <option value="oldest">Oldest first</option>
             </select>
           </label>
 
@@ -254,7 +275,7 @@ export function FlowBoard({
           scrolls its own cards instead of growing the page. */}
       <div className="grid min-h-0 min-w-0 flex-1 auto-cols-[minmax(178px,1fr)] grid-flow-col grid-rows-[minmax(0,1fr)] gap-2 overflow-x-auto p-2.5">
         {visibleStatuses.map((s) => {
-          const inColumn = visible.filter((it) => it.status === s);
+          const inColumn = visible.filter((it) => it.status === s).sort(byCreated);
           return (
             <section
               key={s}
