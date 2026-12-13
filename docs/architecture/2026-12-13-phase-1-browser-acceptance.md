@@ -16,7 +16,7 @@ completed sprint with review/retrospective/action, two Done tasks, two approvals
 |---|---|---|---|
 | 1 | Project selection | PASS | `Projects` rail lists three registered projects with project-scoped agent counts (Agents-Lobby 5, TaskFlow 3, second-project 1); ImmigApp appears only as a chat conversation, not as a project (unregistered, as decided). |
 | 2 | Project isolation - lists | PASS | TaskFlow shows `No backlog items yet`, `Done 0`, `No closed sprints yet`; the API agrees (`/api/sprints?project=TaskFlow` -> 0). |
-| 3 | Project isolation - switched session | **FAIL, then PASS after fix** | With a sprint detail open in Agents-Lobby, switching to TaskFlow kept Agents-Lobby's sprint #1 detail (review, retrospective, action and its live controls) under the TaskFlow header. Reproduced with refs; screenshot `phase1-08-leak-taskflow.png`. Fixed: the sprint panel now drops its selection when the project changes, with a load-bearing test (fails without the fix). The post-deployment browser re-check is recorded in the release record. |
+| 3 | Project isolation - switched session | **FAIL, then PASS after fix** | With a sprint detail open in Agents-Lobby, switching to TaskFlow kept Agents-Lobby's sprint #1 detail (review, retrospective, action and its live controls) under the TaskFlow header. Reproduced with refs; screenshot `phase1-08-leak-taskflow.png`. Fixed: the sprint panel now drops its selection when the project changes, with a load-bearing test (fails without the fix). Re-checked in the browser after deployment: switching to TaskFlow shows no sprint detail and no review text (`2026-12-13-maturity-release.md`). |
 | 4 | Product backlog view | PASS | Item #1 `done`, `1/1 tasks Done`, reopen control, override-reason field; create controls disabled until valid; no phantom items. |
 | 5 | Sprint history, review, retrospective, action | PASS | Sprint #1 `completed`, outcomes `1 completed / 0 carried / 0 dropped`, review (outcome, summaries, participants, author, date), retrospective, one action with owner and status control. |
 | 6 | Task lifecycle visibility | PASS | Flow board shows the Done task with assignee, backlog link and `Approval: approved - revision 2`; the six lanes render even when empty. |
@@ -54,7 +54,8 @@ completed sprint with review/retrospective/action, two Done tasks, two approvals
 
 ## Verdict
 
-Phase 1 browser acceptance: **PASS for the deployed build, conditional on the
-post-deployment re-check of the three fixes.** The findings are recorded here,
-were fixed with regression tests and independently reviewed; the re-check result
-is recorded in the release record, not assumed here.
+Phase 1 browser acceptance: **PASS for the deployed build.** The three findings
+were fixed with regression tests, independently reviewed, deployed as
+`3981a15`, and re-checked in the browser (two of them live; the delivery
+selection by its load-bearing test, because no eligible task exists). Evidence
+and the re-check table: `2026-12-13-maturity-release.md`.
