@@ -61,6 +61,8 @@ export interface TaskListItem {
   implementation_ref: string | null;
   implementation_ref_norm: string;
   handoff_note: string | null;
+  assignee_role: string | null;
+  board_scope: 'active' | 'carried' | null;
   /** The current pair's latest decision; null when the pair is undecided. */
   approval: {
     revision: number;
@@ -149,6 +151,8 @@ export interface TaskServiceDeps {
   readonly agentByRole: (project: string, role: string) => string | null;
   /** T4: whether the pair has a pass verdict (Testing -> For approval gate). */
   readonly hasPassVerdict?: (taskId: number, revision: number, implementationRefNorm: string) => boolean;
+  /** T5: the registry role of an assignee, null when there is none. */
+  readonly agentRole?: (name: string, project: string) => string | null;
 }
 
 export class TaskService {
@@ -159,6 +163,7 @@ export class TaskService {
   readonly #listAgentRoles: () => string[];
   readonly #agentByRole: (project: string, role: string) => string | null;
   readonly #hasPassVerdict: (taskId: number, revision: number, implementationRefNorm: string) => boolean;
+  readonly #agentRole: (name: string, project: string) => string | null;
 
   constructor(deps: TaskServiceDeps) {
     this.#store = deps.store;
@@ -168,6 +173,7 @@ export class TaskService {
     this.#listAgentRoles = deps.listAgentRoles;
     this.#agentByRole = deps.agentByRole;
     this.#hasPassVerdict = deps.hasPassVerdict ?? (() => false);
+    this.#agentRole = deps.agentRole ?? (() => null);
   }
 
   async listTasks(caller: Caller, filter: TaskFilter): Promise<TaskListItem[]> {
@@ -1123,6 +1129,9 @@ export class TaskService {
       implementation_ref: task.implementationRef,
       implementation_ref_norm: task.implementationRefNorm,
       handoff_note: task.handoffNote,
+      assignee_role:
+        task.assignee === null ? null : this.#agentRole(task.assignee, task.project),
+      board_scope: task.boardScope,
       approval: {
         revision: task.revision,
         implementation_ref_norm: task.implementationRefNorm,

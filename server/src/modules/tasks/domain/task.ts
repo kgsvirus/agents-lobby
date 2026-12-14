@@ -34,6 +34,8 @@ export interface TaskRecord {
   implementationRefNorm: string;
   /** The last stage transition's handoff note (T3), null when none. */
   handoffNote: string | null;
+  /** T5 board scope: active sprint item, carried item, or outside the board. */
+  boardScope: 'active' | 'carried' | null;
   createdBy: string | null;
   createdAt: string;
   updatedAt: string;

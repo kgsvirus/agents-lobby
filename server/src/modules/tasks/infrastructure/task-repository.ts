@@ -26,7 +26,30 @@ const TASK_COLS = `t.id, t.project_id AS projectId, rp.name AS project, t.phase,
   t.created_by AS createdBy,
   b.number AS backlogNumber, b.title AS backlogTitle,
   s.id AS backlogSprintId, s.number AS backlogSprintNumber,
-  s.name AS backlogSprintName, s.status AS backlogSprintStatus`;
+  s.name AS backlogSprintName, s.status AS backlogSprintStatus,
+  CASE
+    WHEN s.status = 'active' THEN 'active'
+    WHEN b.id IS NOT NULL
+      AND NOT EXISTS (
+        SELECT 1 FROM sprints act
+        WHERE act.project_id = t.project_id AND act.status = 'active'
+      )
+      AND EXISTS (
+        SELECT 1 FROM sprint_items csi
+        JOIN sprints cs ON cs.id = csi.sprint_id
+        WHERE csi.backlog_item_id = b.id
+          AND csi.removed_at IS NOT NULL
+          AND csi.outcome = 'carried'
+          AND cs.project_id = t.project_id
+          AND cs.status = 'completed'
+          AND cs.id = (
+            SELECT lc.id FROM sprints lc
+            WHERE lc.project_id = t.project_id AND lc.status = 'completed'
+            ORDER BY lc.ended_at DESC, lc.id DESC LIMIT 1
+          )
+      ) THEN 'carried'
+    ELSE NULL
+  END AS boardScope`;
 
 // The link row plus the open sprint scheduling the item (at most one by the
 // sprint_items partial unique).
@@ -64,6 +87,7 @@ interface TaskRow {
   backlogSprintNumber: number | null;
   backlogSprintName: string | null;
   backlogSprintStatus: string | null;
+  boardScope: 'active' | 'carried' | null;
 }
 
 function toRecord(row: TaskRow): TaskRecord {
@@ -101,6 +125,7 @@ function toRecord(row: TaskRow): TaskRecord {
     implementationRef: row.implementationRef,
     implementationRefNorm: row.implementationRefNorm,
     handoffNote: row.handoffNote,
+    boardScope: row.boardScope,
     createdBy: row.createdBy,
     createdAt: row.createdAt,
     updatedAt: row.updatedAt,

@@ -43,6 +43,7 @@ export interface CoordinationTask {
   id: number;
   title: string;
   assignee: string | null;
+  assignee_role?: string | null;
   status?: string;
 }
 
@@ -239,6 +240,10 @@ export function CoordinationPanel({
     (task) => task.assignee !== null && task.assignee !== '' && task.status !== 'Done',
   );
   const orderedHistory = history === null ? [] : [...history].sort((a, b) => b.at.localeCompare(a.at));
+  // T5: both queues are derived from status, never from assignment; the For
+  // approval gate is unowned, Ready for testing belongs to the qa-reviewer.
+  const reviewQueue = tasks.filter((task) => task.status === 'For approval');
+  const testingQueue = tasks.filter((task) => task.status === 'Ready for testing');
 
   return (
     <section
@@ -297,6 +302,37 @@ export function CoordinationPanel({
           tracker is swept at 15 minutes, so a lost turn-end can read as working that long;
           phases exist only for sessions whose events reach the listener.
         </p>
+      </section>
+
+      <section aria-label="Review queue" className="rounded-md border border-border bg-background p-2">
+        <h3 className="text-xs font-semibold tracking-[0.04em] uppercase">Review queue</h3>
+        {reviewQueue.length === 0 ? (
+          <p className="mt-1 text-sm text-muted-foreground">No items awaiting approval.</p>
+        ) : (
+          <ul className="mt-1 flex flex-col gap-0.5 text-xs">
+            {reviewQueue.map((task) => (
+              <li key={task.id}>
+                #{task.id} {task.title} - {task.assignee ?? 'unowned'}
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+
+      <section aria-label="Testing queue" className="rounded-md border border-border bg-background p-2">
+        <h3 className="text-xs font-semibold tracking-[0.04em] uppercase">Testing queue</h3>
+        {testingQueue.length === 0 ? (
+          <p className="mt-1 text-sm text-muted-foreground">No items ready for testing.</p>
+        ) : (
+          <ul className="mt-1 flex flex-col gap-0.5 text-xs">
+            {testingQueue.map((task) => (
+              <li key={task.id}>
+                #{task.id} {task.title} - {task.assignee ?? 'Unassigned'}
+                {task.assignee_role ? ` (${task.assignee_role})` : ''}
+              </li>
+            ))}
+          </ul>
+        )}
       </section>
 
       <section aria-label="Blockers" className="rounded-md border border-border bg-background p-2">

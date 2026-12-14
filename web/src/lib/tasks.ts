@@ -27,6 +27,9 @@ export interface TaskListItem {
   revision: number;
   implementation_ref: string | null;
   implementation_ref_norm: string;
+  handoff_note?: string | null;
+  assignee_role?: string | null;
+  board_scope?: 'active' | 'carried' | null;
   approval: {
     revision: number;
     implementation_ref_norm: string;
@@ -61,11 +64,40 @@ export interface TaskDetail extends TaskListItem {
   events: TaskEvent[];
 }
 
+export interface TaskStageTransition {
+  from: string;
+  to: string;
+  ownerRole: string | null;
+  evidence: string[];
+}
+
+export interface TaskStageEntry {
+  type: string;
+  profile: string;
+  phase: number;
+  transitions: TaskStageTransition[];
+}
+
 export interface TaskMeta {
   phases: string[];
   statuses: string[];
   tags: { id: number; name: string }[];
   capabilities: string[];
+  /** T1 matrix export; the web never hard-codes a transition. */
+  stages?: TaskStageEntry[];
+}
+
+/** T5 board scope: active sprint items and carried items only; a carried item
+ *  is one card, never both. Older payloads without board_scope fall back to the
+ *  open sprint status (and legacy unlinked cards stay visible). */
+export function inBoardScope(item: TaskListItem): boolean {
+  if (item.board_scope !== undefined) {
+    return item.board_scope === 'active' || item.board_scope === 'carried';
+  }
+  if (item.backlog_item === null) return true;
+  const sprint = item.backlog_item?.sprint;
+  if (sprint === undefined || sprint === null) return true;
+  return sprint.status === 'active';
 }
 
 export type TaskCounts = Record<string, { phases: number[]; statuses: Record<string, number> }>;

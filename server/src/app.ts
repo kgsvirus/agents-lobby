@@ -379,6 +379,13 @@ export function buildApp(config: AppConfig, options: BuildAppOptions = {}): Fast
         )?.name ?? null,
     hasPassVerdict: (taskId, revision, implementationRefNorm) =>
       verdictStore.hasPassVerdict(taskId, revision, implementationRefNorm),
+    agentRole: (name) => {
+      try {
+        return registry.readSync().agents.find((agent) => agent.name === name)?.role ?? null;
+      } catch {
+        return null;
+      }
+    },
   });
   app.register(tasksRoutes, {
     service: tasks,

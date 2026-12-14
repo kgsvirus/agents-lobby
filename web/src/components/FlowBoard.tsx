@@ -5,7 +5,7 @@ import { ChevronDown } from 'lucide-react';
 import { Button } from './ui/button';
 import { ApprovalPanel } from './ApprovalPanel';
 import { fetchBacklog, type BacklogItem } from '../lib/backlog';
-import { updateTask, type TaskListItem } from '../lib/tasks';
+import { inBoardScope, updateTask, type TaskListItem } from '../lib/tasks';
 
 const assigneeOf = (item: TaskListItem): string => item.assignee ?? 'Unassigned';
 const tagOf = (item: TaskListItem): string => item.tag?.name ?? 'No tag';
@@ -43,6 +43,8 @@ export function FlowBoard({
   onChanged?: () => void;
 }) {
   const canUpdate = capabilities.includes('update');
+  // T5: active sprint items plus carried items until the next sprint starts.
+  const scoped = items.filter(inBoardScope);
   const [backlog, setBacklog] = useState<BacklogItem[]>([]);
   const [editing, setEditing] = useState<number | null>(null);
   const [approvalsFor, setApprovalsFor] = useState<number | null>(null);
@@ -58,8 +60,8 @@ export function FlowBoard({
   // tag or assignee) is visible by default and stale entries filter nothing.
   const [hidden, setHidden] = useState<Set<string>>(() => new Set());
 
-  const assignees = [...new Set(items.map(assigneeOf))].sort();
-  const tags = [...new Set(items.map(tagOf))].sort();
+  const assignees = [...new Set(scoped.map(assigneeOf))].sort();
+  const tags = [...new Set(scoped.map(tagOf))].sort();
 
   const facetKeys = [
     ...statuses.map((s) => `status:${s}`),
@@ -71,8 +73,8 @@ export function FlowBoard({
   const q = query.trim().toLowerCase();
   // Per-phase totals for the Phase control; the current selection then narrows
   // the list before the search and the facet checkboxes see it.
-  const phaseCounts = phases.map((_, index) => items.filter((it) => it.phase === index).length);
-  const phaseScoped = phaseFilter === null ? items : items.filter((it) => it.phase === phaseFilter);
+  const phaseCounts = phases.map((_, index) => scoped.filter((it) => it.phase === index).length);
+  const phaseScoped = phaseFilter === null ? scoped : scoped.filter((it) => it.phase === phaseFilter);
   const order = sort === 'newest' ? -1 : 1;
   const byCreated = (a: TaskListItem, b: TaskListItem): number => {
     const at = a.created_at.localeCompare(b.created_at);
@@ -157,7 +159,7 @@ export function FlowBoard({
               onChange={(e) => onPhaseFilter(e.target.value === '' ? null : Number(e.target.value))}
               className="h-7 cursor-pointer rounded-md border border-border bg-background px-1.5 text-[11.5px] text-foreground focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none"
             >
-              <option value="">All ({items.length})</option>
+              <option value="">All ({scoped.length})</option>
               {phases.map((label, index) => (
                 <option key={label} value={String(index)}>
                   {`Phase ${index + 1} - ${label} (${phaseCounts[index]})`}
@@ -305,7 +307,19 @@ export function FlowBoard({
                         Phase {it.phase + 1}
                         {phases[it.phase] ? ` - ${phases[it.phase]}` : ''}
                       </p>
-                      <p className="mt-0.5 text-[10.5px] text-muted-foreground">{assigneeOf(it)}</p>
+                      <p className="mt-0.5 text-[10.5px] text-muted-foreground">Status: {it.status}</p>
+                      <p className="mt-0.5 text-[10.5px] text-muted-foreground">
+                        {assigneeOf(it)}
+                        {it.assignee_role ? ` (${it.assignee_role})` : ''}
+                      </p>
+                    {it.handoff_note ? (
+                      <p
+                        className="mt-0.5 truncate text-[10.5px] text-muted-foreground"
+                        title={it.handoff_note}
+                      >
+                        Handoff: {it.handoff_note}
+                      </p>
+                    ) : null}
                     <p className="mt-0.5 text-[10.5px] text-muted-foreground">{linkLabel(it)}</p>
                     <p className="mt-0.5 text-[10.5px] text-muted-foreground">
                       Approval: {it.approval.decision ?? 'none'} - revision {it.approval.revision}

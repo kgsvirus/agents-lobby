@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { Agent, hh } from '../lib/api';
-import { fetchTasks, type TaskCounts, type TaskListItem } from '../lib/tasks';
+import { fetchTasks, inBoardScope, type TaskCounts, type TaskListItem } from '../lib/tasks';
 import { BacklogPanel } from './BacklogPanel';
 import { SprintPanel } from './SprintPanel';
 import { ReportsPanel } from './ReportsPanel';
@@ -96,6 +96,7 @@ export function ProjectDetail({
   }
 
   const projectAgents = agents.filter((a) => a.project === project);
+  const boardItems = items.filter(inBoardScope);
   // /api/last-activity has no project:* keys - aggregate the project's agents.
   const stamp = projectAgents
     .map((a) => lastActivity[`agent:${a.name}`] ?? '')
@@ -169,7 +170,13 @@ export function ProjectDetail({
           project={project}
           capabilities={capabilities}
           reloadKey={reloadKey + version + linkedKey}
-          tasks={items.map(({ id, title, assignee, status }) => ({ id, title, assignee, status }))}
+          tasks={boardItems.map(({ id, title, assignee, assignee_role, status }) => ({
+            id,
+            title,
+            assignee,
+            assignee_role,
+            status,
+          }))}
         />
       )}
 
@@ -180,7 +187,7 @@ export function ProjectDetail({
           phaseFilter={boardPhase}
           onPhaseFilter={(index) => onBoardPhase?.(index)}
           statuses={statuses}
-          items={items}
+          items={boardItems}
           project={project}
           capabilities={capabilities}
           onChanged={() => {
