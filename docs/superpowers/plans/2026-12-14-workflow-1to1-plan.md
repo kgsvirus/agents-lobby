@@ -40,7 +40,7 @@
 - Produces: `PROFILES: Record<ItemType, ProfileName>` ('code' | 'docs' | 'ops'), `allowedTransitions(profile: ProfileName, phase: Phase, from: Status, to: Status): boolean`, `ownerRoleFor(profile, status): Role | null`, `stageEvidence(profile, from, to): EvidenceKind[]`, and `meta().stages` = `{ profile, phase, transitions: Array<{ from, to, ownerRole, evidence }> }`.
 - Consumes: existing `Status`, `Phase`, `Capability` types.
 
-- [ ] **Step 1: Write the failing test** - `stage-matrix.test.ts`: code profile allows `To do->On-going`, refuses `To do->For approval` (`stage_skipped`); docs profile refuses `Ready for testing` entirely (`stage_not_allowed`); ops profile allows the full walk; `allowedTransitions` returns false for an unknown type rather than guessing.
+- [ ] **Step 1: Write the failing test** - `stage-matrix.test.ts`: code profile allows `To do->On-going`, refuses `To do->For approval` (`stage_skipped`); docs profile refuses `Ready for testing` entirely (`stage_not_allowed`); ops profile allows the full walk; `allowedTransitions` returns false for an unknown type rather than guessing. **The drift test derives its pairs from the matrix's implementing role per profile, in both directions, and iterates that derived set** - never from a hand-declared list.
 - [ ] **Step 2: Run it** - `npx vitest run server/test/stage-matrix.test.ts`; expect FAIL (module missing).
 - [ ] **Step 3: Implement the matrix** with a single exported table; map every type in `/api/planning/meta` to a profile; an unmapped type is refused (`stage_not_allowed`) rather than defaulted.
 - [ ] **Step 4: Wire the move gate** - `moveTask` asks `allowedTransitions` and throws `stage_skipped` / `stage_not_allowed` before the transaction and again inside it.

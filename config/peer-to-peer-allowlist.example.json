@@ -54,7 +54,8 @@
     "boss",
     "scrum-master",
     "developer",
-    "product-architect"
+    "product-architect",
+    "devops-maintainer"
   ],
   "devops-maintainer": [
     "human",

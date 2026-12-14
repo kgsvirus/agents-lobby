@@ -171,13 +171,23 @@ verdict record; on high-risk items their signature is the stronger independent c
 
 Every role-to-role handoff the matrix declares must be a permitted message direction, and a
 test reads the matrix and the allowlist and fails when a declared handoff has none - so the
-policy cannot drift from the flow. The current matrix implies four additions:
+policy cannot drift from the flow. The test derives the pairs from the matrix's
+**implementing role per profile**, in both directions, and iterates that derived set: a
+hand-declared list of pairs is what let the ops return path slip through once already.
+
+The current matrix implies five additions:
 
 `developer -> qa-reviewer`, `devops-maintainer -> qa-reviewer`,
-`product-architect -> qa-reviewer`, `qa-reviewer -> product-architect`.
+`product-architect -> qa-reviewer`, `qa-reviewer -> product-architect`,
+`qa-reviewer -> devops-maintainer`.
 
-Not implied, and not to be added unless deploy becomes a stage of the same item rather than
-its own: `developer -> devops`, `qa-reviewer -> devops`.
+`qa-reviewer -> devops-maintainer` is implied by 6.3 and 8, not by a preference: in the ops
+profile the devops-maintainer is the last `On-going` owner, and a failed test returns the
+item to that owner, so QA must be able to prompt it. An earlier draft of this section said
+the opposite and contradicted 6.3; that was wrong.
+
+Still out: `developer -> devops`, because a deploy is its own work item and never a handoff
+from a developer.
 
 ## 12. Migration
 
