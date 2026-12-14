@@ -16,7 +16,7 @@
 - Bump fields after this plan: `title`, `description`, `implementation_ref`. Not `assignee`, not `phase`, not `tag_id`, not the backlog link. `acceptance_criteria` joins the list in Task 6, once the merged object carries the column (spec 4.4).
 - Roles unchanged in capability; only messages change, and only per the allowlist diff already applied.
 - ASCII only in documents and web copy.
-- Before Task 6, every migration must be **additive and safe to apply on any restart** (a nullable column, a new table, no rewrite of existing rows) - the supervisor applies pending migrations whenever it restarts, so "not yet" is not a guarantee the platform can keep. Task 6's merge is the only destructive migration: written so an unattended restart cannot apply it, run with the server stopped, on a verified backup copy, with a named rollback point.
+- Before Task 6, every migration must be **additive or DDL-only with no row rewrite** (a nullable column, a new table, a trigger replacement) and **safe to apply on any restart** - the supervisor applies pending migrations whenever it restarts, so "not yet" is not a guarantee the platform can keep. Column drops, type changes and row rewrites stay forbidden until Task 6. Task 6's merge is the only destructive migration: written so an unattended restart cannot apply it, run with the server stopped, on a verified backup copy, with a named rollback point.
 - Every implementation task runs in its own worktree; the canonical checkout stays on `main` and is only fast-forwarded.
 
 ## Review Focus

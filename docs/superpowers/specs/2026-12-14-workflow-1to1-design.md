@@ -197,12 +197,14 @@ its own: `developer -> devops`, `qa-reviewer -> devops`.
    approves but does not create; the developer neither assigns nor approves.
 3. ASCII only in documents and web copy.
 4. No migration is attempted until the matrix and the merge key are agreed and tested on a
-   backup copy. Before Task 6, every migration must be **additive and safe for the startup
-   runner to apply at any time** (a nullable column, a new table, no rewrite of existing
-   rows) - the supervisor applies pending migrations on any restart, so "not yet" is not a
-   guarantee the platform can keep. The merge in Task 6 is the only destructive migration:
-   it must be written so an unattended restart cannot apply it, and it runs deliberately
-   with the server stopped, on a verified backup, with a named rollback point.
+   backup copy. Before Task 6, every migration must be **additive or DDL-only with no row
+   rewrite** (a nullable column, a new table, a trigger replacement) and **safe for the
+   startup runner to apply at any time** - the supervisor applies pending migrations on any
+   restart, so "not yet" is not a guarantee the platform can keep. Column drops, type
+   changes and row rewrites stay forbidden until Task 6. The merge in Task 6 is the only
+   destructive migration: it must be written so an unattended restart cannot apply it, and
+   it runs deliberately with the server stopped, on a verified backup, with a named
+   rollback point.
 
 ## 14. Changelog from the role reviews
 
