@@ -73,7 +73,7 @@ interface Transition {
  *  unschedule (any pre-Done stage -> To do) and the reopen of a Done item. */
 const TRANSITIONS: Readonly<Record<ProfileName, readonly Transition[]>> = {
   code: [
-    { from: 'To do', to: 'On-going', ownerRole: null, evidence: [] },
+    { from: 'To do', to: 'On-going', ownerRole: null, evidence: [], phase: 4 },
     // Declared so the approval gate decides: task #59 keeps To do -> Done on
     // approval_required, so the matrix must not pre-empt it with stage_skipped.
     { from: 'To do', to: 'Done', ownerRole: null, evidence: ['approval'] },
@@ -116,7 +116,7 @@ const TRANSITIONS: Readonly<Record<ProfileName, readonly Transition[]>> = {
     { from: 'For approval', to: 'To do', ownerRole: 'scrum-master', evidence: [] },
   ],
   ops: [
-    { from: 'To do', to: 'On-going', ownerRole: null, evidence: [] },
+    { from: 'To do', to: 'On-going', ownerRole: null, evidence: [], phase: 6 },
     { from: 'To do', to: 'Done', ownerRole: null, evidence: ['approval'] },
     // The existing reopen flow: a Done item can be reopened to On-going (the
     // reporting reopen-wait metric depends on it).

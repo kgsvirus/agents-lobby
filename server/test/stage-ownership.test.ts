@@ -4,6 +4,7 @@
 // lands in the same transaction. Real SQLite, persisted rows.
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import Database from 'better-sqlite3';
 import type { FastifyInstance } from 'fastify';
 import { describe, expect, it } from 'vitest';
 import { buildApp } from '../src/app.js';
@@ -191,9 +192,80 @@ describe('stage ownership and the handoff note', () => {
   });
 
   it('takes the phase advance from the matrix and leaves docs unchanged', () => {
+    expect(nextPhase('code', 'To do', 'On-going')).toBe(4);
+    expect(nextPhase('ops', 'To do', 'On-going')).toBe(6);
+    expect(nextPhase('docs', 'To do', 'On-going')).toBeNull();
     expect(nextPhase('code', 'On-going', 'Ready for testing')).toBe(5);
     expect(nextPhase('ops', 'On-going', 'Ready for testing')).toBe(5);
     expect(nextPhase('docs', 'On-going', 'For approval')).toBeNull();
-    expect(nextPhase('code', 'To do', 'On-going')).toBeNull();
+    // The reverse is not implied: no other transition declares a phase.
+    expect(nextPhase('code', 'On-going', 'To do')).toBeNull();
+    expect(nextPhase('code', 'Testing', 'On-going')).toBeNull();
+    expect(nextPhase('code', 'For approval', 'On-going')).toBeNull();
+    expect(nextPhase('code', 'Done', 'On-going')).toBeNull();
+  });
+
+  it('advances On-going to the working phase per profile in the move transaction', async () => {
+    const { app, config } = await setupApp();
+    try {
+      await app.ready();
+      const createItem = async (title: string, type: string) => {
+        const res = await post(app, '/api/backlog', {
+          project: 'TaskFlow',
+          title,
+          type,
+          acceptance_criteria: 'green',
+        });
+        expect(res.statusCode).toBe(200);
+        return res.json().id as number;
+      };
+
+      // code -> 4 (Implementation) from a To do phase-0 work row.
+      const codeId = await createItem('Code phase move', 'feature');
+      const codeMoved = await move(app, codeId, 'On-going', 'To do');
+      expect(codeMoved.statusCode).toBe(200);
+      expect(codeMoved.json()).toMatchObject({ status: 'On-going', phase: 4 });
+      const codeDb = new Database(config.dbPath, { readonly: true });
+      expect(codeDb.prepare('SELECT phase FROM tasks WHERE id = ?').get(codeId)).toEqual({ phase: 4 });
+      codeDb.close();
+
+      // docs keeps its phase (set to 3 before the move).
+      const docsId = await createItem('Docs phase move', 'research');
+      const docsPatch = await app.inject({
+        method: 'PATCH',
+        url: `/api/tasks/${docsId}`,
+        headers: auth('tok-human'),
+        payload: { phase: 3 },
+      });
+      expect(docsPatch.statusCode).toBe(200);
+      const docsMoved = await move(app, docsId, 'On-going', 'To do');
+      expect(docsMoved.statusCode).toBe(200);
+      expect(docsMoved.json()).toMatchObject({ status: 'On-going', phase: 3 });
+
+      // ops -> 6 (Deployment). The planning vocabulary has no ops/deploy type
+      // yet, so seed the item type directly to exercise the ops profile row.
+      const opsId = await createItem('Ops phase move', 'chore');
+      const raw = new Database(config.dbPath);
+      raw.pragma('ignore_check_constraints = ON');
+      raw.prepare("UPDATE backlog_items SET type = 'deploy' WHERE id = ?").run(opsId);
+      raw.close();
+      const opsMoved = await move(app, opsId, 'On-going', 'To do');
+      expect(opsMoved.statusCode).toBe(200);
+      expect(opsMoved.json()).toMatchObject({ status: 'On-going', phase: 6 });
+
+      // Other transitions keep their declared phase behaviour: Ready for
+      // testing still advances to 5, and the unschedule back to To do keeps 5.
+      const ready = await move(app, codeId, 'Ready for testing', 'On-going', 'ready for QA');
+      expect(ready.statusCode).toBe(200);
+      expect(ready.json()).toMatchObject({ status: 'Ready for testing', phase: 5 });
+      const unscheduled = await move(app, codeId, 'To do', 'Ready for testing');
+      expect(unscheduled.statusCode).toBe(200);
+      expect(unscheduled.json()).toMatchObject({ status: 'To do', phase: 5 });
+      const backOnGoing = await move(app, codeId, 'On-going', 'To do');
+      expect(backOnGoing.statusCode).toBe(200);
+      expect(backOnGoing.json()).toMatchObject({ status: 'On-going', phase: 4 });
+    } finally {
+      await app.close();
+    }
   });
 });

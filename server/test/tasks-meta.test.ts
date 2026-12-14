@@ -101,7 +101,8 @@ describe('task counts and meta', () => {
       expect(agent.statusCode).toBe(200);
       expect(agent.json()).toEqual({
         TaskFlow: {
-          phases: [0, 0, 0, 2, 0, 1, 0, 0],
+          // C moved To do -> On-going: the code profile advances it to phase 4.
+          phases: [0, 0, 0, 2, 1, 0, 0, 0],
           statuses: { ...emptyStatuses, 'To do': 2, 'On-going': 1 },
         },
       });
@@ -114,7 +115,7 @@ describe('task counts and meta', () => {
       expect(human.statusCode).toBe(200);
       expect(human.json()).toEqual({
         TaskFlow: {
-          phases: [0, 0, 0, 2, 0, 1, 0, 0],
+          phases: [0, 0, 0, 2, 1, 0, 0, 0],
           statuses: { ...emptyStatuses, 'To do': 2, 'On-going': 1 },
         },
         Elsewhere: {
