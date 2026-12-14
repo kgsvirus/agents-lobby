@@ -19,6 +19,8 @@ import {
   updateSprint,
   type Sprint,
   type SprintDetail,
+  type SprintOutcomeFilter,
+  type SprintStatusFilter,
 } from '../lib/sprints';
 import { Button } from './ui/button';
 import { Input } from './ui/input';
@@ -48,10 +50,13 @@ export function SprintPanel({
   project,
   capabilities,
   reloadKey = 0,
+  onChanged,
 }: {
   project: string;
   capabilities: string[];
   reloadKey?: number;
+  /** A successful mutation asks the owner to refresh its sprint total. */
+  onChanged?: () => void;
 }) {
   const canRead = capabilities.includes('read');
   const canPlan = capabilities.includes('plan');
@@ -71,6 +76,9 @@ export function SprintPanel({
   // Sprint list paging: newest first by default, radio 20/50/100/All, and a
   // (created_at, id) keyset cursor per page.
   const [sprintSort, setSprintSort] = useState<'newest' | 'oldest'>('newest');
+  const [sprintStatus, setSprintStatus] = useState<'' | SprintStatusFilter>('');
+  const [sprintOutcome, setSprintOutcome] = useState<'' | SprintOutcomeFilter>('');
+  const [sprintSearch, setSprintSearch] = useState('');
   const [sprintPageSize, setSprintPageSize] = useState<20 | 50 | 100 | 'all'>(20);
   const [sprintPage, setSprintPage] = useState(1);
   const [sprintCursors, setSprintCursors] = useState<Array<SprintCursor | null>>([null]);
@@ -89,19 +97,34 @@ export function SprintPanel({
     // so a stale row (and its Open control) is never shown under the new header.
     setSprints([]);
     setBacklog([]);
+    setSprintStatus('');
+    setSprintOutcome('');
+    setSprintSearch('');
     setSprintPage(1);
     setSprintCursors([null]);
   }, [project]);
 
+  const resetSprintPaging = (): void => {
+    setSprintPage(1);
+    setSprintCursors([null]);
+  };
+
   const refreshList = useCallback(async () => {
     if (!canRead) return;
     const backlogPromise = fetchBacklog(project);
+    const search = sprintSearch.trim();
+    const filters = {
+      ...(sprintStatus === '' ? {} : { status: sprintStatus }),
+      ...(sprintOutcome === '' ? {} : { outcome: sprintOutcome }),
+      ...(search === '' ? {} : { search }),
+    };
     let nextSprints: Sprint[];
     if (sprintPageSize === 'all') {
       nextSprints = [];
       let at: SprintCursor | null = null;
       for (;;) {
         const rows = await fetchSprints(project, {
+          ...filters,
           sort: sprintSort,
           limit: ALL_PAGE,
           ...(at === null
@@ -117,6 +140,7 @@ export function SprintPanel({
     } else {
       const cursor = sprintCursors[sprintPage - 1] ?? null;
       nextSprints = await fetchSprints(project, {
+        ...filters,
         sort: sprintSort,
         limit: sprintPageSize,
         ...(cursor === null
@@ -133,7 +157,17 @@ export function SprintPanel({
     const nextBacklog = await backlogPromise;
     setSprints(nextSprints);
     setBacklog(nextBacklog);
-  }, [project, canRead, sprintSort, sprintPageSize, sprintPage, sprintCursors]);
+  }, [
+    project,
+    canRead,
+    sprintSort,
+    sprintStatus,
+    sprintOutcome,
+    sprintSearch,
+    sprintPageSize,
+    sprintPage,
+    sprintCursors,
+  ]);
 
   useEffect(() => {
     let live = true;
@@ -162,6 +196,7 @@ export function SprintPanel({
     try {
       await action();
       await refreshList();
+      onChanged?.();
       if (keepSelected && selectedId !== undefined) {
         setSelected(await fetchSprint(selectedId));
       }
@@ -297,8 +332,7 @@ export function SprintPanel({
             onChange={(event) => {
               setSprintSort(event.target.value === 'oldest' ? 'oldest' : 'newest');
               // A different order invalidates the keyset cursors.
-              setSprintPage(1);
-              setSprintCursors([null]);
+              resetSprintPaging();
             }}
             className="h-6 cursor-pointer rounded-md border border-border bg-background px-1 text-[11px] text-foreground focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none"
           >
@@ -306,6 +340,66 @@ export function SprintPanel({
             <option value="oldest">Oldest first</option>
           </select>
         </label>
+
+        <label className="flex items-center gap-1">
+          Status:
+          <select
+            aria-label="Filter sprints by status"
+            value={sprintStatus}
+            onChange={(event) => {
+              const value = event.target.value;
+              setSprintStatus(
+                value === 'planned' ||
+                  value === 'active' ||
+                  value === 'completed' ||
+                  value === 'cancelled'
+                  ? value
+                  : '',
+              );
+              resetSprintPaging();
+            }}
+            className="h-6 cursor-pointer rounded-md border border-border bg-background px-1 text-[11px] text-foreground focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none"
+          >
+            <option value="">All</option>
+            <option value="planned">Planned</option>
+            <option value="active">Active</option>
+            <option value="completed">Completed</option>
+            <option value="cancelled">Cancelled</option>
+          </select>
+        </label>
+
+        <label className="flex items-center gap-1">
+          Outcome:
+          <select
+            aria-label="Filter sprints by outcome"
+            value={sprintOutcome}
+            onChange={(event) => {
+              const value = event.target.value;
+              setSprintOutcome(
+                value === 'clean' || value === 'carried' || value === 'dropped' ? value : '',
+              );
+              resetSprintPaging();
+            }}
+            className="h-6 cursor-pointer rounded-md border border-border bg-background px-1 text-[11px] text-foreground focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none"
+          >
+            <option value="">All</option>
+            <option value="clean">Clean (0 carried)</option>
+            <option value="carried">Carried &gt; 0</option>
+            <option value="dropped">Dropped &gt; 0</option>
+          </select>
+        </label>
+
+        <Input
+          aria-label="Search sprints"
+          value={sprintSearch}
+          onChange={(event) => {
+            setSprintSearch(event.target.value);
+            resetSprintPaging();
+          }}
+          placeholder="Search name or goal"
+          autoComplete="off"
+          className="h-6 w-[150px] rounded-md px-1.5 text-[11px]"
+        />
 
         <fieldset className="flex items-center gap-2">
           <legend className="float-left mr-1">Show</legend>
@@ -318,8 +412,7 @@ export function SprintPanel({
                 checked={sprintPageSize === size}
                 onChange={() => {
                   setSprintPageSize(size);
-                  setSprintPage(1);
-                  setSprintCursors([null]);
+                  resetSprintPaging();
                 }}
                 className="size-3.5 accent-blue-600"
               />

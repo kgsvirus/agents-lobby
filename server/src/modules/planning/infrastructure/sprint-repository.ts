@@ -34,6 +34,17 @@ const SUMMARY_COLS = `${SPRINT_COLS},
   (SELECT COUNT(*) FROM sprint_items si WHERE si.sprint_id = s.id AND si.outcome = 'carried') AS carried,
   (SELECT COUNT(*) FROM sprint_items si WHERE si.sprint_id = s.id AND si.outcome = 'dropped') AS dropped`;
 
+// Filters wrap the summary row so outcome predicates can read the carried /
+// dropped tally aliases. An absent search is '' and instr(..., '') is 1, so it
+// matches every row without a separate branch.
+const FILTERED_BASE = `FROM (
+  SELECT ${SUMMARY_COLS} FROM ${SPRINT_FROM} WHERE rp.name = ?
+) f
+WHERE (? IS NULL OR f.status = ?)
+  AND (? IS NULL OR CASE ? WHEN 'clean' THEN f.carried = 0 WHEN 'carried' THEN f.carried > 0
+       WHEN 'dropped' THEN f.dropped > 0 ELSE 0 END)
+  AND (instr(lower(f.name), lower(?)) > 0 OR instr(lower(COALESCE(f.goal, '')), lower(?)) > 0)`;
+
 const ITEM_COLS = `si.id, si.sprint_id AS sprintId, si.backlog_item_id AS backlogItemId,
   b.number, b.title, b.status, si.outcome, si.added_at AS addedAt, si.added_by AS addedBy,
   si.removed_at AS removedAt, si.removed_by AS removedBy,
@@ -68,6 +79,10 @@ export class SprintRepository implements SprintStore {
   readonly #listLimitedStmt: Database.Statement;
   readonly #listNewestStmt: Database.Statement;
   readonly #listOldestStmt: Database.Statement;
+  readonly #filteredListStmt: Database.Statement;
+  readonly #filteredLimitedStmt: Database.Statement;
+  readonly #filteredNewestStmt: Database.Statement;
+  readonly #filteredOldestStmt: Database.Statement;
   readonly #summaryByIdStmt: Database.Statement;
   readonly #itemsStmt: Database.Statement;
   readonly #setNameStmt: Database.Statement;
@@ -120,6 +135,24 @@ export class SprintRepository implements SprintStore {
       `SELECT ${SUMMARY_COLS} FROM ${SPRINT_FROM} WHERE rp.name = ?
          AND (? IS NULL OR s.created_at > ? OR (s.created_at = ? AND s.id > ?))
        ORDER BY s.created_at ASC, s.id ASC
+       LIMIT ?`,
+    );
+    this.#filteredListStmt = db.prepare(
+      `SELECT f.* ${FILTERED_BASE} ORDER BY f.number ASC, f.id ASC`,
+    );
+    this.#filteredLimitedStmt = db.prepare(
+      `SELECT f.* ${FILTERED_BASE} ORDER BY f.number ASC, f.id ASC LIMIT ?`,
+    );
+    this.#filteredNewestStmt = db.prepare(
+      `SELECT f.* ${FILTERED_BASE}
+         AND (? IS NULL OR f.createdAt < ? OR (f.createdAt = ? AND f.id < ?))
+       ORDER BY f.createdAt DESC, f.id DESC
+       LIMIT ?`,
+    );
+    this.#filteredOldestStmt = db.prepare(
+      `SELECT f.* ${FILTERED_BASE}
+         AND (? IS NULL OR f.createdAt > ? OR (f.createdAt = ? AND f.id > ?))
+       ORDER BY f.createdAt ASC, f.id ASC
        LIMIT ?`,
     );
     this.#summaryByIdStmt = db.prepare(
@@ -184,19 +217,50 @@ export class SprintRepository implements SprintStore {
   }
 
   list(filter: SprintListFilter): SprintSummary[] {
-    // Absent sort keeps today's number ASC list, on the untouched statement.
-    if (filter.sort === undefined) {
-      if (filter.limit === undefined) {
-        return (this.#listStmt.all(filter.project) as SummaryRow[]).map(toSummary);
+    const filtered =
+      filter.status !== undefined || filter.outcome !== undefined || filter.search !== undefined;
+    if (!filtered) {
+      // Absent sort keeps today's number ASC list, on the untouched statement.
+      if (filter.sort === undefined) {
+        if (filter.limit === undefined) {
+          return (this.#listStmt.all(filter.project) as SummaryRow[]).map(toSummary);
+        }
+        return (this.#listLimitedStmt.all(filter.project, filter.limit) as SummaryRow[]).map(
+          toSummary,
+        );
       }
-      return (this.#listLimitedStmt.all(filter.project, filter.limit) as SummaryRow[]).map(
-        toSummary,
-      );
+      const statement = filter.sort === 'newest' ? this.#listNewestStmt : this.#listOldestStmt;
+      return (
+        statement.all(
+          filter.project,
+          filter.afterCreatedAt ?? null,
+          filter.afterCreatedAt ?? null,
+          filter.afterCreatedAt ?? null,
+          filter.afterId ?? null,
+          filter.limit ?? -1,
+        ) as SummaryRow[]
+      ).map(toSummary);
     }
-    const statement = filter.sort === 'newest' ? this.#listNewestStmt : this.#listOldestStmt;
+    const base = [
+      filter.project,
+      filter.status ?? null,
+      filter.status ?? null,
+      filter.outcome ?? null,
+      filter.outcome ?? null,
+      filter.search ?? '',
+      filter.search ?? '',
+    ];
+    if (filter.sort === undefined) {
+      const rows =
+        filter.limit === undefined
+          ? this.#filteredListStmt.all(...base)
+          : this.#filteredLimitedStmt.all(...base, filter.limit);
+      return (rows as SummaryRow[]).map(toSummary);
+    }
+    const statement = filter.sort === 'newest' ? this.#filteredNewestStmt : this.#filteredOldestStmt;
     return (
       statement.all(
-        filter.project,
+        ...base,
         filter.afterCreatedAt ?? null,
         filter.afterCreatedAt ?? null,
         filter.afterCreatedAt ?? null,

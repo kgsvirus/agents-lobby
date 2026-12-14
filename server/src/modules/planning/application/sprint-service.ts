@@ -72,6 +72,9 @@ export class SprintService {
     }
     return this.#store.list({
       project,
+      ...(options.status === undefined ? {} : { status: options.status }),
+      ...(options.outcome === undefined ? {} : { outcome: options.outcome }),
+      ...(options.search === undefined ? {} : { search: options.search }),
       ...(options.sort === undefined ? {} : { sort: options.sort }),
       ...(options.limit === undefined ? {} : { limit: options.limit }),
       ...(options.afterCreatedAt === undefined

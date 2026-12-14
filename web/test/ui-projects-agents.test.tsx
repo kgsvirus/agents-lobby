@@ -206,6 +206,9 @@ describe('ProjectDetail main-view tabs', () => {
             })),
           );
         }
+        if (url === '/api/sprints?project=TaskFlow') {
+          return jsonResponse(200, [{ id: 1 }, { id: 2 }]);
+        }
         return jsonResponse(404, { error: { code: 'not_found', message: `unexpected ${url}` } });
       }),
     );
@@ -227,10 +230,13 @@ describe('ProjectDetail main-view tabs', () => {
       expect(screen.getByRole('button', { name: label }).getAttribute('aria-current')).toBeNull();
     }
     // Counts: Flowboard = cards currently shown (active + carried = 2),
-    // Backlog = default Open backlog total (3); Sprints has no count.
+    // Backlog = default Open backlog total (3); Sprints = total sprints (2).
     expect(screen.getByRole('button', { name: 'Flowboard' }).textContent).toMatch(/2/);
     expect(screen.getByRole('button', { name: 'Backlog' }).textContent).toMatch(/3/);
-    expect(screen.getByRole('button', { name: 'Sprints' }).textContent?.trim()).toBe('Sprints');
+    expect(screen.getByRole('button', { name: 'Sprints' }).textContent).toMatch(/2/);
+    expect(
+      within(screen.getByRole('button', { name: 'Sprints' })).getByTitle('2 sprints'),
+    ).toBeTruthy();
 
     fireEvent.click(screen.getByRole('button', { name: 'Backlog' }));
     expect(onViewChange).toHaveBeenCalledWith('backlog');

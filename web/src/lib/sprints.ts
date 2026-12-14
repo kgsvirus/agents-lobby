@@ -43,8 +43,13 @@ export interface SprintDetail extends Sprint {
 }
 
 export type SprintSort = 'newest' | 'oldest';
+export type SprintStatusFilter = 'planned' | 'active' | 'completed' | 'cancelled';
+export type SprintOutcomeFilter = 'clean' | 'carried' | 'dropped';
 
 export interface SprintQuery {
+  status?: SprintStatusFilter;
+  outcome?: SprintOutcomeFilter;
+  search?: string;
   sort?: SprintSort;
   limit?: number;
   /** The created_at half of the (created_at, id) cursor; paired with afterId. */
@@ -59,6 +64,9 @@ export const fetchSprints = async (
   const params = new URLSearchParams({ project });
   // Only the parameters the caller set are sent: the no-argument read stays the
   // unchanged request and the unchanged response.
+  if (query.status !== undefined) params.set('status', query.status);
+  if (query.outcome !== undefined) params.set('outcome', query.outcome);
+  if (query.search !== undefined) params.set('search', query.search);
   if (query.sort !== undefined) params.set('sort', query.sort);
   if (query.limit !== undefined) params.set('limit', String(query.limit));
   if (query.afterCreatedAt !== undefined) params.set('after_created_at', query.afterCreatedAt);

@@ -343,6 +343,11 @@ DELETE /api/sprints/:id/items/:itemId   (no body)
   `after_created_at` and `after_id` together, and the id breaks a timestamp tie
   in the sort direction so paging never repeats or skips a row. `limit`
   (1..100) bounds either order; with no sort it is a prefix of `number ASC`.
+- **List filters.** `GET /api/sprints` also accepts optional additive filters:
+  `status=planned|active|completed|cancelled`, `outcome=clean|carried|dropped`
+  (clean = 0 carried; carried/dropped = count > 0), and `search=<text>` (a
+  case-insensitive substring of the sprint name or goal). They combine with each
+  other and with sort/cursor paging; sending none answers as before.
 - **A sprint needs a name and a non-empty goal to start** (`409 sprint_not_ready`),
   **at least one scheduled item** (`409 sprint_not_ready`), and **no other active
   sprint in the project** (`409 sprint_already_active`). One active sprint per

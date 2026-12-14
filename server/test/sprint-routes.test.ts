@@ -1067,3 +1067,160 @@ describe('sprints - isolation, history and authorization', () => {
     }
   });
 });
+
+describe('sprints - list filters', () => {
+  interface FilterSpec {
+    name: string;
+    goal: string | null;
+    status: 'planned' | 'active' | 'completed' | 'cancelled';
+    carried?: number;
+    dropped?: number;
+  }
+
+  // Created oldest to newest (#1..#7): completed carried, completed clean,
+  // cancelled dropped, completed carried, planned clean, completed clean,
+  // active clean. Search matches both name and goal, case-insensitively.
+  const SPECS: FilterSpec[] = [
+    { name: 'Alpha report', goal: 'first', status: 'completed', carried: 1 },
+    { name: 'Beta report', goal: 'ALPHA target', status: 'completed' },
+    { name: 'Gamma alpha', goal: null, status: 'cancelled', dropped: 1 },
+    { name: 'Delta', goal: 'alpha combos', status: 'completed', carried: 1 },
+    { name: 'Epsilon', goal: 'other', status: 'planned' },
+    { name: 'Zeta', goal: 'last', status: 'completed' },
+    { name: 'Eta', goal: null, status: 'active' },
+  ];
+
+  async function seed(app: FastifyInstance, config: AppConfig): Promise<void> {
+    const item = await readyItem(app, 'History item');
+    const raw = new Database(config.dbPath);
+    try {
+      for (let index = 0; index < SPECS.length; index += 1) {
+        const spec = SPECS[index]!;
+        const sprint = await createSprint(app, { name: spec.name, goal: spec.goal });
+        const ts = `2026-12-0${index + 1}T00:00:00.000Z`;
+        const closed = raw.prepare(
+          `INSERT INTO sprint_items
+            (sprint_id, backlog_item_id, added_at, added_by, removed_at, removed_by, removed_reason, outcome, outcome_at)
+           VALUES (?, ?, ?, 'human', ?, 'human', 'sprint_ended', ?, ?)`,
+        );
+        for (let n = 0; n < (spec.carried ?? 0); n += 1) {
+          closed.run(sprint.id, item.id, ts, ts, 'carried', ts);
+        }
+        for (let n = 0; n < (spec.dropped ?? 0); n += 1) {
+          closed.run(sprint.id, item.id, ts, ts, 'dropped', ts);
+        }
+        raw
+          .prepare('UPDATE sprints SET status = ?, created_at = ?, updated_at = ? WHERE id = ?')
+          .run(spec.status, ts, ts, sprint.id);
+      }
+    } finally {
+      raw.close();
+    }
+  }
+
+  interface Listed {
+    id: number;
+    name: string;
+    created_at: string;
+  }
+
+  const list = async (app: FastifyInstance, query: string) => {
+    const res = await app.inject({
+      method: 'GET',
+      url: `/api/sprints?project=TaskFlow${query === '' ? '' : `&${query}`}`,
+      headers: auth('tok-human'),
+    });
+    expect(res.statusCode).toBe(200);
+    return res.json() as Listed[];
+  };
+
+  const names = (rows: Listed[]): string[] => rows.map((row) => row.name);
+
+  it('filters by status additively and combines status, outcome, search and sort across pages', async () => {
+    const { app, config } = await setupApp();
+    try {
+      await app.ready();
+      await seed(app, config);
+
+      // No filter keeps the full number ASC list.
+      expect(names(await list(app, ''))).toEqual(SPECS.map((spec) => spec.name));
+
+      // Status alone, on the untouched ordering.
+      expect(names(await list(app, 'status=planned'))).toEqual(['Epsilon']);
+      expect(names(await list(app, 'status=active'))).toEqual(['Eta']);
+      expect(names(await list(app, 'status=completed'))).toEqual([
+        'Alpha report',
+        'Beta report',
+        'Delta',
+        'Zeta',
+      ]);
+      expect(names(await list(app, 'status=cancelled'))).toEqual(['Gamma alpha']);
+
+      // Outcome holds across keyset pages: carried newest first is Delta, then
+      // Alpha report; a clean row in between never consumes a page slot.
+      const carried1 = await list(app, 'sort=newest&limit=1&outcome=carried');
+      expect(names(carried1)).toEqual(['Delta']);
+      const carried2 = await list(
+        app,
+        `sort=newest&limit=1&outcome=carried&after_created_at=${encodeURIComponent(carried1[0]!.created_at)}&after_id=${carried1[0]!.id}`,
+      );
+      expect(names(carried2)).toEqual(['Alpha report']);
+      const carried3 = await list(
+        app,
+        `sort=newest&limit=1&outcome=carried&after_created_at=${encodeURIComponent(carried2[0]!.created_at)}&after_id=${carried2[0]!.id}`,
+      );
+      expect(names(carried3)).toEqual([]);
+
+      expect(names(await list(app, 'outcome=dropped'))).toEqual(['Gamma alpha']);
+      const cleanNewest = await list(app, 'sort=newest&limit=2&outcome=clean');
+      expect(names(cleanNewest)).toEqual(['Eta', 'Zeta']);
+
+      // Search matches name and goal case-insensitively across pages.
+      const search1 = await list(app, 'sort=newest&limit=1&search=alpha');
+      expect(names(search1)).toEqual(['Delta']);
+      const search2 = await list(
+        app,
+        `sort=newest&limit=1&search=alpha&after_created_at=${encodeURIComponent(search1[0]!.created_at)}&after_id=${search1[0]!.id}`,
+      );
+      expect(names(search2)).toEqual(['Gamma alpha']);
+      const search3 = await list(
+        app,
+        `sort=newest&limit=1&search=alpha&after_created_at=${encodeURIComponent(search2[0]!.created_at)}&after_id=${search2[0]!.id}`,
+      );
+      expect(names(search3)).toEqual(['Beta report']);
+      const search4 = await list(
+        app,
+        `sort=newest&limit=1&search=alpha&after_created_at=${encodeURIComponent(search3[0]!.created_at)}&after_id=${search3[0]!.id}`,
+      );
+      expect(names(search4)).toEqual(['Alpha report']);
+
+      // Filters combine with each other and with the sort.
+      expect(
+        names(await list(app, 'status=completed&outcome=clean&search=alpha&sort=oldest&limit=1')),
+      ).toEqual(['Beta report']);
+      const combined1 = await list(
+        app,
+        'status=completed&outcome=carried&search=alpha&sort=newest&limit=1',
+      );
+      expect(names(combined1)).toEqual(['Delta']);
+      const combined2 = await list(
+        app,
+        `status=completed&outcome=carried&search=alpha&sort=newest&limit=1&after_created_at=${encodeURIComponent(combined1[0]!.created_at)}&after_id=${combined1[0]!.id}`,
+      );
+      expect(names(combined2)).toEqual(['Alpha report']);
+
+      // Unknown status/outcome values are refused, not silently ignored.
+      for (const query of ['status=bogus', 'outcome=bogus', 'search=']) {
+        const res = await app.inject({
+          method: 'GET',
+          url: `/api/sprints?project=TaskFlow&${query}`,
+          headers: auth('tok-human'),
+        });
+        expect(res.statusCode).toBe(400);
+        expect(res.json().error.code).toBe('validation_error');
+      }
+    } finally {
+      await app.close();
+    }
+  });
+});

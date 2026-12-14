@@ -4,7 +4,13 @@
 // to SprintService. Capability and membership gates live in the service.
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { z } from 'zod';
-import type { SprintDetail, SprintItemRecord, SprintSummary } from '../domain/sprint.js';
+import {
+  SPRINT_OUTCOME_FILTERS,
+  SPRINT_STATUSES,
+  type SprintDetail,
+  type SprintItemRecord,
+  type SprintSummary,
+} from '../domain/sprint.js';
 import type { SprintPatch } from '../application/ports.js';
 import type { SprintService } from '../application/sprint-service.js';
 import { callerHook, type CallerHookOptions } from '../../tasks/presentation/caller.js';
@@ -21,6 +27,10 @@ const itemParamsSchema = z.object({
 const listQuerySchema = z
   .object({
     project: z.string().min(1),
+    status: z.enum(SPRINT_STATUSES).optional(),
+    outcome: z.enum(SPRINT_OUTCOME_FILTERS).optional(),
+    /** Case-insensitive substring over the sprint name and goal. */
+    search: z.string().trim().min(1).optional(),
     /** Created-at order; absent keeps today's number ASC list. */
     sort: z.enum(['newest', 'oldest']).optional(),
     limit: z.coerce.number().int().min(1).max(100).optional(),
@@ -122,6 +132,9 @@ export function sprintRoutes(app: FastifyInstance, opts: SprintRoutesOptions): v
     const query = listQuerySchema.parse(request.query);
     return (
       await opts.service.list(request.caller!, query.project, {
+        ...(query.status === undefined ? {} : { status: query.status }),
+        ...(query.outcome === undefined ? {} : { outcome: query.outcome }),
+        ...(query.search === undefined ? {} : { search: query.search }),
         ...(query.sort === undefined ? {} : { sort: query.sort }),
         ...(query.limit === undefined ? {} : { limit: query.limit }),
         ...(query.after_created_at === undefined

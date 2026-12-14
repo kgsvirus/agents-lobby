@@ -5,6 +5,7 @@ import type { Agent } from '../lib/api';
 import type { CoordinationAgent } from '../lib/coordination';
 import { PROJECT_VIEWS, type ProjectView } from '../lib/projectViews';
 import { fetchBacklog } from '../lib/backlog';
+import { fetchSprints } from '../lib/sprints';
 import { fetchScrumsReport } from '../lib/reporting';
 import { fetchTasks, inBoardScope, type TaskCounts, type TaskListItem } from '../lib/tasks';
 import { BacklogPanel } from './BacklogPanel';
@@ -80,8 +81,10 @@ export function ProjectDetail({
   const [items, setItems] = useState<TaskListItem[]>([]);
   const [listLoaded, setListLoaded] = useState(false);
   const [backlogOpenCount, setBacklogOpenCount] = useState<number | null>(null);
+  const [sprintCount, setSprintCount] = useState<number | null>(null);
   const [listFailed, setListFailed] = useState(false);
   const [listKey, setListKey] = useState(0);
+  const [sprintCountKey, setSprintCountKey] = useState(0);
   const [localView, setLocalView] = useState<ProjectView>(view);
   // A task link change changes the linked-task counts the panels render.
   const [linkedKey, setLinkedKey] = useState(0);
@@ -120,6 +123,27 @@ export function ProjectDetail({
       live = false;
     };
   }, [project, version, reloadKey, listKey, canRead]);
+
+  useEffect(() => {
+    // The Sprints tab count is the project's total sprint count: the unfiltered
+    // list, read without filters or paging.
+    if (project === null || !canRead) {
+      setSprintCount(null);
+      return;
+    }
+    let live = true;
+    setSprintCount(null);
+    fetchSprints(project)
+      .then((rows) => {
+        if (live) setSprintCount(rows.length);
+      })
+      .catch(() => {
+        if (live) setSprintCount(null);
+      });
+    return () => {
+      live = false;
+    };
+  }, [project, version, reloadKey, listKey, sprintCountKey, canRead]);
 
   useEffect(() => {
     // Start empty so a project switch never shows the previous cards while the
@@ -173,15 +197,17 @@ export function ProjectDetail({
   const boardItems = items.filter(inBoardScope);
   // Counts only when available; a missing count renders nothing rather than a
   // wrong 0. Flowboard counts cards on the board (active sprint + carried);
-  // Backlog counts the default Open backlog view; Sprints has no cheap count.
+  // Backlog counts the default Open backlog view; Sprints counts all sprints.
   const tabCount = (id: ProjectView): number | null => {
     if (id === 'flowboard') return listLoaded ? boardItems.length : null;
     if (id === 'backlog') return backlogOpenCount;
+    if (id === 'sprints') return sprintCount;
     return null;
   };
-  const countTitle = (id: ProjectView): string | undefined => {
+  const countTitle = (id: ProjectView, count: number): string | undefined => {
     if (id === 'flowboard') return 'Cards on the board: active sprint + carried';
     if (id === 'backlog') return 'Open backlog items: default Open view';
+    if (id === 'sprints') return `${count} ${count === 1 ? 'sprint' : 'sprints'}`;
     return undefined;
   };
 
@@ -215,7 +241,7 @@ export function ProjectDetail({
               {count !== null && (
                 <span
                   aria-hidden="true"
-                  title={countTitle(entry.id)}
+                  title={countTitle(entry.id, count)}
                   className="text-[11px] text-muted-foreground"
                 >
                   {count}
@@ -239,6 +265,7 @@ export function ProjectDetail({
           project={project}
           capabilities={capabilities}
           reloadKey={reloadKey + version + linkedKey}
+          onChanged={() => setSprintCountKey((key) => key + 1)}
         />
       )}
 

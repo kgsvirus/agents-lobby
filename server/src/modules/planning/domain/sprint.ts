@@ -5,6 +5,10 @@
 export const SPRINT_STATUSES = ['planned', 'active', 'completed', 'cancelled'] as const;
 export type SprintStatus = (typeof SPRINT_STATUSES)[number];
 
+/** List filter over a sprint's outcomes: clean = 0 carried. */
+export const SPRINT_OUTCOME_FILTERS = ['clean', 'carried', 'dropped'] as const;
+export type SprintOutcomeFilter = (typeof SPRINT_OUTCOME_FILTERS)[number];
+
 export const TERMINAL_SPRINT_STATUSES: readonly SprintStatus[] = ['completed', 'cancelled'];
 
 export const REMOVAL_REASONS = ['unscheduled', 'sprint_ended'] as const;
@@ -40,6 +44,10 @@ export interface SprintSummary extends SprintRecord {
 /** Sprint list options. Absent sort keeps number ASC and the whole list. */
 export interface SprintListFilter {
   project: string;
+  status?: SprintStatus;
+  outcome?: SprintOutcomeFilter;
+  /** Case-insensitive substring over the sprint name and goal. */
+  search?: string;
   sort?: 'newest' | 'oldest';
   limit?: number;
   /** The created_at half of the (created_at, id) cursor; paired with afterId. */
