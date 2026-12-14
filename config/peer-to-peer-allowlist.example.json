@@ -30,7 +30,8 @@
     "human",
     "scrum-master",
     "coordinator",
-    "boss"
+    "boss",
+    "qa-reviewer"
   ],
   "scrum-master": [
     "human",
@@ -45,18 +46,21 @@
     "human",
     "boss",
     "scrum-master",
-    "developer"
+    "developer",
+    "qa-reviewer"
   ],
   "qa-reviewer": [
     "human",
     "boss",
     "scrum-master",
-    "developer"
+    "developer",
+    "product-architect"
   ],
   "devops-maintainer": [
     "human",
     "boss",
     "scrum-master",
-    "developer"
+    "developer",
+    "qa-reviewer"
   ]
 }
