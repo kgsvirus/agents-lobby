@@ -13,10 +13,10 @@
 ## Global Constraints
 
 - Approval stays bound to `(revision, implementation_ref)`; self-approval refused; human bypass audited (`D-D`).
-- Bump fields after this plan: `title`, `description`, `implementation_ref`. Not `assignee`, not `phase`, not `tag_id`, not the backlog link.
+- Bump fields after this plan: `title`, `description`, `implementation_ref`. Not `assignee`, not `phase`, not `tag_id`, not the backlog link. `acceptance_criteria` joins the list in Task 6, once the merged object carries the column (spec 4.4).
 - Roles unchanged in capability; only messages change, and only per the allowlist diff already applied.
 - ASCII only in documents and web copy.
-- No migration runs before Task 6, on a verified backup copy, with a documented rollback point.
+- Before Task 6, every migration must be **additive and safe to apply on any restart** (a nullable column, a new table, no rewrite of existing rows) - the supervisor applies pending migrations whenever it restarts, so "not yet" is not a guarantee the platform can keep. Task 6's merge is the only destructive migration: written so an unattended restart cannot apply it, run with the server stopped, on a verified backup copy, with a named rollback point.
 - Every implementation task runs in its own worktree; the canonical checkout stays on `main` and is only fast-forwarded.
 
 ## Review Focus
@@ -71,13 +71,13 @@
 - Test: `server/test/stage-ownership.test.ts`
 
 **Interfaces:**
-- Produces: `handoff_note` column on `tasks` (nullable text); move accepts optional `note`; entering `Ready for testing` or `Testing` sets assignee to the project's `qa-reviewer`; entering `For approval` sets assignee `null`; entering `On-going` from `For approval` (rejection) sets the last `On-going` owner; the item payload returns `handoff_note`.
+- Produces: `handoff_note` column on `tasks` (nullable text); move accepts optional `note`; entering `Ready for testing` or `Testing` sets assignee to the project's `qa-reviewer`; entering `For approval` sets assignee `null`; entering `On-going` from `For approval` (rejection) sets the last `On-going` owner; the item payload returns `handoff_note`; **each declared transition carries the resulting phase in the matrix and the move applies it in the same transaction** (`nextPhase(profile, from, to): Phase | null`, null meaning unchanged), so phase advances with status as the spec requires (4.3).
 - Consumes: `ownerRoleFor` from Task 1.
 
-- [ ] **Step 1: Write the failing test** - a move to `Ready for testing` assigns the qa-reviewer; to `For approval` leaves it unassigned; the note is stored and returned; a transition with no note where one is required is refused (`handoff_note_required`).
+- [ ] **Step 1: Write the failing test** - a move to `Ready for testing` assigns the qa-reviewer and moves a phase-4 code item to phase 5; to `For approval` leaves it unassigned; the note is stored and returned; a transition with no note where one is required is refused (`handoff_note_required`); a docs-profile item keeps its phase through `On-going -> For approval`.
 - [ ] **Step 2: Run it** - expect FAIL.
 - [ ] **Step 3: Migration** - add the column, no data change; `npm run db:generate` reports no diff.
-- [ ] **Step 4: Implement** - apply owner-role mapping inside the same transaction as the status write; write the note and a `handed_off` event in the same transaction.
+- [ ] **Step 4: Implement** - apply owner-role mapping and the declared phase advance inside the same transaction as the status write; write the note and a `handed_off` event in the same transaction.
 - [ ] **Step 5: Verify** - `npx vitest run server/test/stage-ownership.test.ts`; `npm run db:generate`.
 - [ ] **Step 6: Commit** - `feat (v1): stage transitions own the assignee and record the handoff note`
 

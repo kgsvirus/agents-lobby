@@ -55,10 +55,11 @@ The transition matrix is keyed on `(phase, type)`. The card shows `System Design
 / Jap`, so the board names what someone is doing without opening history.
 
 **4.4 Bump matrix shrinks to artifact fields.** `title`, `description`,
-`acceptance_criteria`, `implementation_ref` bump the revision. `assignee`, `phase`,
-`status`, `tag_id` and the backlog link move without touching it. Revision means "version
-of the thing being approved", which is what `D-D` is about; a change of hands or an SDLC
-advance no longer voids a verdict.
+`acceptance_criteria`, `implementation_ref` bump the revision. `acceptance_criteria` joins
+the list once the merged object carries it (Task 6 of the plan); until then the task has no
+such column. `assignee`, `phase`, `status`, `tag_id` and the backlog link move without
+touching it. Revision means "version of the thing being approved", which is what `D-D` is
+about; a change of hands or an SDLC advance no longer voids a verdict.
 
 ## 5. Stage ownership
 
@@ -196,7 +197,12 @@ its own: `developer -> devops`, `qa-reviewer -> devops`.
    approves but does not create; the developer neither assigns nor approves.
 3. ASCII only in documents and web copy.
 4. No migration is attempted until the matrix and the merge key are agreed and tested on a
-   backup copy.
+   backup copy. Before Task 6, every migration must be **additive and safe for the startup
+   runner to apply at any time** (a nullable column, a new table, no rewrite of existing
+   rows) - the supervisor applies pending migrations on any restart, so "not yet" is not a
+   guarantee the platform can keep. The merge in Task 6 is the only destructive migration:
+   it must be written so an unattended restart cannot apply it, and it runs deliberately
+   with the server stopped, on a verified backup, with a named rollback point.
 
 ## 14. Changelog from the role reviews
 
