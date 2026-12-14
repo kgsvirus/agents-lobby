@@ -4,10 +4,11 @@
 // hard-code a transition.
 import { describe, expect, it } from 'vitest';
 import {
-  HANDOFF_PAIRS,
+  IMPLEMENTING_ROLES,
   PROFILES,
   TASK_PROFILE_PENDING_T6,
   allowedTransitions,
+  handoffPairs,
   ownerRoleFor,
   profileFor,
   refusalFor,
@@ -103,6 +104,14 @@ describe('stage matrix', () => {
     expect(refusalFor('code', 4, 'On-going', 'On-going')).toBeNull();
   });
 
+  it('names the implementing role per profile', () => {
+    expect(IMPLEMENTING_ROLES).toEqual({
+      code: 'developer',
+      docs: 'product-architect',
+      ops: 'devops-maintainer',
+    });
+  });
+
   it('names the owning role per stage and no owner where the stage has none', () => {
     expect(ownerRoleFor('code', 'Ready for testing')).toBe('qa-reviewer');
     expect(ownerRoleFor('code', 'Testing')).toBe('qa-reviewer');
@@ -126,7 +135,23 @@ describe('stage matrix', () => {
     expect(stageEvidence('code', 'To do', 'On-going')).toEqual([]);
   });
 
-  it('declares only handoffs the allowlist permits (drift test, reads the config)', () => {
+  it('derives every handoff pair from the matrix and the allowlist permits each direction', () => {
+    const implementers = [...new Set(Object.values(IMPLEMENTING_ROLES))];
+    expect(implementers).toEqual(
+      expect.arrayContaining(['developer', 'product-architect', 'devops-maintainer']),
+    );
+
+    const pairs = handoffPairs();
+    for (const implementer of implementers) {
+      // Both directions for every derived implementer, with QA and the scrum-master.
+      for (const counterpart of ['qa-reviewer', 'scrum-master'] as const) {
+        expect(pairs, `${implementer} -> ${counterpart}`).toContainEqual([implementer, counterpart]);
+        expect(pairs, `${counterpart} -> ${implementer}`).toContainEqual([counterpart, implementer]);
+      }
+    }
+    // QA owns Ready for testing/Testing; the unschedule to To do must be able to prompt the scrum-master.
+    expect(pairs).toContainEqual(['qa-reviewer', 'scrum-master']);
+
     const root = join(process.cwd(), 'config');
     // The live file is machine-local and gitignored; a fresh checkout has the example.
     const file = [
@@ -142,8 +167,9 @@ describe('stage matrix', () => {
     });
     expect(file).toBeDefined();
     const allowlist = JSON.parse(readFileSync(file!, 'utf8')) as Record<string, string[]>;
-    for (const [from, to] of HANDOFF_PAIRS) {
-      expect(allowlist[from] ?? []).toContain(to);
+    // No hand-declared pair list: iterate the derived set against the policy.
+    for (const [from, to] of pairs) {
+      expect(allowlist[from] ?? [], `${from} -> ${to}`).toContain(to);
     }
   });
 

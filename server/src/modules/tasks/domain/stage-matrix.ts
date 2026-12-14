@@ -11,7 +11,16 @@ import { STATUSES, statusIndex, type Status } from './statuses.js';
 export type ProfileName = 'code' | 'docs' | 'ops';
 
 /** The owning role a stage names; null where the stage has no single owner. */
-export type StageRole = 'scrum-master' | 'developer' | 'qa-reviewer' | 'product-architect' | null;
+export type StageRole =
+  | 'scrum-master'
+  | 'developer'
+  | 'qa-reviewer'
+  | 'product-architect'
+  | 'devops-maintainer'
+  | null;
+
+/** A role that can hold a stage (the non-null half of StageRole). */
+export type Role = Exclude<StageRole, null>;
 
 /** What a transition must leave behind (spec 6). */
 export type EvidenceKind =
@@ -41,12 +50,13 @@ export const PROFILES: Readonly<Record<string, ProfileName>> = {
  *  Until then docs/planning tasks walk Ready for testing and Testing too. */
 export const TASK_PROFILE_PENDING_T6: ProfileName = 'code';
 
-/** The message directions the workflow relies on (implementer <-> QA). The drift
- *  test reads these against config/peer-to-peer-allowlist.json. */
-export const HANDOFF_PAIRS: ReadonlyArray<readonly [string, string]> = [
-  ['developer', 'qa-reviewer'],
-  ['qa-reviewer', 'developer'],
-];
+/** The role that implements each profile (spec 6). The drift test derives every
+ *  handoff direction from this table; no hand-declared pair list is allowed. */
+export const IMPLEMENTING_ROLES: Readonly<Record<ProfileName, Role>> = {
+  code: 'developer',
+  docs: 'product-architect',
+  ops: 'devops-maintainer',
+};
 
 /** null for an unknown type: the caller refuses, never guesses a profile. */
 export function profileFor(type: string): ProfileName | null {
@@ -190,6 +200,38 @@ export function stageEvidence(
   to: Status,
 ): readonly EvidenceKind[] {
   return transitionOf(profile, from, to)?.evidence ?? [];
+}
+
+/** The role that holds a stage while the item is there, for message handoffs.
+ *  For approval is unowned (spec 5) but read by QA, so it is the QA handoff
+ *  target; Done keeps no new owner. */
+function stageHolder(profile: ProfileName, status: Status): Role | null {
+  if (status === 'On-going') return IMPLEMENTING_ROLES[profile];
+  if (status === 'For approval') return 'qa-reviewer';
+  return ownerRoleFor(profile, status);
+}
+
+/** Every role-to-role handoff the MATRIX implies, derived from the implementing
+ *  role per profile and the declared transitions (never a pair list). */
+export function handoffPairs(): ReadonlyArray<readonly [Role, Role]> {
+  const pairs: Array<readonly [Role, Role]> = [];
+  const seen = new Set<string>();
+  const add = (from: Role | null, to: Role | null): void => {
+    if (from === null || to === null || from === to) return;
+    const key = `${from}|${to}`;
+    if (seen.has(key)) return;
+    seen.add(key);
+    pairs.push([from, to]);
+  };
+  for (const profile of Object.keys(IMPLEMENTING_ROLES) as ProfileName[]) {
+    for (const transition of TRANSITIONS[profile]) {
+      add(
+        stageHolder(profile, transition.from),
+        transition.ownerRole ?? stageHolder(profile, transition.to),
+      );
+    }
+  }
+  return pairs;
 }
 
 export interface StageTableEntry {
