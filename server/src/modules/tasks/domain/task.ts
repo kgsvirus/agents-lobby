@@ -1,5 +1,8 @@
 import type { Status } from './statuses.js';
 
+/** Task fields whose change bumps the revision and stales an approval (T2). */
+export const BUMP_FIELDS = ['title', 'description', 'implementation_ref'] as const;
+
 /** The backlog item a task is linked to, with the sprint that currently
  *  schedules it (an open membership), when any. */
 export interface TaskBacklogLink {

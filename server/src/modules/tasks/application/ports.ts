@@ -51,7 +51,8 @@ export interface TaskStore {
   /** Matching tasks, created_at ascending. */
   list(filter: TaskFilter): TaskRecord[];
   counts(): TaskCounts;
-  /** One UPDATE: the provided fields, revision + 1, the derived norm, updated_at. */
+  /** One UPDATE: the provided fields, revision + 1 only when a bump field
+   *  actually changed, the derived norm, updated_at. */
   update(id: number, patch: TaskPatch): void;
   /** Sets status plus updated_at. */
   move(id: number, status: Status): void;
@@ -59,8 +60,8 @@ export interface TaskStore {
   claim(id: number, assignee: string): boolean;
   /**
    * ACM handoff: moves an assignment only while the task still belongs to
-   * `fromAssignee` and is not Done. Revision + 1 and the derived norm keep the
-   * T18 invariant. False = the owner changed (or the task closed) first.
+   * `fromAssignee` and is not Done. Ownership is not a bump field, so the
+   * revision stays put. False = the owner changed (or the task closed) first.
    */
   transfer(id: number, fromAssignee: string, toAssignee: string): boolean;
   dependenciesOf(taskId: number): DependencyRow[];

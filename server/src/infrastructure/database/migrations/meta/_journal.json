@@ -148,6 +148,13 @@
       "when": 1797140706225,
       "tag": "0020_drop_t11_retro_action_delete",
       "breakpoints": true
+    },
+    {
+      "idx": 21,
+      "version": "6",
+      "when": 1797244800000,
+      "tag": "0021_t18_artifact_bump_set",
+      "breakpoints": true
     }
   ]
 }

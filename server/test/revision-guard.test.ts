@@ -1,6 +1,7 @@
-// Revision invariant (0016/T18): every bump-matrix field bumps revision in the
-// same UPDATE; a no-op or a status-only move does not; direct SQL cannot
-// under-bump or spuriously bump. Real SQLite, persisted rows.
+// Revision invariant (0016/T18, narrowed in 0021): every artifact bump-matrix
+// field bumps revision in the same UPDATE; ownership, phase and other
+// non-artifact edits do not; a no-op or a status-only move does not; direct SQL
+// cannot under-bump or spuriously bump. Real SQLite, persisted rows.
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import Database from 'better-sqlite3';
@@ -71,7 +72,7 @@ function raw(config: AppConfig): Database.Database {
 }
 
 describe('revision matrix (service path)', () => {
-  it('bumps revision and invalidates the old approval for every matrix field', async () => {
+  it('bumps revision and stales an approval for artifact fields; non-artifact edits do neither', async () => {
     const { app } = await setupApp();
     try {
       await app.ready();
@@ -81,28 +82,29 @@ describe('revision matrix (service path)', () => {
       const tags = (await app.inject({ method: 'GET', url: '/api/settings/tags', headers: auth('tok-human') })).json() as Array<{
         id: number;
       }>;
-      const cases: Array<[string, Record<string, unknown>]> = [
-        ['title', { title: 'renamed' }],
-        ['description', { description: 'detail' }],
-        ['assignee', { assignee: 'dev' }],
-        ['tag_id', { tag_id: tags[0]!.id }],
-        ['phase', { phase: 2 }],
-        ['backlog_item_id', { backlog_item_id: item.id }],
-        ['implementation_ref', { implementation_ref: 'REF-B' }],
+      const cases: Array<[string, Record<string, unknown>, boolean]> = [
+        ['title', { title: 'renamed' }, true],
+        ['description', { description: 'detail' }, true],
+        ['implementation_ref', { implementation_ref: 'REF-B' }, true],
+        ['assignee', { assignee: 'dev' }, false],
+        ['tag_id', { tag_id: tags[0]!.id }, false],
+        ['phase', { phase: 2 }, false],
+        ['backlog_item_id', { backlog_item_id: item.id }, false],
       ];
-      for (const [field, payload] of cases) {
+      for (const [field, payload, artifact] of cases) {
         const task = await createTask(app);
         expect((await approve(app, task.id)).statusCode).toBe(200);
         const patched = await patch(app, `/api/tasks/${task.id}`, payload);
         expect(patched.statusCode, field).toBe(200);
-        expect(patched.json().revision, field).toBe(2);
+        expect(patched.json().revision, field).toBe(artifact ? 2 : 1);
         if (field === 'implementation_ref') {
           expect(patched.json().implementation_ref_norm).toBe('REF-B');
         }
-        // The rev-1 approval must not satisfy the rev-2 pair.
+        expect(patched.json().approval.decision, field).toBe(artifact ? null : 'approved');
+        // The rev-1 approval satisfies the pair only when nothing bumped it.
         const done = await move(app, task.id, 'Done', 'To do');
-        expect(done.statusCode, field).toBe(409);
-        expect(done.json().error.code, field).toBe('approval_stale');
+        expect(done.statusCode, field).toBe(artifact ? 409 : 200);
+        if (artifact) expect(done.json().error.code, field).toBe('approval_stale');
       }
     } finally {
       await app.close();

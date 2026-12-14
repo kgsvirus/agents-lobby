@@ -138,13 +138,13 @@ describe('migration 0014 - task to backlog integration', () => {
     expect(() => db.prepare('UPDATE tasks SET backlog_item_id = 2 WHERE id = ?').run(taskId)).toThrow();
     // Moving a linked task to another project aborts.
     expect(() => db.prepare('UPDATE tasks SET project_id = 2 WHERE id = ?').run(taskId)).toThrow();
-    // Same-project unlink and relink succeed (each is a real matrix change, with
-    // the paired revision bump required by the later T18 invariant).
+    // Same-project unlink and relink succeed: backlog_item_id is not an
+    // artifact bump field, so no revision change is involved.
     expect(() =>
-      db.prepare('UPDATE tasks SET backlog_item_id = NULL, revision = revision + 1 WHERE id = ?').run(taskId),
+      db.prepare('UPDATE tasks SET backlog_item_id = NULL WHERE id = ?').run(taskId),
     ).not.toThrow();
     expect(() =>
-      db.prepare('UPDATE tasks SET backlog_item_id = 1, revision = revision + 1 WHERE id = ?').run(taskId),
+      db.prepare('UPDATE tasks SET backlog_item_id = 1 WHERE id = ?').run(taskId),
     ).not.toThrow();
     // A second same-project task may link to the same item (many tasks per item).
     expect(() =>

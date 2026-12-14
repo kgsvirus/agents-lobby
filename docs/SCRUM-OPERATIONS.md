@@ -51,9 +51,9 @@ unless `sort=newest|oldest` asks for `created_at`; that order pages on the
 
 **Task [code]:** To do -> On-going -> Ready for testing -> Testing -> For
 approval -> Done. Every move carries `expected_status` and a forward move
-requires every dependency gate. Editing a bump-matrix field (title, description, assignee, tag,
-phase, backlog item, implementation_ref) increments the revision; status-only
-moves do not.
+requires every dependency gate. Editing a bump-matrix field (title, description,
+implementation_ref) increments the revision; ownership and phase changes and
+status-only moves do not.
 
 ## 3. Definition of Ready
 

@@ -152,10 +152,12 @@ other field needs `update` again, so nothing else is reachable through that path
 An unknown field is refused rather than ignored. One `task.updated` event per
 changed field (`assigned` for the assignee).
 
-**Every edit that changes a bump-matrix field** (title, description, assignee,
-tag, phase, backlog link, `implementation_ref`) **increments `revision`** and
-invalidates any approval recorded for the old revision. A status-only move
-does not bump it. The database enforces the increment.
+**Every edit that changes a bump-matrix field** (`title`, `description`,
+`implementation_ref`) **increments `revision`** and invalidates any approval
+recorded for the old revision. Ownership and phase changes do not bump the
+revision and do not invalidate an approval. A status-only move does not bump
+it. The database enforces the increment and refuses a bump with no artifact
+change.
 
 ### Move
 
@@ -193,8 +195,9 @@ POST /api/tasks/:id/claim          (no body)
 
 Revision, no body. A developer may claim an **unassigned, non-Done** task in its
 **own** project, atomically: the assignee becomes the caller, the status becomes
-`On-going`, the revision is incremented and an `assigned` event is written - all
-in one conditional UPDATE and transaction. Refusals: `403 missing_capability`
+`On-going` and an `assigned` event is written - all in one conditional UPDATE
+and transaction. Ownership is not a bump field, so the revision (and any
+approval) is untouched. Refusals: `403 missing_capability`
 (no `claim`), `403 project_forbidden`, `409 task_already_assigned` (already
 owned), `409 task_terminal` (Done). No cross-project claim, and claim grants no
 assignment or handoff authority.
@@ -427,9 +430,10 @@ GET  /api/coordination/portfolio
 - **Handoff** - a pending request to another agent in the same project. The
   current assignee may request one without `assign`; otherwise the caller needs
   `assign` + membership. Only the target accepts, atomically fenced on the
-  current owner (assignee change, revision + 1, so an approval bound to the old
-  pair goes stale); only the target declines. No co-ownership. A pending handoff
-  sends no prompt - it is discovered by reading the board (pull-based, OD-3).
+  current assignee (assignee change only; ownership does not bump the
+  revision, so an approval stays valid); only the target declines. No
+  co-ownership. A pending handoff sends no prompt - it is discovered by reading
+  the board (pull-based, OD-3).
 - **Blockers** - raising needs `comment` + membership and writes a `blocked` task
   event; resolving needs `resolution` and one of the raiser, assignee,
   coordinator, scrum-master, boss or human. Blockers are project-scoped rows.

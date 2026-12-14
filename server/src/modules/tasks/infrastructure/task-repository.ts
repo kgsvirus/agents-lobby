@@ -5,15 +5,16 @@
 import type Database from 'better-sqlite3';
 import type { Capability } from '../domain/capabilities.js';
 import { STATUSES, type Status } from '../domain/statuses.js';
-import type {
-  DependencyRow,
-  NewTask,
-  NewTaskEvent,
-  Tag,
-  TaskBacklogLink,
-  TaskEventRecord,
-  TaskFilter,
-  TaskRecord,
+import {
+  BUMP_FIELDS,
+  type DependencyRow,
+  type NewTask,
+  type NewTaskEvent,
+  type Tag,
+  type TaskBacklogLink,
+  type TaskEventRecord,
+  type TaskFilter,
+  type TaskRecord,
 } from '../domain/task.js';
 import type { DependentTask, TaskCounts, TaskPatch, TaskStore } from '../application/ports.js';
 
@@ -171,16 +172,16 @@ export class TaskRepository implements TaskStore {
     );
     this.#moveStmt = db.prepare('UPDATE tasks SET status = ?, updated_at = ? WHERE id = ?');
     // OD-1: the conditional WHERE is the whole concurrency story - only the
-    // first claimer sees assignee IS NULL, and the bump keeps T18 satisfied.
+    // first claimer sees assignee IS NULL. Ownership does not bump revision.
     this.#claimStmt = db.prepare(
-      `UPDATE tasks SET assignee = ?, status = 'On-going', revision = revision + 1,
+      `UPDATE tasks SET assignee = ?, status = 'On-going',
          implementation_ref_norm = coalesce(implementation_ref, ''), updated_at = ?
        WHERE id = ? AND assignee IS NULL AND status <> 'Done'`,
     );
     // ACM handoff: the conditional WHERE is the stale-owner fence. The task
     // event and the handoff row are written in the same bus transaction.
     this.#transferStmt = db.prepare(
-      `UPDATE tasks SET assignee = ?, revision = revision + 1,
+      `UPDATE tasks SET assignee = ?,
          implementation_ref_norm = coalesce(implementation_ref, ''), updated_at = ?
        WHERE id = ? AND assignee = ? AND status <> 'Done'`,
     );
@@ -327,9 +328,18 @@ export class TaskRepository implements TaskStore {
     return (this.#projectCountStmt.get(project) as { n: number }).n;
   }
 
-  /** One UPDATE for the whole patch: the changed matrix columns, the revision
-   *  increment and the derived norm commit together (T18 enforces the pairing). */
+  /** One UPDATE for the whole patch: the changed columns and the derived norm
+   *  commit together, and revision + 1 only when a BUMP_FIELD actually changed
+   *  (T18 enforces the pairing). */
   update(id: number, patch: TaskPatch): void {
+    const current = this.findById(id);
+    const bumps =
+      current !== null &&
+      BUMP_FIELDS.some((field) => {
+        const key = field === 'implementation_ref' ? 'implementationRef' : field;
+        const next = patch[key];
+        return next !== undefined && next !== current[key];
+      });
     const sets: string[] = [];
     const params: unknown[] = [];
     if (patch.title !== undefined) {
@@ -366,7 +376,7 @@ export class TaskRepository implements TaskStore {
       sets.push("implementation_ref_norm = coalesce(implementation_ref, '')");
     }
     if (sets.length === 0) return;
-    sets.push('revision = revision + 1');
+    if (bumps) sets.push('revision = revision + 1');
     sets.push('updated_at = ?');
     params.push(now(), id);
     this.#db.prepare(`UPDATE tasks SET ${sets.join(', ')} WHERE id = ?`).run(...params);

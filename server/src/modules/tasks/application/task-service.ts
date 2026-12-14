@@ -16,6 +16,8 @@ import type { TaskBacklogLink, TaskEventRecord, TaskFilter, TaskRecord, Tag } fr
 import type { TaskApprovalGate, TaskCounts, TaskPatch, TaskStore } from './ports.js';
 import { capabilitiesOf, requireCapability, requireHuman, requireProjectAccess, type Caller } from './caller.js';
 
+export { BUMP_FIELDS } from '../domain/task.js';
+
 /** Roles are persisted as-is, so only a safe slug is accepted: the pattern
  *  rejects __proto__, and Object.hasOwn rejects prototype keys such as
  *  constructor that the pattern would otherwise allow. */
@@ -521,7 +523,8 @@ export class TaskService {
     if (changes.length === 0) return this.#toListItem(task, this.#tagsById());
 
     this.#bus.transaction((persist) => {
-      // The single UPDATE carries the changes, revision + 1 and the norm.
+      // The single UPDATE carries the changes, the norm and (for an artifact
+      // field) revision + 1.
       this.#store.update(id, applied);
       for (const change of changes) {
         this.#store.insertEvent({
@@ -566,8 +569,8 @@ export class TaskService {
    * OD-1: a developer claims an unassigned task in its own registered project.
    * The authorisation is a capability (`claim`, seeded for developers only) plus
    * the membership gate; the store's conditional UPDATE is what makes the claim
-   * atomic, and the revision bump plus the task event keep it auditable and
-   * stale any approval bound to the previous revision.
+   * atomic, and the task event keeps it auditable. Ownership is not an artifact
+   * field, so the revision and any approval stay untouched.
    */
   async claimTask(caller: Caller, id: number): Promise<TaskListItem> {
     this.#require(caller, 'claim');

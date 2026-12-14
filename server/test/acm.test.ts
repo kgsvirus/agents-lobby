@@ -747,7 +747,7 @@ describe('ACM delivery and ack', () => {
 });
 
 describe('ACM handoffs', () => {
-  it('creates a pending handoff without changing the assignee, then accepts atomically with revision and event evidence', async () => {
+  it('creates a pending handoff without changing the assignee, then accepts atomically with event evidence and no revision bump', async () => {
     const { app, config } = await setupApp();
     try {
       await app.ready();
@@ -774,7 +774,7 @@ describe('ACM handoffs', () => {
         task: { id: number; assignee: string; revision: number };
       };
       expect(acceptedBody.handoff).toMatchObject({ state: 'accepted', resolvedBy: 'sm' });
-      expect(acceptedBody.task).toMatchObject({ id, assignee: 'sm', revision: 2 });
+      expect(acceptedBody.task).toMatchObject({ id, assignee: 'sm', revision: 1 });
 
       const detail = await app.inject({
         method: 'GET',
@@ -792,7 +792,7 @@ describe('ACM handoffs', () => {
       const db = rows(config);
       expect(db.prepare('SELECT assignee, revision FROM tasks WHERE id = ?').get(id)).toEqual({
         assignee: 'sm',
-        revision: 2,
+        revision: 1,
       });
       db.close();
     } finally {
@@ -954,7 +954,7 @@ describe('ACM handoffs', () => {
     }
   });
 
-  it('acceptance transfers ownership with revision + 1 and stales an approval bound to the old pair', async () => {
+  it('acceptance transfers ownership without bumping the revision or staling an approval', async () => {
     const { app, config } = await setupApp();
     try {
       await app.ready();
@@ -981,22 +981,22 @@ describe('ACM handoffs', () => {
         headers: auth('tok-sm'),
       });
       expect(accepted.statusCode).toBe(200);
-      expect(accepted.json().task).toMatchObject({ id, assignee: 'sm', revision: 2 });
+      expect(accepted.json().task).toMatchObject({ id, assignee: 'sm', revision: 1 });
 
-      // The approval was bound to (dev, revision 1): the Done gate now refuses it.
+      // Ownership is not a bump field: the rev-1 approval still covers the pair.
       const done = await app.inject({
         method: 'POST',
         url: `/api/tasks/${id}/move`,
         headers: auth('tok-human'),
         payload: { to_status: 'Done', expected_status: 'To do' },
       });
-      expect(done.statusCode).toBe(409);
-      expect(done.json().error.code).toBe('approval_stale');
+      expect(done.statusCode).toBe(200);
+      expect(done.json().revision).toBe(1);
 
       const db = rows(config);
       expect(db.prepare('SELECT assignee, revision FROM tasks WHERE id = ?').get(id)).toEqual({
         assignee: 'sm',
-        revision: 2,
+        revision: 1,
       });
       db.close();
     } finally {

@@ -1,6 +1,7 @@
 // OD-1: scoped developer self-claim. A developer may claim an unassigned task
-// in its own registered project; the claim is atomic, revision-bound and
-// auditable. Nothing else gains the capability.
+// in its own registered project; the claim is atomic and auditable. Ownership
+// is not a bump field, so the revision is untouched. Nothing else gains the
+// capability.
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
@@ -85,7 +86,7 @@ const detail = async (
 ) => (await app.inject({ method: 'GET', url: `/api/tasks/${id}`, headers: auth('tok-human') })).json();
 
 describe('OD-1 scoped self-claim', () => {
-  it('lets a developer claim an unassigned task in its own project with revision and event evidence', async () => {
+  it('lets a developer claim an unassigned task in its own project with event evidence and no revision bump', async () => {
     const { app } = await setupApp();
     const id = await createTask(app);
 
@@ -93,7 +94,7 @@ describe('OD-1 scoped self-claim', () => {
     expect(res.statusCode).toBe(200);
     expect(res.json().assignee).toBe('dev');
     expect(res.json().status).toBe('On-going');
-    expect(res.json().revision).toBe(2);
+    expect(res.json().revision).toBe(1);
 
     const body = await detail(app, id);
     expect(body.status).toBe('On-going');
@@ -121,7 +122,7 @@ describe('OD-1 scoped self-claim', () => {
     const body = await detail(app, id);
     expect(body.assignee).toBe('dev');
     expect(body.status).toBe('On-going');
-    expect(body.revision).toBe(2);
+    expect(body.revision).toBe(1);
     // Nothing moved: same events, same status.
     expect(body.events).toEqual(before.events);
   });
@@ -158,7 +159,7 @@ describe('OD-1 scoped self-claim', () => {
 
     const body = await detail(app, id);
     expect(['dev', 'devb']).toContain(body.assignee);
-    expect(body.revision).toBe(2);
+    expect(body.revision).toBe(1);
   });
 
   it('refuses a claim on a Done task', async () => {    const { app } = await setupApp();
@@ -213,7 +214,7 @@ describe('OD-1 scoped self-claim', () => {
     expect(storeA.claim(task.id, 'dev')).toBe(true);
     expect(storeB.claim(task.id, 'devb')).toBe(false);
     expect(storeB.findById(task.id)?.assignee).toBe('dev');
-    expect(storeB.findById(task.id)?.revision).toBe(2);
+    expect(storeB.findById(task.id)?.revision).toBe(1);
     sqliteA.close();
     sqliteB.close();
   });
