@@ -4,7 +4,8 @@
 // dependency validation, the unique external_ref mapping and the transaction
 // that commits the task row, its task_events rows and its bus event together.
 // The store only moves rows; the routes only parse and delegate.
-import type { EventBus } from '../../../infrastructure/events/bus.js';
+import type { BusEventType, EventBus } from '../../../infrastructure/events/bus.js';
+import type { LobbyEventMap } from '../../../shared/types/events.js';
 import { AppError } from '../../../shared/errors/index.js';
 import { CAPABILITIES, type Capability } from '../domain/capabilities.js';
 import { createsCycle, gateSatisfied, isForwardMove, unsatisfiedGates } from '../domain/gates.js';
@@ -27,6 +28,11 @@ export { BUMP_FIELDS } from '../domain/task.js';
 /** Roles are persisted as-is, so only a safe slug is accepted: the pattern
  *  rejects __proto__, and Object.hasOwn rejects prototype keys such as
  *  constructor that the pattern would otherwise allow. */
+export type TaskPersist = <K extends BusEventType>(
+  type: K,
+  payload: LobbyEventMap[K],
+) => unknown;
+
 const ROLE_PATTERN = /^[a-z0-9][a-z0-9-]{0,39}$/;
 /** Statuses a task must not jump to straight out of To do (#27). */
 const SKIPS_START: ReadonlySet<Status> = new Set<Status>([
@@ -141,6 +147,8 @@ export interface TaskServiceDeps {
   readonly listAgentRoles: () => string[];
   /** The agent holding `role` in `project`, or null when there is none. */
   readonly agentByRole: (project: string, role: string) => string | null;
+  /** T4: whether the pair has a pass verdict (Testing -> For approval gate). */
+  readonly hasPassVerdict?: (taskId: number, revision: number, implementationRefNorm: string) => boolean;
 }
 
 export class TaskService {
@@ -150,6 +158,7 @@ export class TaskService {
   readonly #listProjects: () => Promise<ReadonlyArray<{ id: number; name: string }>>;
   readonly #listAgentRoles: () => string[];
   readonly #agentByRole: (project: string, role: string) => string | null;
+  readonly #hasPassVerdict: (taskId: number, revision: number, implementationRefNorm: string) => boolean;
 
   constructor(deps: TaskServiceDeps) {
     this.#store = deps.store;
@@ -158,6 +167,7 @@ export class TaskService {
     this.#listProjects = deps.listProjects;
     this.#listAgentRoles = deps.listAgentRoles;
     this.#agentByRole = deps.agentByRole;
+    this.#hasPassVerdict = deps.hasPassVerdict ?? (() => false);
   }
 
   async listTasks(caller: Caller, filter: TaskFilter): Promise<TaskListItem[]> {
@@ -391,71 +401,106 @@ export class TaskService {
     }
 
     this.#bus.transaction((persist) => {
-      // Re-read inside the IMMEDIATE transaction: the gate decision must match
-      // the task state and approval pair at write time, not the pre-read.
-      const current = this.#store.findById(id);
-      if (current === null) {
-        throw new AppError(404, 'task_not_found', `task ${id} not found`);
-      }
-      if (current.status !== expected) {
-        throw new AppError(409, 'status_conflict', 'the task is no longer at the expected status', {
-          status: current.status,
-        });
-      }
-      // The same rules again inside the transaction: a race cannot skip them.
-      this.#assertStarted(current.status, to);
-      this.#assertStage(current.phase, current.status, to);
-      if (isForwardMove(current.status, to)) {
-        const blockers = unsatisfiedGates(this.#store.dependenciesOf(id));
-        if (blockers.length > 0) {
-          throw new AppError(
-            409,
-            'blocked_by_dependency',
-            'an unsatisfied dependency gate blocks this move',
-            {
-              blockers: blockers.map((dep) => ({
-                task_id: dep.dependsOnTaskId,
-                status: dep.parentStatus,
-                gate_status: dep.gateStatus,
-              })),
-            },
-          );
-        }
-        if (to === 'Done') this.#assertApproval(current);
-      }
-      const note = handoffNote?.trim() ?? null;
-      const nextAssignee = this.#nextAssignee(current, to);
-      const phase = nextPhase(TASK_PROFILE_PENDING_T6, current.status, to) ?? current.phase;
-      if (nextAssignee !== current.assignee && (note === null || note.length === 0)) {
-        throw new AppError(
-          409,
-          'handoff_note_required',
-          'this stage transition changes the owner, so it needs a handoff note',
-        );
-      }
-      this.#store.move(id, to, { assignee: nextAssignee, phase, note });
-      this.#store.insertEvent({
-        taskId: id,
-        actor: caller.name,
-        actorKind: caller.kind,
-        kind: 'moved',
-        oldValue: current.status,
-        newValue: to,
-      });
-      this.#store.insertEvent({
-        taskId: id,
-        actor: caller.name,
-        actorKind: caller.kind,
-        kind: 'handed_off',
-        field: 'assignee',
-        oldValue: current.assignee,
-        newValue: nextAssignee,
-        body: note,
-      });
-      persist('task.moved', { taskId: id, from: current.status, to, actor: caller.name });
+      this.#applyMove(persist, caller, id, to, expected, handoffNote);
     });
 
     return this.#toListItem(this.#store.findById(id)!, this.#tagsById());
+  }
+
+  /** T4: the same move inside a caller-owned transaction (the fail verdict's
+   *  rejection writes verdict + approval + move in one act). */
+  moveTaskInTransaction(
+    persist: TaskPersist,
+    caller: Caller,
+    id: number,
+    to: Status,
+    expected: Status,
+    handoffNote?: string | null,
+  ): void {
+    this.#applyMove(persist, caller, id, to, expected, handoffNote);
+  }
+
+  #applyMove(
+    persist: TaskPersist,
+    caller: Caller,
+    id: number,
+    to: Status,
+    expected: Status,
+    handoffNote?: string | null,
+  ): void {
+    // Re-read inside the IMMEDIATE transaction: the gate decision must match
+    // the task state and approval pair at write time, not the pre-read.
+    const current = this.#store.findById(id);
+    if (current === null) {
+      throw new AppError(404, 'task_not_found', `task ${id} not found`);
+    }
+    if (current.status !== expected) {
+      throw new AppError(409, 'status_conflict', 'the task is no longer at the expected status', {
+        status: current.status,
+      });
+    }
+    // The same rules again inside the transaction: a race cannot skip them.
+    this.#assertStarted(current.status, to);
+    this.#assertStage(current.phase, current.status, to);
+    if (
+      current.status === 'Testing' &&
+      to === 'For approval' &&
+      !this.#hasPassVerdict(current.id, current.revision, current.implementationRefNorm)
+    ) {
+      throw new AppError(
+        409,
+        'verdict_required',
+        'a pass verdict for the current pair is required before For approval',
+      );
+    }
+    if (isForwardMove(current.status, to)) {
+      const blockers = unsatisfiedGates(this.#store.dependenciesOf(id));
+      if (blockers.length > 0) {
+        throw new AppError(
+          409,
+          'blocked_by_dependency',
+          'an unsatisfied dependency gate blocks this move',
+          {
+            blockers: blockers.map((dep) => ({
+              task_id: dep.dependsOnTaskId,
+              status: dep.parentStatus,
+              gate_status: dep.gateStatus,
+            })),
+          },
+        );
+      }
+      if (to === 'Done') this.#assertApproval(current);
+    }
+    const note = handoffNote?.trim() ?? null;
+    const nextAssignee = this.#nextAssignee(current, to);
+    const phase = nextPhase(TASK_PROFILE_PENDING_T6, current.status, to) ?? current.phase;
+    if (nextAssignee !== current.assignee && (note === null || note.length === 0)) {
+      throw new AppError(
+        409,
+        'handoff_note_required',
+        'this stage transition changes the owner, so it needs a handoff note',
+      );
+    }
+    this.#store.move(id, to, { assignee: nextAssignee, phase, note });
+    this.#store.insertEvent({
+      taskId: id,
+      actor: caller.name,
+      actorKind: caller.kind,
+      kind: 'moved',
+      oldValue: current.status,
+      newValue: to,
+    });
+    this.#store.insertEvent({
+      taskId: id,
+      actor: caller.name,
+      actorKind: caller.kind,
+      kind: 'handed_off',
+      field: 'assignee',
+      oldValue: current.assignee,
+      newValue: nextAssignee,
+      body: note,
+    });
+    persist('task.moved', { taskId: id, from: current.status, to, actor: caller.name });
   }
 
   /** Accepts title, description, assignee, tag_id and phase (status is not
@@ -913,7 +958,7 @@ export class TaskService {
       return this.#agentByRole(task.project, role) ?? task.assignee;
     }
     if (to === 'For approval') return null;
-    if (to === 'On-going' && task.status === 'For approval') {
+    if (to === 'On-going' && (task.status === 'For approval' || task.status === 'Testing')) {
       return this.#lastOnGoingOwner(task.id);
     }
     return task.assignee;

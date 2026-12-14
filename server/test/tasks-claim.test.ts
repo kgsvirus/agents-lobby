@@ -10,7 +10,7 @@ import { openDatabase, runMigrations, migrationsFolder } from '../src/infrastruc
 import { seedTaskDefaults } from '../src/modules/tasks/infrastructure/seed.js';
 import { TaskRepository } from '../src/modules/tasks/infrastructure/task-repository.js';
 import { fakeOpenCode } from './chat-fakes.js';
-import { makeConfig, registerProject, tempDir } from './helpers.js';
+import { issuePassVerdict, makeConfig, registerProject, tempDir } from './helpers.js';
 
 const REGISTRY = {
   serverUrl: 'http://localhost:4096',
@@ -177,7 +177,7 @@ describe('OD-1 scoped self-claim', () => {
       method: 'POST',
       url: `/api/tasks/${id}/approvals`,
       headers: auth('tok-boss'),
-      payload: { decision: 'approved' },
+      payload: { decision: 'approved', verdict_id: await issuePassVerdict(app, id) },
     });
     expect([200, 201]).toContain(approved.statusCode);
     const moved = await app.inject({

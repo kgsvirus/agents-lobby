@@ -534,6 +534,43 @@ export const sprintItems = sqliteTable(
   ],
 );
 
+// 0023 (Workflow 1:1 T4): append-only pass/fail verdicts bound to a task pair.
+export const taskVerdicts = sqliteTable(
+  'task_verdicts',
+  {
+    id: integer('id').primaryKey({ autoIncrement: true }),
+    taskId: integer('task_id')
+      .notNull()
+      .references(() => tasks.id, { onDelete: 'restrict' }),
+    revision: integer('revision').notNull(),
+    implementationRef: text('implementation_ref'),
+    implementationRefNorm: text('implementation_ref_norm').notNull().default(''),
+    decision: text('decision').notNull(),
+    criteriaJson: text('criteria_json').notNull(),
+    notes: text('notes'),
+    actor: text('actor').notNull(),
+    actorKind: text('actor_kind').notNull(),
+    ts: text('ts').notNull(),
+  },
+  (table) => [
+    uniqueIndex('uq_verdict_pair_decision').on(
+      table.taskId,
+      table.revision,
+      table.implementationRefNorm,
+      table.decision,
+    ),
+    check('chk_verdict_decision', sql`${table.decision} IN ('pass','fail')`),
+    check(
+      'chk_verdict_ref_norm',
+      sql`${table.implementationRefNorm} = coalesce(${table.implementationRef}, '')`,
+    ),
+    check(
+      'chk_verdict_ref_nonempty',
+      sql`${table.implementationRef} IS NULL OR length(trim(${table.implementationRef})) > 0`,
+    ),
+  ],
+);
+
 // 0015: revision-bound approvals. The two composite foreign keys between
 // task_approvals and task_bypass_authorizations are hand-authored in the
 // migration (drizzle's foreignKey builder cannot express the circular pair);
@@ -557,6 +594,10 @@ export const taskApprovals = sqliteTable(
       (): AnySQLiteColumn => taskApprovals.id,
       { onDelete: 'restrict' },
     ),
+    // 0023 (Workflow 1:1 T4): the cited verdict, null for bypass/legacy rows.
+    verdictId: integer('verdict_id').references(() => taskVerdicts.id, {
+      onDelete: 'restrict',
+    }),
     actor: text('actor').notNull(),
     actorKind: text('actor_kind').notNull(),
     body: text('body'),

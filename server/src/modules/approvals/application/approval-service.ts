@@ -21,7 +21,7 @@ import {
   type AuthorizationView,
   type BypassKind,
 } from '../domain/approval.js';
-import type { ApprovalStore } from './ports.js';
+import type { ApprovalStore, ApprovalVerdicts } from './ports.js';
 
 const TTL_DEFAULT_HOURS = 24;
 const TTL_MAX_HOURS = 168;
@@ -29,6 +29,7 @@ const TTL_MAX_HOURS = 168;
 export interface ApprovalServiceDeps {
   readonly store: ApprovalStore;
   readonly isBoss: (name: string) => boolean;
+  readonly verdicts?: ApprovalVerdicts;
 }
 
 export interface CreateAuthorizationInput {
@@ -54,10 +55,15 @@ export interface ApprovalListView {
 export class ApprovalService {
   readonly #store: ApprovalStore;
   readonly #isBoss: (name: string) => boolean;
+  readonly #verdicts: ApprovalVerdicts;
 
   constructor(deps: ApprovalServiceDeps) {
     this.#store = deps.store;
     this.#isBoss = deps.isBoss;
+    this.#verdicts = deps.verdicts ?? {
+      findById: () => null,
+      hasFailedVerdict: () => false,
+    };
   }
 
   async list(caller: Caller, taskId: number): Promise<ApprovalListView> {
@@ -88,6 +94,7 @@ export class ApprovalService {
     taskId: number,
     decision: 'approved' | 'rejected',
     body?: string | null,
+    verdictId?: number,
   ): Promise<ApprovalRecord> {
     this.#require(caller, 'approve');
     const task = this.#taskOr404(taskId);
@@ -104,11 +111,53 @@ export class ApprovalService {
           current.revision,
           current.implementationRefNorm,
         );
-        // A redundant approved decision is refused; a rejection is always
-        // allowed because it is how a settled pair becomes unsettled again
-        // (append-only, latest by id decides).
-        if (decision === 'approved' && latest !== null && satisfiesGate(latest.decision)) {
-          throw new AppError(409, 'approval_exists', 'the current pair is already settled');
+        if (decision === 'approved') {
+          if (latest !== null && satisfiesGate(latest.decision)) {
+            throw new AppError(409, 'approval_exists', 'the current pair is already settled');
+          }
+          if (latest !== null && latest.decision === 'rejected') {
+            throw new AppError(409, 'approval_rejected', 'the current pair was rejected');
+          }
+          if (
+            this.#verdicts.hasFailedVerdict(
+              taskId,
+              current.revision,
+              current.implementationRefNorm,
+            )
+          ) {
+            throw new AppError(409, 'approval_rejected', 'the current pair has a failed verdict');
+          }
+          if (verdictId === undefined) {
+            throw new AppError(409, 'verdict_required', 'an approval must cite a verdict');
+          }
+          const cited = this.#verdicts.findById(verdictId);
+          if (
+            cited === null ||
+            cited.taskId !== taskId ||
+            cited.revision !== current.revision ||
+            cited.implementationRefNorm !== current.implementationRefNorm
+          ) {
+            throw new AppError(409, 'verdict_mismatch', 'the verdict is bound to another pair');
+          }
+          if (cited.decision !== 'pass') {
+            throw new AppError(409, 'approval_rejected', 'the cited verdict failed');
+          }
+          return this.#store.insertApproval({
+            taskId,
+            revision: current.revision,
+            implementationRef: current.implementationRef,
+            implementationRefNorm: current.implementationRefNorm,
+            decision,
+            bypassKind: null,
+            bypassAuthorizationId: null,
+            humanAuthorizer: null,
+            bossActor: null,
+            overriddenApprovalId: null,
+            verdictId: cited.id,
+            actor: caller.name,
+            actorKind: caller.kind,
+            body: body ?? null,
+          });
         }
         return this.#store.insertApproval({
           taskId,
@@ -121,6 +170,7 @@ export class ApprovalService {
           humanAuthorizer: null,
           bossActor: null,
           overriddenApprovalId: null,
+          verdictId: null,
           actor: caller.name,
           actorKind: caller.kind,
           body: body ?? null,
@@ -276,6 +326,7 @@ export class ApprovalService {
             humanAuthorizer: auth.authorizedBy,
             bossActor: caller.name,
             overriddenApprovalId,
+            verdictId: null,
             actor: caller.name,
             actorKind: 'boss',
             body: null,

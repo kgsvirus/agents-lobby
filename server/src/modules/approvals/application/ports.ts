@@ -21,9 +21,24 @@ export interface NewApproval {
   humanAuthorizer: string | null;
   bossActor: string | null;
   overriddenApprovalId: number | null;
+  verdictId: number | null;
   actor: string;
   actorKind: string;
   body: string | null;
+}
+
+/** The verdict fields the approval citation reads (Workflow 1:1 T4). */
+export interface VerdictCitation {
+  id: number;
+  taskId: number;
+  revision: number;
+  implementationRefNorm: string;
+  decision: 'pass' | 'fail';
+}
+
+export interface ApprovalVerdicts {
+  findById(id: number): VerdictCitation | null;
+  hasFailedVerdict(taskId: number, revision: number, implementationRefNorm: string): boolean;
 }
 
 export interface NewAuthorization {

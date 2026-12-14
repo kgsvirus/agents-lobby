@@ -11,7 +11,7 @@ import type { AppConfig } from '../src/infrastructure/config/index.js';
 import { ApprovalRepository } from '../src/modules/approvals/infrastructure/approval-repository.js';
 import { ApprovalService } from '../src/modules/approvals/application/approval-service.js';
 import { fakeOpenCode } from './chat-fakes.js';
-import { makeConfig, registerProject, tempDir } from './helpers.js';
+import { issuePassVerdict, makeConfig, registerProject, tempDir } from './helpers.js';
 
 const REGISTRY = {
   serverUrl: 'http://localhost:4096',
@@ -93,8 +93,13 @@ async function createTask(
   return res.json();
 }
 
-const decide = (app: FastifyInstance, id: number, decision: string, token = 'tok-qa') =>
-  post(app, `/api/tasks/${id}/approvals`, { decision }, token);
+const decide = async (app: FastifyInstance, id: number, decision: string, token = 'tok-qa') => {
+  if (decision !== 'approved') {
+    return post(app, `/api/tasks/${id}/approvals`, { decision }, token);
+  }
+  const verdictId = await issuePassVerdict(app, id);
+  return post(app, `/api/tasks/${id}/approvals`, { decision, verdict_id: verdictId }, token);
+};
 
 const moveToDone = (app: FastifyInstance, id: number, expected = 'To do', token = 'tok-human') =>
   post(app, `/api/tasks/${id}/move`, { to_status: 'Done', expected_status: expected }, token);
@@ -187,7 +192,7 @@ describe('approval decisions', () => {
     }
   });
 
-  it('a revision bump invalidates the pair; a rejection settles nothing', async () => {
+  it('a revision bump invalidates the pair; a rejected pair cannot be approved on the same revision', async () => {
     const { app, config } = await setupApp();
     try {
       await app.ready();
@@ -215,9 +220,71 @@ describe('approval decisions', () => {
       expect(rejected.statusCode).toBe(409);
       expect(rejected.json().error.code).toBe('approval_rejected');
 
-      // A later approval for the same pair settles it.
+      // A rejected pair can never be approved; rework makes a new revision.
+      const samePair = await decide(app, task.id, 'approved');
+      expect(samePair.statusCode).toBe(409);
+      expect(samePair.json().error.code).toBe('approval_rejected');
+      expect((await patch(app, `/api/tasks/${task.id}`, { title: 'reworked' })).statusCode).toBe(200);
       expect((await decide(app, task.id, 'approved')).statusCode).toBe(200);
       expect((await moveToDone(app, task.id)).statusCode).toBe(200);
+    } finally {
+      await app.close();
+    }
+  });
+
+  it('refuses approval of a rejected pair until the artifact makes a new revision', async () => {
+    const { app } = await setupApp();
+    try {
+      await app.ready();
+      const task = await createTask(app);
+      expect((await decide(app, task.id, 'rejected')).statusCode).toBe(200);
+      const verdict = await post(
+        app,
+        `/api/tasks/${task.id}/verdicts`,
+        {
+          decision: 'pass',
+          revision: 1,
+          implementation_ref: null,
+          criteria: [{ criterion: 'c', passed: true, evidence: 'e' }],
+          notes: 'ok',
+        },
+        'tok-qa',
+      );
+      expect(verdict.statusCode).toBe(200);
+
+      const blocked = await post(
+        app,
+        `/api/tasks/${task.id}/approvals`,
+        { decision: 'approved', verdict_id: verdict.json().id },
+        'tok-qa',
+      );
+      expect(blocked.statusCode).toBe(409);
+      expect(blocked.json().error.code).toBe('approval_rejected');
+
+      await patch(app, `/api/tasks/${task.id}`, { title: 'reworked' });
+      const fresh = await post(
+        app,
+        `/api/tasks/${task.id}/verdicts`,
+        {
+          decision: 'pass',
+          revision: 2,
+          implementation_ref: null,
+          criteria: [{ criterion: 'c', passed: true, evidence: 'e' }],
+          notes: 'ok',
+        },
+        'tok-qa',
+      );
+      expect(fresh.statusCode).toBe(200);
+      expect(
+        (
+          await post(
+            app,
+            `/api/tasks/${task.id}/approvals`,
+            { decision: 'approved', verdict_id: fresh.json().id },
+            'tok-qa',
+          )
+        ).statusCode,
+      ).toBe(200);
     } finally {
       await app.close();
     }
@@ -289,6 +356,10 @@ describe('approval decisions', () => {
         { decision: 'rejected', revision: 2 },
       ]);
       db.close();
+      const samePair = await decide(app, task.id, 'approved');
+      expect(samePair.statusCode).toBe(409);
+      expect(samePair.json().error.code).toBe('approval_rejected');
+      expect((await patch(app, `/api/tasks/${task.id}`, { title: 'rev3' })).statusCode).toBe(200);
       expect((await decide(app, task.id, 'approved')).statusCode).toBe(200);
       expect((await moveToDone(app, task.id)).statusCode).toBe(200);
     } finally {

@@ -10,7 +10,7 @@ import { buildApp } from '../src/app.js';
 import type { AppConfig } from '../src/infrastructure/config/index.js';
 import { nextPhase } from '../src/modules/tasks/domain/stage-matrix.js';
 import { fakeOpenCode } from './chat-fakes.js';
-import { makeConfig, registerProject, tempDir } from './helpers.js';
+import { issuePassVerdict, makeConfig, registerProject, tempDir } from './helpers.js';
 
 const REGISTRY = {
   serverUrl: 'http://localhost:4096',
@@ -148,6 +148,7 @@ describe('stage ownership and the handoff note', () => {
       const testing = await move(app, task.id, 'Testing', 'Ready for testing');
       expect(testing.statusCode).toBe(200);
       expect(testing.json()).toMatchObject({ assignee: 'qa', handoff_note: null });
+      await issuePassVerdict(app, task.id);
 
       const missing = await move(app, task.id, 'For approval', 'Testing');
       expect(missing.statusCode).toBe(409);
@@ -172,6 +173,7 @@ describe('stage ownership and the handoff note', () => {
       const task = await createTask(app);
       await walkToReady(app, task.id);
       expect((await move(app, task.id, 'Testing', 'Ready for testing')).statusCode).toBe(200);
+      await issuePassVerdict(app, task.id);
       expect(
         (await move(app, task.id, 'For approval', 'Testing', 'ready to sign')).statusCode,
       ).toBe(200);

@@ -230,7 +230,8 @@ export class TaskRepository implements TaskStore {
     );
     this.#approvalAuditStmt = db.prepare(
       `SELECT (SELECT COUNT(*) FROM task_approvals WHERE task_id = ?)
-            + (SELECT COUNT(*) FROM task_bypass_authorizations WHERE task_id = ?) AS n`,
+            + (SELECT COUNT(*) FROM task_bypass_authorizations WHERE task_id = ?)
+            + (SELECT COUNT(*) FROM task_verdicts WHERE task_id = ?) AS n`,
     );
     this.#deleteTaskDepsStmt = db.prepare(
       'DELETE FROM task_dependencies WHERE task_id = ? OR depends_on_task_id = ?',
@@ -458,7 +459,7 @@ export class TaskRepository implements TaskStore {
   }
 
   approvalAuditCount(taskId: number): number {
-    return (this.#approvalAuditStmt.get(taskId, taskId) as { n: number }).n;
+    return (this.#approvalAuditStmt.get(taskId, taskId, taskId) as { n: number }).n;
   }
 
   deleteTask(taskId: number): void {

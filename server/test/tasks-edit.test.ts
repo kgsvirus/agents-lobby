@@ -8,7 +8,7 @@ import type { FastifyInstance } from 'fastify';
 import { describe, expect, it } from 'vitest';
 import { buildApp } from '../src/app.js';
 import { fakeOpenCode } from './chat-fakes.js';
-import { makeConfig, registerProject, tempDir } from './helpers.js';
+import { issuePassVerdict, makeConfig, registerProject, tempDir } from './helpers.js';
 
 const REGISTRY = {
   serverUrl: 'http://localhost:4096',
@@ -267,7 +267,7 @@ describe('task edits', () => {
         method: 'POST',
         url: `/api/tasks/${task.id}/approvals`,
         headers: auth('tok-human'),
-        payload: { decision: 'approved' },
+        payload: { decision: 'approved', verdict_id: await issuePassVerdict(app, task.id) },
       });
       expect([200, 201]).toContain(approved.statusCode);
 

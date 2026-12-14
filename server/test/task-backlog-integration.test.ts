@@ -18,7 +18,7 @@ import { SprintService } from '../src/modules/planning/application/sprint-servic
 import { TaskRepository } from '../src/modules/tasks/infrastructure/task-repository.js';
 import type { BacklogStore, SprintStore } from '../src/modules/planning/application/ports.js';
 import { fakeOpenCode } from './chat-fakes.js';
-import { makeConfig, registerProject, tempDir } from './helpers.js';
+import { issuePassVerdict, makeConfig, registerProject, tempDir } from './helpers.js';
 
 const REGISTRY = {
   serverUrl: 'http://localhost:4096',
@@ -105,7 +105,8 @@ async function createTask(
 const move = async (app: FastifyInstance, id: number, to: string, expected: string) => {
   // The human creates these tasks, so the boss supplies the Done decision.
   if (to === 'Done') {
-    await post(app, `/api/tasks/${id}/approvals`, { decision: 'approved' }, 'tok-boss');
+    const verdictId = await issuePassVerdict(app, id);
+    await post(app, `/api/tasks/${id}/approvals`, { decision: 'approved', verdict_id: verdictId }, 'tok-boss');
   }
   return post(app, `/api/tasks/${id}/move`, { to_status: to, expected_status: expected });
 };

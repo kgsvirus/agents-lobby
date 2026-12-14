@@ -10,7 +10,7 @@ import { describe, expect, it } from 'vitest';
 import { buildApp } from '../src/app.js';
 import type { AppConfig } from '../src/infrastructure/config/index.js';
 import { fakeOpenCode } from './chat-fakes.js';
-import { makeConfig, registerProject, tempDir } from './helpers.js';
+import { issuePassVerdict, makeConfig, registerProject, tempDir } from './helpers.js';
 
 const REGISTRY = {
   serverUrl: 'http://localhost:4096',
@@ -66,9 +66,10 @@ async function finishedTask(app: FastifyInstance, title: string, backlogItemId?:
   expect((await post(app, `/api/tasks/${id}/move`, { to_status: 'On-going', expected_status: 'To do' })).statusCode).toBe(200);
   expect((await post(app, `/api/tasks/${id}/move`, { to_status: 'Ready for testing', expected_status: 'On-going', note: 'handoff' })).statusCode).toBe(200);
   expect((await post(app, `/api/tasks/${id}/move`, { to_status: 'Testing', expected_status: 'Ready for testing' })).statusCode).toBe(200);
-  expect((await post(app, `/api/tasks/${id}/move`, { to_status: 'For approval', expected_status: 'Testing', note: 'handoff' })).statusCode).toBe(200);
   expect((await patch(app, `/api/tasks/${id}`, { implementation_ref: 'abc1234' })).statusCode).toBe(200);
-  expect((await post(app, `/api/tasks/${id}/approvals`, { decision: 'approved' }, 'tok-qa')).statusCode).toBe(200);
+  const verdictId = await issuePassVerdict(app, id);
+  expect((await post(app, `/api/tasks/${id}/move`, { to_status: 'For approval', expected_status: 'Testing', note: 'handoff' })).statusCode).toBe(200);
+  expect((await post(app, `/api/tasks/${id}/approvals`, { decision: 'approved', verdict_id: verdictId }, 'tok-qa')).statusCode).toBe(200);
   expect((await post(app, `/api/tasks/${id}/move`, { to_status: 'Done', expected_status: 'For approval' })).statusCode).toBe(200);
   return id;
 }
@@ -127,8 +128,9 @@ describe('historical metrics', () => {
       expect((await patch(app, `/api/tasks/${id}`, { implementation_ref: 'def5678' })).statusCode).toBe(200);
       expect((await post(app, `/api/tasks/${id}/move`, { to_status: 'Ready for testing', expected_status: 'On-going', note: 'handoff' })).statusCode).toBe(200);
     expect((await post(app, `/api/tasks/${id}/move`, { to_status: 'Testing', expected_status: 'Ready for testing' })).statusCode).toBe(200);
+    const verdictId = await issuePassVerdict(app, id);
     expect((await post(app, `/api/tasks/${id}/move`, { to_status: 'For approval', expected_status: 'Testing', note: 'handoff' })).statusCode).toBe(200);
-      expect((await post(app, `/api/tasks/${id}/approvals`, { decision: 'approved' }, 'tok-qa')).statusCode).toBe(200);
+      expect((await post(app, `/api/tasks/${id}/approvals`, { decision: 'approved', verdict_id: verdictId }, 'tok-qa')).statusCode).toBe(200);
       expect((await post(app, `/api/tasks/${id}/move`, { to_status: 'Done', expected_status: 'For approval' })).statusCode).toBe(200);
 
       const db = raw(config);

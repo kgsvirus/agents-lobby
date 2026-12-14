@@ -10,7 +10,7 @@ import { buildApp } from '../src/app.js';
 import type { AppConfig } from '../src/infrastructure/config/index.js';
 import { BUMP_FIELDS } from '../src/modules/tasks/application/task-service.js';
 import { fakeOpenCode } from './chat-fakes.js';
-import { makeConfig, registerProject, tempDir } from './helpers.js';
+import { issuePassVerdict, makeConfig, registerProject, tempDir } from './helpers.js';
 
 const REGISTRY = {
   serverUrl: 'http://localhost:4096',
@@ -61,8 +61,10 @@ async function createTask(app: FastifyInstance, input: Record<string, unknown> =
   return res.json();
 }
 
-const approve = (app: FastifyInstance, id: number) =>
-  post(app, `/api/tasks/${id}/approvals`, { decision: 'approved' }, 'tok-qa');
+const approve = async (app: FastifyInstance, id: number) => {
+  const verdictId = await issuePassVerdict(app, id);
+  return post(app, `/api/tasks/${id}/approvals`, { decision: 'approved', verdict_id: verdictId }, 'tok-qa');
+};
 
 const move = (app: FastifyInstance, id: number, to: string, expected: string) =>
   post(app, `/api/tasks/${id}/move`, { to_status: to, expected_status: expected });

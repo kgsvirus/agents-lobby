@@ -15,6 +15,7 @@ const decisionBodySchema = z.object({
   decision: z.enum(['approved', 'rejected', 'bypass']),
   body: z.string().nullable().optional(),
   bypass_authorization_id: z.number().int().positive().optional(),
+  verdict_id: z.number().int().positive().optional(),
 });
 
 const authorizationBodySchema = z.object({
@@ -37,6 +38,7 @@ function approvalView(record: {
   humanAuthorizer: string | null;
   bossActor: string | null;
   overriddenApprovalId: number | null;
+  verdictId: number | null;
   actor: string;
   actorKind: string;
   body: string | null;
@@ -55,6 +57,7 @@ function approvalView(record: {
     human_authorizer: record.humanAuthorizer,
     boss_actor: record.bossActor,
     overridden_approval_id: record.overriddenApprovalId,
+    verdict_id: record.verdictId,
     actor: record.actor,
     actor_kind: record.actorKind,
     body: record.body,
@@ -133,7 +136,13 @@ export function approvalRoutes(app: FastifyInstance, opts: ApprovalRoutesOptions
       );
     }
     return approvalView(
-      await opts.service.recordDecision(request.caller!, id, body.decision, body.body),
+      await opts.service.recordDecision(
+        request.caller!,
+        id,
+        body.decision,
+        body.body,
+        body.verdict_id,
+      ),
     );
   });
 

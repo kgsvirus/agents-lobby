@@ -162,6 +162,13 @@
       "when": 1797265905669,
       "tag": "0022_curvy_alice",
       "breakpoints": true
+    },
+    {
+      "idx": 23,
+      "version": "6",
+      "when": 1797266531125,
+      "tag": "0023_needy_nehzno",
+      "breakpoints": true
     }
   ]
 }

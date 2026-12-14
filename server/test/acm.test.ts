@@ -11,7 +11,7 @@ import { buildApp } from '../src/app.js';
 import { AcmRepository } from '../src/modules/coordination/acm/acm-repository.js';
 import type { AppConfig } from '../src/infrastructure/config/index.js';
 import { fakeOpenCode } from './chat-fakes.js';
-import { makeConfig, registerProject, sleep, tempDir } from './helpers.js';
+import { issuePassVerdict, makeConfig, registerProject, sleep, tempDir } from './helpers.js';
 
 const REGISTRY = {
   serverUrl: 'http://localhost:4096',
@@ -591,7 +591,7 @@ describe('ACM delivery and ack', () => {
         method: 'POST',
         url: `/api/tasks/${id}/approvals`,
         headers: auth('tok-boss'),
-        payload: { decision: 'approved' },
+        payload: { decision: 'approved', verdict_id: await issuePassVerdict(app, id) },
       });
       expect([200, 201]).toContain(approved.statusCode);
       const moved = await app.inject({
@@ -963,7 +963,7 @@ describe('ACM handoffs', () => {
         method: 'POST',
         url: `/api/tasks/${id}/approvals`,
         headers: auth('tok-boss'),
-        payload: { decision: 'approved' },
+        payload: { decision: 'approved', verdict_id: await issuePassVerdict(app, id) },
       });
       expect([200, 201]).toContain(approved.statusCode);
 
@@ -1013,7 +1013,7 @@ describe('ACM handoffs', () => {
         method: 'POST',
         url: `/api/tasks/${id}/approvals`,
         headers: auth('tok-boss'),
-        payload: { decision: 'approved' },
+        payload: { decision: 'approved', verdict_id: await issuePassVerdict(app, id) },
       });
       expect([200, 201]).toContain(approved.statusCode);
 

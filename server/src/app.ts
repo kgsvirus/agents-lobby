@@ -53,6 +53,9 @@ import { reviewRoutes } from './modules/planning/presentation/review-routes.js';
 import { ApprovalRepository } from './modules/approvals/infrastructure/approval-repository.js';
 import { ApprovalService } from './modules/approvals/application/approval-service.js';
 import { approvalRoutes } from './modules/approvals/presentation/routes.js';
+import { VerdictRepository } from './modules/verdicts/infrastructure/verdict-repository.js';
+import { VerdictService } from './modules/verdicts/application/verdict-service.js';
+import { verdictRoutes } from './modules/verdicts/presentation/routes.js';
 import { ReportingRepository } from './modules/reporting/infrastructure/reporting-repository.js';
 import { ReportingService } from './modules/reporting/application/reporting-service.js';
 import { reportingRoutes } from './modules/reporting/presentation/routes.js';
@@ -236,6 +239,7 @@ export function buildApp(config: AppConfig, options: BuildAppOptions = {}): Fast
   const backlog = new BacklogRepository(sqlite);
   const sprints = new SprintRepository(sqlite);
   const approvalStore = new ApprovalRepository(sqlite);
+  const verdictStore = new VerdictRepository(sqlite);
   const reviewStore = new ReviewRepository(sqlite);
   const isBossPrincipal = (name: string): boolean => {
     try {
@@ -329,7 +333,11 @@ export function buildApp(config: AppConfig, options: BuildAppOptions = {}): Fast
     authToken: config.authToken,
     agentAccess,
   });
-  const approvalService = new ApprovalService({ store: approvalStore, isBoss: isBossPrincipal });
+  const approvalService = new ApprovalService({
+    store: approvalStore,
+    isBoss: isBossPrincipal,
+    verdicts: verdictStore,
+  });
   app.register(approvalRoutes, {
     service: approvalService,
     principals: config.peerAuth,
@@ -369,9 +377,25 @@ export function buildApp(config: AppConfig, options: BuildAppOptions = {}): Fast
             (agent.project === project || agent.projects?.includes(project)) &&
             agent.role === role,
         )?.name ?? null,
+    hasPassVerdict: (taskId, revision, implementationRefNorm) =>
+      verdictStore.hasPassVerdict(taskId, revision, implementationRefNorm),
   });
   app.register(tasksRoutes, {
     service: tasks,
+    principals: config.peerAuth,
+    sessions,
+    authToken: config.authToken,
+    agentAccess,
+  });
+  const verdictService = new VerdictService({
+    store: verdictStore,
+    tasks: taskStore,
+    taskService: tasks,
+    approvals: approvalStore,
+    bus,
+  });
+  app.register(verdictRoutes, {
+    service: verdictService,
     principals: config.peerAuth,
     sessions,
     authToken: config.authToken,

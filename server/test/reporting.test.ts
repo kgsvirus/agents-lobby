@@ -9,7 +9,7 @@ import { describe, expect, it } from 'vitest';
 import { buildApp } from '../src/app.js';
 import type { AppConfig } from '../src/infrastructure/config/index.js';
 import { fakeOpenCode } from './chat-fakes.js';
-import { makeConfig, registerProject, tempDir } from './helpers.js';
+import { issuePassVerdict, makeConfig, registerProject, tempDir } from './helpers.js';
 
 const REGISTRY = {
   serverUrl: 'http://localhost:4096',
@@ -96,10 +96,16 @@ const add = (app: FastifyInstance, sprintId: number, itemId: number) =>
 const start = (app: FastifyInstance, sprintId: number) => post(app, `/api/sprints/${sprintId}/start`, {});
 const complete = (app: FastifyInstance, sprintId: number, carryover?: number) =>
   post(app, `/api/sprints/${sprintId}/complete`, carryover === undefined ? {} : { carryover_to_sprint_id: carryover });
-const approve = (app: FastifyInstance, id: number, decision = 'approved') =>
-  post(app, `/api/tasks/${id}/approvals`, { decision }, 'tok-qa');
-const move = (app: FastifyInstance, id: number, to: string, expected: string) =>
-  post(app, `/api/tasks/${id}/move`, {
+const approve = async (app: FastifyInstance, id: number, decision = 'approved') => {
+  if (decision !== 'approved') {
+    return post(app, `/api/tasks/${id}/approvals`, { decision }, 'tok-qa');
+  }
+  const verdictId = await issuePassVerdict(app, id);
+  return post(app, `/api/tasks/${id}/approvals`, { decision, verdict_id: verdictId }, 'tok-qa');
+};
+const move = async (app: FastifyInstance, id: number, to: string, expected: string) => {
+  if (to === 'For approval') await issuePassVerdict(app, id);
+  return post(app, `/api/tasks/${id}/move`, {
     to_status: to,
     expected_status: expected,
     // T3: the matrix changes the owner on these transitions.
@@ -109,6 +115,7 @@ const move = (app: FastifyInstance, id: number, to: string, expected: string) =>
       ? { note: 'handoff' }
       : {}),
   });
+};
 
 async function report(app: FastifyInstance, project = 'TaskFlow', token = 'tok-human') {
   const res = await get(app, `/api/reporting/scrums?project=${project}`, token);
@@ -245,7 +252,14 @@ describe('project Scrum reporting', () => {
       const otherItem = await item(app, 'Other secret item', true, 'Other');
       const otherTask = await task(app, 'Other secret task', otherItem.id, 'Other');
       expect(
-        (await post(app, `/api/tasks/${otherTask.id}/approvals`, { decision: 'approved' }, 'tok-boss')).statusCode,
+        (
+          await post(
+            app,
+            `/api/tasks/${otherTask.id}/approvals`,
+            { decision: 'approved', verdict_id: await issuePassVerdict(app, otherTask.id) },
+            'tok-boss',
+          )
+        ).statusCode,
       ).toBe(200);
       const otherSprint = await sprint(app, 'Other Sprint', 'Other');
       await add(app, otherSprint.id, otherItem.id);

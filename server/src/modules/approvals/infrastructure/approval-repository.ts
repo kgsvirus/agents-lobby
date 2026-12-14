@@ -12,8 +12,8 @@ import type { ApprovalStore, NewApproval, NewAuthorization } from '../applicatio
 const APPROVAL_COLS = `id, task_id AS taskId, revision, implementation_ref AS implementationRef,
   implementation_ref_norm AS implementationRefNorm, decision, bypass_kind AS bypassKind,
   bypass_authorization_id AS bypassAuthorizationId, human_authorizer AS humanAuthorizer,
-  boss_actor AS bossActor, overridden_approval_id AS overriddenApprovalId, actor,
-  actor_kind AS actorKind, body, ts`;
+  boss_actor AS bossActor, overridden_approval_id AS overriddenApprovalId,
+  verdict_id AS verdictId, actor, actor_kind AS actorKind, body, ts`;
 
 const AUTH_COLS = `id, task_id AS taskId, revision, implementation_ref AS implementationRef,
   implementation_ref_norm AS implementationRefNorm, authorized_boss AS authorizedBoss, reason,
@@ -76,8 +76,8 @@ export class ApprovalRepository implements ApprovalStore {
       `INSERT INTO task_approvals
         (task_id, revision, implementation_ref, implementation_ref_norm, decision, bypass_kind,
          bypass_authorization_id, human_authorizer, boss_actor, overridden_approval_id,
-         actor, actor_kind, body, ts)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ${DB_NOW})`,
+         verdict_id, actor, actor_kind, body, ts)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ${DB_NOW})`,
     );
     this.#insertAuthorizationStmt = db.prepare(
       `INSERT INTO task_bypass_authorizations
@@ -168,6 +168,7 @@ export class ApprovalRepository implements ApprovalStore {
       input.humanAuthorizer,
       input.bossActor,
       input.overriddenApprovalId,
+      input.verdictId,
       input.actor,
       input.actorKind,
       input.body,

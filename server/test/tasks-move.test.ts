@@ -7,7 +7,7 @@ import type { FastifyInstance } from 'fastify';
 import { describe, expect, it } from 'vitest';
 import { buildApp } from '../src/app.js';
 import { fakeOpenCode } from './chat-fakes.js';
-import { makeConfig, registerProject, tempDir } from './helpers.js';
+import { issuePassVerdict, makeConfig, registerProject, tempDir } from './helpers.js';
 
 const REGISTRY = {
   serverUrl: 'http://localhost:4096',
@@ -73,12 +73,15 @@ async function move(
 ) {
   // A Done transition needs a decision for the current pair. The boss creates
   // these fixtures, so the human records the approval (never self-approval).
+  if (to === 'For approval') {
+    await issuePassVerdict(app, id);
+  }
   if (to === 'Done') {
     await app.inject({
       method: 'POST',
       url: `/api/tasks/${id}/approvals`,
       headers: auth('tok-human'),
-      payload: { decision: 'approved' },
+      payload: { decision: 'approved', verdict_id: await issuePassVerdict(app, id) },
     });
   }
   return app.inject({

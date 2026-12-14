@@ -36,6 +36,52 @@ export function sleep(ms: number): Promise<void> {
 
 /** Registers a project folder the way a human would. `token` defaults to the
  *  identity-mode human; shared-token mode must pass its single token. */
+const passVerdictCache = new WeakMap<object, Map<string, number>>();
+
+/** Issue (or reuse within one app) a pass verdict for the task's current pair.
+ *  T4 requires every approved decision to cite one. */
+export async function issuePassVerdict(
+  app: FastifyInstance,
+  taskId: number,
+  token = 'tok-human',
+): Promise<number> {
+  const detail = await app.inject({
+    method: 'GET',
+    url: `/api/tasks/${taskId}`,
+    headers: { authorization: `Bearer ${token}` },
+  });
+  if (detail.statusCode !== 200) {
+    throw new Error(`issuePassVerdict detail failed: ${detail.statusCode} ${detail.body}`);
+  }
+  const task = detail.json() as { revision: number; implementation_ref: string | null };
+  const key = `${taskId}:${task.revision}:${task.implementation_ref ?? ''}`;
+  let cache = passVerdictCache.get(app);
+  if (cache === undefined) {
+    cache = new Map();
+    passVerdictCache.set(app, cache);
+  }
+  const cached = cache.get(key);
+  if (cached !== undefined) return cached;
+  const res = await app.inject({
+    method: 'POST',
+    url: `/api/tasks/${taskId}/verdicts`,
+    headers: { authorization: `Bearer ${token}` },
+    payload: {
+      decision: 'pass',
+      revision: task.revision,
+      implementation_ref: task.implementation_ref,
+      criteria: [{ criterion: 'tests green', passed: true, evidence: 'ok' }],
+      notes: 'pass',
+    },
+  });
+  if (res.statusCode !== 200) {
+    throw new Error(`issuePassVerdict failed: ${res.statusCode} ${res.body}`);
+  }
+  const id = res.json().id as number;
+  cache.set(key, id);
+  return id;
+}
+
 export async function registerProject(
   app: FastifyInstance,
   name: string,

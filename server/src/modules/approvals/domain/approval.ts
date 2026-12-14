@@ -27,6 +27,7 @@ export interface ApprovalRecord {
   humanAuthorizer: string | null;
   bossActor: string | null;
   overriddenApprovalId: number | null;
+  verdictId: number | null;
   actor: string;
   actorKind: string;
   body: string | null;
