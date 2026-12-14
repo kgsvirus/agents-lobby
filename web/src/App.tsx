@@ -9,6 +9,7 @@ import { Rail, type Module } from './components/Rail';
 import { ChatNav } from './components/Sidebar';
 import { ProjectsNav } from './components/ProjectsSidebar';
 import { ProjectDetail } from './components/ProjectDetail';
+import { AllPortfolioView } from './components/AllPortfolioView';
 import { AddProjectDialog } from './components/AddProjectDialog';
 import { ChatFeed } from './components/ChatFeed';
 import { Composer } from './components/Composer';
@@ -102,7 +103,9 @@ export default function App() {
   );
 
   useEffect(() => {
-    if (module !== 'projects' || project === null) return;
+    // One roster fetch on entering Projects (ALL or project selection) and on
+    // stream reconnect; the roster carries every visible project's agents.
+    if (module !== 'projects') return;
     let live = true;
     fetchCoordinationAgents()
       .then((payload) => {
@@ -119,7 +122,7 @@ export default function App() {
     return () => {
       live = false;
     };
-  }, [module, project, streamOpens, reloadKey]);
+  }, [module, streamOpens, reloadKey]);
 
   const presenceAgents = (coordinationAgents ?? []).map((agent) => {
     if (!Object.hasOwn(typingStates, agent.name)) return agent;
@@ -215,6 +218,13 @@ export default function App() {
     retryFeed();
   };
 
+  const openProject = (name: string): void => {
+    setProject(name);
+    setProjectViews((prev) => ({ ...prev, [name]: 'flowboard' }));
+    setBoardPhase(null);
+    setProjectsExpanded((prev) => new Set(prev).add(name));
+  };
+
   // Phase names come from meta.
   const phases = meta?.phases ?? [];
 
@@ -299,10 +309,7 @@ export default function App() {
                   setBoardPhase(null);
                   return;
                 }
-                setProject(p);
-                setProjectViews((prev) => ({ ...prev, [p]: 'flowboard' }));
-                setBoardPhase(null);
-                setProjectsExpanded((prev) => new Set(prev).add(p));
+                openProject(p);
               }}
               onAddProject={() => setAddOpen(true)}
             />
@@ -347,23 +354,32 @@ export default function App() {
 
         {module === 'projects' && (
           <>
-            <ProjectDetail
-              project={project}
-              view={projectView}
-              onViewChange={(next) => {
-                if (project !== null) setProjectViews((prev) => ({ ...prev, [project]: next }));
-              }}
-              version={tasksVersion}
-              phases={phases}
-              statuses={meta?.statuses ?? []}
-              coordinationAgents={coordinationAgents === null ? null : presenceAgents}
-              coordinationAgentsError={coordinationError}
-              globalOffline={offline}
-              reloadKey={reloadKey}
-              capabilities={meta?.capabilities ?? []}
-              boardPhase={boardPhase}
-              onBoardPhase={setBoardPhase}
-            />
+            {project === null ? (
+              <AllPortfolioView
+                presenceAgents={presenceAgents}
+                onOpenProject={openProject}
+                reloadKey={reloadKey}
+                version={tasksVersion}
+              />
+            ) : (
+              <ProjectDetail
+                project={project}
+                view={projectView}
+                onViewChange={(next) => {
+                  if (project !== null) setProjectViews((prev) => ({ ...prev, [project]: next }));
+                }}
+                version={tasksVersion}
+                phases={phases}
+                statuses={meta?.statuses ?? []}
+                coordinationAgents={coordinationAgents === null ? null : presenceAgents}
+                coordinationAgentsError={coordinationError}
+                globalOffline={offline}
+                reloadKey={reloadKey}
+                capabilities={meta?.capabilities ?? []}
+                boardPhase={boardPhase}
+                onBoardPhase={setBoardPhase}
+              />
+            )}
             <AddProjectDialog
               open={addOpen}
               onOpenChange={setAddOpen}

@@ -320,9 +320,9 @@ describe('App projects sidebar', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Remove TaskFlow' }));
     fireEvent.click(screen.getByRole('button', { name: 'Confirm' }));
 
-    // The refreshed registry dropped the project: the board returns to the
-    // placeholder instead of rendering a project that left the sidebar.
-    expect(await screen.findByText('Select a project')).toBeTruthy();
+    // The refreshed registry dropped the project: the module returns to the
+    // ALL portfolio instead of rendering a project that left the sidebar.
+    expect(await screen.findByText(/portfolio/i)).toBeTruthy();
   });
 
   it('switches the main view from the main-view tabs, without the project header or metrics', async () => {

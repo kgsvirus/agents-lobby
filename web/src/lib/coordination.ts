@@ -77,6 +77,40 @@ export const fetchCoordinationAgents = async (): Promise<CoordinationAgentsPaylo
     }),
   );
 
+export interface CoordinationPortfolioHandoff {
+  id: number;
+  taskId: number;
+  project: string;
+  fromAgent: string;
+  toAgent: string;
+  note: string;
+  state: string;
+  createdBy: string;
+  createdAt: string;
+  resolvedAt: string | null;
+  resolvedBy: string | null;
+  ageHours: number;
+}
+
+export interface CoordinationPortfolio {
+  projects: Array<{
+    name: string;
+    tasks: { open: number; active: number; blocked: number };
+    agents: Array<{ name: string; openTasks: number; activeTasks: number; blocked: number }>;
+  }>;
+  openBlockers: Array<Blocker & { ageHours: number }>;
+  pendingHandoffs: CoordinationPortfolioHandoff[];
+  deliveries: Record<string, number>;
+  conflicts: Array<{ agent: string; projects: string[] }>;
+}
+
+export const fetchCoordinationPortfolio = async (): Promise<CoordinationPortfolio> =>
+  withReconnect(() =>
+    requestJson<CoordinationPortfolio>('/api/coordination/portfolio', {
+      headers: writeHeaders(),
+    }),
+  );
+
 export const fetchBlockers = async (project: string, status?: string): Promise<Blocker[]> => {
   const params = new URLSearchParams({ project });
   if (status !== undefined) params.set('status', status);
