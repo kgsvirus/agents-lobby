@@ -54,8 +54,13 @@ export interface TaskStore {
   /** One UPDATE: the provided fields, revision + 1 only when a bump field
    *  actually changed, the derived norm, updated_at. */
   update(id: number, patch: TaskPatch): void;
-  /** Sets status plus updated_at. */
-  move(id: number, status: Status): void;
+  /** Sets status, the stage owner, the declared phase and the handoff note in
+   *  one UPDATE (T3), plus updated_at. */
+  move(
+    id: number,
+    status: Status,
+    handoff: { assignee: string | null; phase: number; note: string | null },
+  ): void;
   /** OD-1: atomic self-claim; true only when the row was unassigned. */
   claim(id: number, assignee: string): boolean;
   /**

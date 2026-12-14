@@ -9,7 +9,13 @@ import { AppError } from '../../../shared/errors/index.js';
 import { CAPABILITIES, type Capability } from '../domain/capabilities.js';
 import { createsCycle, gateSatisfied, isForwardMove, unsatisfiedGates } from '../domain/gates.js';
 import { PHASES, isPhase } from '../domain/phases.js';
-import { TASK_PROFILE_PENDING_T6, refusalFor, stageTable } from '../domain/stage-matrix.js';
+import {
+  TASK_PROFILE_PENDING_T6,
+  nextPhase,
+  ownerRoleFor,
+  refusalFor,
+  stageTable,
+} from '../domain/stage-matrix.js';
 import { KNOWN_ROLES } from '../domain/roles.js';
 import { STATUSES, type Status } from '../domain/statuses.js';
 import type { TaskBacklogLink, TaskEventRecord, TaskFilter, TaskRecord, Tag } from '../domain/task.js';
@@ -48,6 +54,7 @@ export interface TaskListItem {
   revision: number;
   implementation_ref: string | null;
   implementation_ref_norm: string;
+  handoff_note: string | null;
   /** The current pair's latest decision; null when the pair is undecided. */
   approval: {
     revision: number;
@@ -132,6 +139,8 @@ export interface TaskServiceDeps {
   readonly listProjects: () => Promise<ReadonlyArray<{ id: number; name: string }>>;
   /** Unique non-empty roles the registry carries, so a new one can be granted. */
   readonly listAgentRoles: () => string[];
+  /** The agent holding `role` in `project`, or null when there is none. */
+  readonly agentByRole: (project: string, role: string) => string | null;
 }
 
 export class TaskService {
@@ -140,6 +149,7 @@ export class TaskService {
   readonly #approvals: TaskApprovalGate;
   readonly #listProjects: () => Promise<ReadonlyArray<{ id: number; name: string }>>;
   readonly #listAgentRoles: () => string[];
+  readonly #agentByRole: (project: string, role: string) => string | null;
 
   constructor(deps: TaskServiceDeps) {
     this.#store = deps.store;
@@ -147,6 +157,7 @@ export class TaskService {
     this.#approvals = deps.approvals;
     this.#listProjects = deps.listProjects;
     this.#listAgentRoles = deps.listAgentRoles;
+    this.#agentByRole = deps.agentByRole;
   }
 
   async listTasks(caller: Caller, filter: TaskFilter): Promise<TaskListItem[]> {
@@ -345,6 +356,7 @@ export class TaskService {
     id: number,
     to: Status,
     expected: Status,
+    handoffNote?: string | null,
   ): Promise<TaskListItem> {
     this.#require(caller, 'move');
     const task = this.#store.findById(id);
@@ -411,7 +423,17 @@ export class TaskService {
         }
         if (to === 'Done') this.#assertApproval(current);
       }
-      this.#store.move(id, to);
+      const note = handoffNote?.trim() ?? null;
+      const nextAssignee = this.#nextAssignee(current, to);
+      const phase = nextPhase(TASK_PROFILE_PENDING_T6, current.status, to) ?? current.phase;
+      if (nextAssignee !== current.assignee && (note === null || note.length === 0)) {
+        throw new AppError(
+          409,
+          'handoff_note_required',
+          'this stage transition changes the owner, so it needs a handoff note',
+        );
+      }
+      this.#store.move(id, to, { assignee: nextAssignee, phase, note });
       this.#store.insertEvent({
         taskId: id,
         actor: caller.name,
@@ -419,6 +441,16 @@ export class TaskService {
         kind: 'moved',
         oldValue: current.status,
         newValue: to,
+      });
+      this.#store.insertEvent({
+        taskId: id,
+        actor: caller.name,
+        actorKind: caller.kind,
+        kind: 'handed_off',
+        field: 'assignee',
+        oldValue: current.assignee,
+        newValue: nextAssignee,
+        body: note,
       });
       persist('task.moved', { taskId: id, from: current.status, to, actor: caller.name });
     });
@@ -871,6 +903,36 @@ export class TaskService {
     }
   }
 
+  /** T3: the declared stage owner for the destination, with the two spec rules
+   *  ownerRoleFor cannot state alone: For approval is unowned, and a rejection
+   *  returns to the last On-going owner. */
+  #nextAssignee(task: TaskRecord, to: Status): string | null {
+    if (to === 'Ready for testing' || to === 'Testing') {
+      const role = ownerRoleFor(TASK_PROFILE_PENDING_T6, to);
+      if (role === null) return task.assignee;
+      return this.#agentByRole(task.project, role) ?? task.assignee;
+    }
+    if (to === 'For approval') return null;
+    if (to === 'On-going' && task.status === 'For approval') {
+      return this.#lastOnGoingOwner(task.id);
+    }
+    return task.assignee;
+  }
+
+  /** The owner the task had when it last left On-going. The move writes the
+   *  moved event and then its handed_off event in one transaction, so the
+   *  handoff that follows the latest On-going exit carries that owner. */
+  #lastOnGoingOwner(taskId: number): string | null {
+    const events = this.#store.eventsOf(taskId);
+    for (let index = events.length - 1; index >= 0; index -= 1) {
+      const event = events[index]!;
+      if (event.kind === 'moved' && event.oldValue === 'On-going') {
+        return events.slice(index + 1).find((row) => row.kind === 'handed_off')?.oldValue ?? null;
+      }
+    }
+    return null;
+  }
+
   /** #62: the declared matrix decides legal moves. The task carries no item type
    *  before the plan's merge task, so the code profile is the work-item default;
    *  the table itself is already keyed on (type, phase). */
@@ -1015,6 +1077,7 @@ export class TaskService {
       revision: task.revision,
       implementation_ref: task.implementationRef,
       implementation_ref_norm: task.implementationRefNorm,
+      handoff_note: task.handoffNote,
       approval: {
         revision: task.revision,
         implementation_ref_norm: task.implementationRefNorm,

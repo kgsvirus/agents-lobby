@@ -136,6 +136,8 @@ export const tasks = sqliteTable(
     revision: integer('revision').notNull().default(1),
     implementationRef: text('implementation_ref'),
     implementationRefNorm: text('implementation_ref_norm').notNull().default(''),
+    // 0022 (Workflow 1:1 T3): the last stage handoff note; additive nullable.
+    handoffNote: text('handoff_note'),
     createdBy: text('created_by'),
     createdAt: text('created_at').notNull(),
     updatedAt: text('updated_at').notNull(),

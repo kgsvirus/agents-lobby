@@ -78,7 +78,11 @@ describe('task store', () => {
     store.insert({ projectId: taskflow, phase: 3, title: 'Two' });
     store.insert({ projectId: taskflow, phase: 5, title: 'Three' });
     store.insert({ projectId: projectId('Elsewhere'), phase: 4, title: 'Four' });
-    store.move(first.id, 'Done');
+    store.move(first.id, 'Done', {
+      assignee: first.assignee,
+      phase: first.phase,
+      note: null,
+    });
 
     const counts = store.counts();
     expect(counts.TaskFlow?.phases).toEqual([0, 0, 0, 2, 0, 1, 0, 0]);
@@ -127,7 +131,11 @@ describe('task store', () => {
       { dependsOnTaskId: parent.id, gateStatus: 'Testing', parentStatus: 'To do' },
     ]);
 
-    store.move(parent.id, 'Testing');
+    store.move(parent.id, 'Testing', {
+      assignee: parent.assignee,
+      phase: parent.phase,
+      note: null,
+    });
     expect(store.dependenciesOf(child.id)[0]?.parentStatus).toBe('Testing');
   });
 
@@ -149,6 +157,7 @@ describe('task store', () => {
       approvals: { latestForPair: () => null, latestOverall: () => null },
       listProjects: async () => [],
       listAgentRoles: () => ['toString'],
+      agentByRole: () => null,
     });
 
     const rows = await service.roles({ name: 'human', kind: 'human', role: null });

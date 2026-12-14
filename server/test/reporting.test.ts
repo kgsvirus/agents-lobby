@@ -99,7 +99,16 @@ const complete = (app: FastifyInstance, sprintId: number, carryover?: number) =>
 const approve = (app: FastifyInstance, id: number, decision = 'approved') =>
   post(app, `/api/tasks/${id}/approvals`, { decision }, 'tok-qa');
 const move = (app: FastifyInstance, id: number, to: string, expected: string) =>
-  post(app, `/api/tasks/${id}/move`, { to_status: to, expected_status: expected });
+  post(app, `/api/tasks/${id}/move`, {
+    to_status: to,
+    expected_status: expected,
+    // T3: the matrix changes the owner on these transitions.
+    ...(to === 'Ready for testing' ||
+    to === 'For approval' ||
+    (to === 'On-going' && expected === 'For approval')
+      ? { note: 'handoff' }
+      : {}),
+  });
 
 async function report(app: FastifyInstance, project = 'TaskFlow', token = 'tok-human') {
   const res = await get(app, `/api/reporting/scrums?project=${project}`, token);

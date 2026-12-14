@@ -32,6 +32,8 @@ export interface TaskRecord {
   revision: number;
   implementationRef: string | null;
   implementationRefNorm: string;
+  /** The last stage transition's handoff note (T3), null when none. */
+  handoffNote: string | null;
   createdBy: string | null;
   createdAt: string;
   updatedAt: string;
@@ -69,6 +71,7 @@ export type TaskEventKind =
   | 'moved'
   | 'updated'
   | 'assigned'
+  | 'handed_off'
   | 'commented'
   | 'dependency_added'
   | 'dependency_removed'

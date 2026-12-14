@@ -111,12 +111,23 @@ describe('task moves', () => {
       expect(res.statusCode).toBe(200);
       expect(res.json()).toMatchObject({ id: task.id, status: 'On-going' });
       const events = (await detail(app, task.id)).events;
-      expect(events.map((e: { kind: string }) => e.kind)).toEqual(['created', 'moved']);
+      expect(events.map((e: { kind: string }) => e.kind)).toEqual([
+        'created',
+        'moved',
+        'handed_off',
+      ]);
       expect(events[1]).toMatchObject({
         kind: 'moved',
         old_value: 'To do',
         new_value: 'On-going',
         actor: 'boss',
+      });
+      expect(events[2]).toMatchObject({
+        kind: 'handed_off',
+        field: 'assignee',
+        old_value: null,
+        new_value: null,
+        body: null,
       });
       expect(busEvents).toContainEqual({
         type: 'task.moved',

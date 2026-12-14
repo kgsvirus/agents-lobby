@@ -1,0 +1,1 @@
+ALTER TABLE `tasks` ADD `handoff_note` text;

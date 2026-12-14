@@ -46,6 +46,7 @@ const createBodySchema = z.object({
 const moveBodySchema = z.object({
   to_status: z.enum(STATUSES),
   expected_status: z.enum(STATUSES),
+  note: z.string().max(2000).optional(),
 });
 
 const patchBodySchema = z
@@ -151,6 +152,7 @@ export function tasksRoutes(app: FastifyInstance, opts: TasksRoutesOptions): voi
       id,
       body.to_status,
       body.expected_status,
+      body.note,
     );
   });
 

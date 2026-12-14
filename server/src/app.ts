@@ -361,6 +361,14 @@ export function buildApp(config: AppConfig, options: BuildAppOptions = {}): Fast
           .filter((role): role is string => Boolean(role)),
       ),
     ],
+    agentByRole: (project, role) =>
+      registry
+        .readSync()
+        .agents.find(
+          (agent) =>
+            (agent.project === project || agent.projects?.includes(project)) &&
+            agent.role === role,
+        )?.name ?? null,
   });
   app.register(tasksRoutes, {
     service: tasks,

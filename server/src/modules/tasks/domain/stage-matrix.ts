@@ -68,6 +68,8 @@ interface Transition {
   readonly to: Status;
   readonly ownerRole: StageRole;
   readonly evidence: readonly EvidenceKind[];
+  /** The resulting phase, or omitted when the transition keeps the phase. */
+  readonly phase?: number;
 }
 
 /** The declared transitions per profile. Forward edges follow spec 6. Backward
@@ -88,6 +90,7 @@ const TRANSITIONS: Readonly<Record<ProfileName, readonly Transition[]>> = {
       to: 'Ready for testing',
       ownerRole: 'qa-reviewer',
       evidence: ['implementation_ref', 'verification_output'],
+      phase: 5,
     },
     { from: 'Ready for testing', to: 'Testing', ownerRole: 'qa-reviewer', evidence: [] },
     { from: 'Testing', to: 'For approval', ownerRole: null, evidence: ['verdict'] },
@@ -128,6 +131,7 @@ const TRANSITIONS: Readonly<Record<ProfileName, readonly Transition[]>> = {
       to: 'Ready for testing',
       ownerRole: 'qa-reviewer',
       evidence: ['implementation_ref', 'deploy_evidence'],
+      phase: 5,
     },
     { from: 'Ready for testing', to: 'Testing', ownerRole: 'qa-reviewer', evidence: [] },
     { from: 'Testing', to: 'For approval', ownerRole: null, evidence: ['verdict'] },
@@ -200,6 +204,15 @@ export function stageEvidence(
   to: Status,
 ): readonly EvidenceKind[] {
   return transitionOf(profile, from, to)?.evidence ?? [];
+}
+
+/** The phase a declared transition leaves the item in, or null when unchanged. */
+export function nextPhase(
+  profile: ProfileName,
+  from: Status,
+  to: Status,
+): number | null {
+  return transitionOf(profile, from, to)?.phase ?? null;
 }
 
 /** The role that holds a stage while the item is there, for message handoffs.

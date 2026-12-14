@@ -65,7 +65,15 @@ const approve = (app: FastifyInstance, id: number) =>
   post(app, `/api/tasks/${id}/approvals`, { decision: 'approved' }, 'tok-qa');
 
 const move = (app: FastifyInstance, id: number, to: string, expected: string) =>
-  post(app, `/api/tasks/${id}/move`, { to_status: to, expected_status: expected });
+  post(app, `/api/tasks/${id}/move`, {
+    to_status: to,
+    expected_status: expected,
+    ...(to === 'Ready for testing' ||
+    to === 'For approval' ||
+    (to === 'On-going' && expected === 'For approval')
+      ? { note: 'handoff' }
+      : {}),
+  });
 
 function raw(config: AppConfig): Database.Database {
   return new Database(config.dbPath);

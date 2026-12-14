@@ -22,7 +22,8 @@ const TASK_COLS = `t.id, t.project_id AS projectId, rp.name AS project, t.phase,
   t.description, t.assignee, t.status, t.tag_id AS tagId, t.external_ref AS externalRef,
   t.backlog_item_id AS backlogItemId, t.created_at AS createdAt, t.updated_at AS updatedAt,
   t.revision, t.implementation_ref AS implementationRef,
-  t.implementation_ref_norm AS implementationRefNorm, t.created_by AS createdBy,
+  t.implementation_ref_norm AS implementationRefNorm, t.handoff_note AS handoffNote,
+  t.created_by AS createdBy,
   b.number AS backlogNumber, b.title AS backlogTitle,
   s.id AS backlogSprintId, s.number AS backlogSprintNumber,
   s.name AS backlogSprintName, s.status AS backlogSprintStatus`;
@@ -53,6 +54,7 @@ interface TaskRow {
   revision: number;
   implementationRef: string | null;
   implementationRefNorm: string;
+  handoffNote: string | null;
   createdBy: string | null;
   createdAt: string;
   updatedAt: string;
@@ -98,6 +100,7 @@ function toRecord(row: TaskRow): TaskRecord {
     revision: row.revision,
     implementationRef: row.implementationRef,
     implementationRefNorm: row.implementationRefNorm,
+    handoffNote: row.handoffNote,
     createdBy: row.createdBy,
     createdAt: row.createdAt,
     updatedAt: row.updatedAt,
@@ -170,7 +173,10 @@ export class TaskRepository implements TaskStore {
     this.#projectCountStmt = db.prepare(
       `SELECT COUNT(*) AS n FROM ${TASK_FROM} WHERE rp.name = ?`,
     );
-    this.#moveStmt = db.prepare('UPDATE tasks SET status = ?, updated_at = ? WHERE id = ?');
+    this.#moveStmt = db.prepare(
+      `UPDATE tasks SET status = ?, assignee = ?, phase = ?, handoff_note = ?, updated_at = ?
+       WHERE id = ?`,
+    );
     // OD-1: the conditional WHERE is the whole concurrency story - only the
     // first claimer sees assignee IS NULL. Ownership does not bump revision.
     this.#claimStmt = db.prepare(
@@ -382,8 +388,12 @@ export class TaskRepository implements TaskStore {
     this.#db.prepare(`UPDATE tasks SET ${sets.join(', ')} WHERE id = ?`).run(...params);
   }
 
-  move(id: number, status: Status): void {
-    this.#moveStmt.run(status, now(), id);
+  move(
+    id: number,
+    status: Status,
+    handoff: { assignee: string | null; phase: number; note: string | null },
+  ): void {
+    this.#moveStmt.run(status, handoff.assignee, handoff.phase, handoff.note, now(), id);
   }
 
   /** OD-1: atomic self-claim; false means someone else won or the task closed. */
