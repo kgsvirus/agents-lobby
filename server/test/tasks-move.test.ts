@@ -145,12 +145,15 @@ describe('task moves', () => {
     }
   });
 
-  it('allows a backward move without a gate check', async () => {
+  it('refuses an arbitrary backward move and allows the declared ones without a gate check', async () => {
     const { app } = await setupApp();
     try {
       await app.ready();
       const parent = await createTask(app, { title: 'Gate parent' });
-      expect((await move(app, parent.id, 'Done', 'To do')).statusCode).toBe(200);
+      // Walk the parent to Testing, the gate status the child waits on.
+      expect((await move(app, parent.id, 'On-going', 'To do')).statusCode).toBe(200);
+      expect((await move(app, parent.id, 'Ready for testing', 'On-going')).statusCode).toBe(200);
+      expect((await move(app, parent.id, 'Testing', 'Ready for testing')).statusCode).toBe(200);
       const child = await createTask(app, {
         title: 'Gated child',
         dependencies: [{ depends_on_task_id: parent.id, gate_status: 'Testing' }],
@@ -159,13 +162,16 @@ describe('task moves', () => {
       expect((await move(app, child.id, 'On-going', 'To do')).statusCode).toBe(200);
       expect((await move(app, child.id, 'Ready for testing', 'On-going')).statusCode).toBe(200);
       expect((await move(app, child.id, 'Testing', 'Ready for testing')).statusCode).toBe(200);
-      // Break the gate: the parent drops below Testing.
-      expect((await move(app, parent.id, 'On-going', 'Done')).statusCode).toBe(200);
+      // Break the gate: the parent is unscheduled to To do (a declared move).
+      expect((await move(app, parent.id, 'To do', 'Testing')).statusCode).toBe(200);
       // The gate now blocks a forward move ...
       expect((await move(app, child.id, 'For approval', 'Testing')).statusCode).toBe(409);
-      // ... but a backward move skips the gate entirely.
+      // An arbitrary backward move is not declared at all.
+      const arbitrary = await move(app, child.id, 'Ready for testing', 'Testing');
+      expect(arbitrary.statusCode).toBe(409);
+      expect(arbitrary.json().error.code).toBe('stage_not_allowed');
+      // ... but the declared backward form (a failed test) skips the gate.
       const backward = await move(app, child.id, 'On-going', 'Testing');
-
       expect(backward.statusCode).toBe(200);
       expect(backward.json()).toMatchObject({ status: 'On-going' });
     } finally {
@@ -192,7 +198,9 @@ describe('task moves', () => {
       // The allowed start, and every move from On-going onward, still works.
       const started = await createTask(app, { title: 'started properly' });
       expect((await move(app, started.id, 'On-going', 'To do')).statusCode).toBe(200);
-      expect((await move(app, started.id, 'For approval', 'On-going')).statusCode).toBe(200);
+      expect((await move(app, started.id, 'Ready for testing', 'On-going')).statusCode).toBe(200);
+      expect((await move(app, started.id, 'Testing', 'Ready for testing')).statusCode).toBe(200);
+      expect((await move(app, started.id, 'For approval', 'Testing')).statusCode).toBe(200);
       // A backward move from beyond On-going is untouched.
       const backward = await move(app, started.id, 'On-going', 'For approval');
       expect(backward.statusCode).toBe(200);
@@ -277,7 +285,7 @@ describe('task moves', () => {
     }
   });
 
-  it('does not re-block a dependent when the gate task moves back out of Done', async () => {
+  it('refuses to leave Done by an arbitrary move', async () => {
     const { app } = await setupApp();
     try {
       await app.ready();
@@ -289,12 +297,11 @@ describe('task moves', () => {
       });
       expect((await move(app, child.id, 'On-going', 'To do')).statusCode).toBe(200);
 
-      // A backward move of the gate task is allowed, and nothing rewrites the
-      // dependent that already passed the gate.
+      // Done is terminal: no arbitrary backward move out of it is declared.
       const res = await move(app, parent.id, 'Testing', 'Done');
-
-      expect(res.statusCode).toBe(200);
-      expect(res.json()).toMatchObject({ status: 'Testing' });
+      expect(res.statusCode).toBe(409);
+      expect(res.json().error.code).toBe('stage_not_allowed');
+      expect((await detail(app, parent.id)).status).toBe('Done');
       expect((await detail(app, child.id)).status).toBe('On-going');
     } finally {
       await app.close();

@@ -9,6 +9,7 @@ import { AppError } from '../../../shared/errors/index.js';
 import { CAPABILITIES, type Capability } from '../domain/capabilities.js';
 import { createsCycle, gateSatisfied, isForwardMove, unsatisfiedGates } from '../domain/gates.js';
 import { PHASES, isPhase } from '../domain/phases.js';
+import { refusalFor, stageTable } from '../domain/stage-matrix.js';
 import { KNOWN_ROLES } from '../domain/roles.js';
 import { STATUSES, type Status } from '../domain/statuses.js';
 import type { TaskBacklogLink, TaskEventRecord, TaskFilter, TaskRecord, Tag } from '../domain/task.js';
@@ -96,6 +97,8 @@ export interface TaskMeta {
   statuses: string[];
   tags: Tag[];
   capabilities: Capability[];
+  /** Workflow 1:1: the declared transition matrix, keyed on (type, phase). */
+  stages: ReturnType<typeof stageTable>;
 }
 
 interface FieldChange {
@@ -177,6 +180,7 @@ export class TaskService {
       statuses: [...STATUSES],
       tags: this.#store.tags(),
       capabilities: CAPABILITIES.filter((capability) => capabilities.has(capability)),
+    stages: stageTable(),
     };
   }
 
@@ -353,6 +357,7 @@ export class TaskService {
     }
     const from = task.status;
     this.#assertStarted(from, to);
+    this.#assertStage(task.phase, from, to);
     if (isForwardMove(from, to)) {
       const blockers = unsatisfiedGates(this.#store.dependenciesOf(id));
       if (blockers.length > 0) {
@@ -383,8 +388,9 @@ export class TaskService {
           status: current.status,
         });
       }
-      // The same rule again inside the transaction: a race cannot skip it.
+      // The same rules again inside the transaction: a race cannot skip them.
       this.#assertStarted(current.status, to);
+      this.#assertStage(current.phase, current.status, to);
       if (isForwardMove(current.status, to)) {
         const blockers = unsatisfiedGates(this.#store.dependenciesOf(id));
         if (blockers.length > 0) {
@@ -860,6 +866,21 @@ export class TaskService {
         'move the task to On-going before submitting it for approval',
       );
     }
+  }
+
+  /** #62: the declared matrix decides legal moves. The task carries no item type
+   *  before the plan's merge task, so the code profile is the work-item default;
+   *  the table itself is already keyed on (type, phase). */
+  #assertStage(phase: number, from: Status, to: Status): void {
+    const refusal = refusalFor('code', phase, from, to);
+    if (refusal === null) return;
+    throw new AppError(
+      409,
+      refusal,
+      refusal === 'stage_skipped'
+        ? 'that move skips a declared stage'
+        : 'that move is not declared for this item',
+    );
   }
 
   /** Done gate: the current pair needs an approved or bypass decision. The

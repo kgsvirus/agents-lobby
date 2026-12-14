@@ -119,9 +119,13 @@ describe('revision matrix (service path)', () => {
       expect(noop.statusCode).toBe(200);
       expect(noop.json().revision).toBe(1);
 
-      // Status-only moves are outside the bump matrix.
+      // Status-only moves are outside the bump matrix, through the declared walk.
       expect((await move(app, task.id, 'On-going', 'To do')).json().revision).toBe(1);
-      const done = await move(app, task.id, 'Done', 'On-going');
+      expect((await move(app, task.id, 'Ready for testing', 'On-going')).json().revision).toBe(1);
+      expect((await move(app, task.id, 'Testing', 'Ready for testing')).json().revision).toBe(1);
+      expect((await move(app, task.id, 'For approval', 'Testing')).json().revision).toBe(1);
+      // The approval recorded for (revision 1, no ref) still covers the pair.
+      const done = await move(app, task.id, 'Done', 'For approval');
       expect(done.statusCode).toBe(200);
       expect(done.json().revision).toBe(1);
 

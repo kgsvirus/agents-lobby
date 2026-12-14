@@ -64,7 +64,9 @@ async function finishedTask(app: FastifyInstance, title: string, backlogItemId?:
   expect(created.statusCode).toBe(200);
   const id = created.json().id as number;
   expect((await post(app, `/api/tasks/${id}/move`, { to_status: 'On-going', expected_status: 'To do' })).statusCode).toBe(200);
-  expect((await post(app, `/api/tasks/${id}/move`, { to_status: 'For approval', expected_status: 'On-going' })).statusCode).toBe(200);
+  expect((await post(app, `/api/tasks/${id}/move`, { to_status: 'Ready for testing', expected_status: 'On-going' })).statusCode).toBe(200);
+  expect((await post(app, `/api/tasks/${id}/move`, { to_status: 'Testing', expected_status: 'Ready for testing' })).statusCode).toBe(200);
+  expect((await post(app, `/api/tasks/${id}/move`, { to_status: 'For approval', expected_status: 'Testing' })).statusCode).toBe(200);
   expect((await patch(app, `/api/tasks/${id}`, { implementation_ref: 'abc1234' })).statusCode).toBe(200);
   expect((await post(app, `/api/tasks/${id}/approvals`, { decision: 'approved' }, 'tok-qa')).statusCode).toBe(200);
   expect((await post(app, `/api/tasks/${id}/move`, { to_status: 'Done', expected_status: 'For approval' })).statusCode).toBe(200);
@@ -123,7 +125,9 @@ describe('historical metrics', () => {
       // Reopen and finish again; the second Done must be the end of the interval.
       expect((await post(app, `/api/tasks/${id}/move`, { to_status: 'On-going', expected_status: 'Done' })).statusCode).toBe(200);
       expect((await patch(app, `/api/tasks/${id}`, { implementation_ref: 'def5678' })).statusCode).toBe(200);
-      expect((await post(app, `/api/tasks/${id}/move`, { to_status: 'For approval', expected_status: 'On-going' })).statusCode).toBe(200);
+      expect((await post(app, `/api/tasks/${id}/move`, { to_status: 'Ready for testing', expected_status: 'On-going' })).statusCode).toBe(200);
+    expect((await post(app, `/api/tasks/${id}/move`, { to_status: 'Testing', expected_status: 'Ready for testing' })).statusCode).toBe(200);
+    expect((await post(app, `/api/tasks/${id}/move`, { to_status: 'For approval', expected_status: 'Testing' })).statusCode).toBe(200);
       expect((await post(app, `/api/tasks/${id}/approvals`, { decision: 'approved' }, 'tok-qa')).statusCode).toBe(200);
       expect((await post(app, `/api/tasks/${id}/move`, { to_status: 'Done', expected_status: 'For approval' })).statusCode).toBe(200);
 
