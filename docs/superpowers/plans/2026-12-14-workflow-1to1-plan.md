@@ -52,6 +52,7 @@
 
 **Files:**
 - Modify: `server/src/modules/tasks/application/task-service.ts` (updateTask, bump detection), `BOARD.md` (bump field list, line ~155)
+- Create: `server/src/infrastructure/database/migrations/00NN_t18_artifact_bump_set.sql` - narrow `T18_revision_guard` to the artifact fields, both arms kept, old DDL in the comment as the documented reversal (DDL-only, no row rewrite; shipped as 0021)
 - Test: `server/test/task-revision.test.ts`
 
 **Interfaces:**
