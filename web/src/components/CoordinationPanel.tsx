@@ -4,7 +4,7 @@
 // blockers with resolve/escalate controls, task delivery and recent history.
 // Reads need `read`; the blocker controls need `assign` or `plan`, delivery
 // needs `assign` (the server gates every action the same way).
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { ApiError, hh } from '../lib/api';
 import {
   deliverTask,
@@ -29,9 +29,6 @@ const failureText = (err: unknown, fallback: string): string =>
 
 /** The contract caps one request at 200 rows; All walks pages of this size. */
 const ALL_PAGE = 200;
-
-/** Presence changes server-side; refresh the snapshot while the view is open. */
-const PRESENCE_REFRESH_MS = 5_000;
 
 const PRESENCE_CLASS: Record<PresenceState, string> = {
   thinking: 'bg-violet-100 text-violet-800 dark:bg-violet-900/40 dark:text-violet-200',
@@ -61,18 +58,30 @@ export function CoordinationPanel({
   capabilities,
   reloadKey = 0,
   tasks = [],
+  agents: sharedAgents,
+  agentsError: sharedAgentsError,
 }: {
   project: string;
   capabilities: string[];
   reloadKey?: number;
   /** The board's already-fetched list; only assigned rows can be delivered. */
   tasks?: CoordinationTask[];
+  /**
+   * App-level presence roster (one /api/coordination/agents fetch on project
+   * selection and stream reconnect) merged with SSE typing frames. When a
+   * direct caller omits it, the panel does a single fallback fetch.
+   */
+  agents?: CoordinationAgent[] | null;
+  agentsError?: string;
 }) {
   const canRead = capabilities.includes('read');
   const canCoordinate = capabilities.includes('assign') || capabilities.includes('plan');
   const canDeliver = capabilities.includes('assign');
-  const [agents, setAgents] = useState<CoordinationAgent[] | null>(null);
-  const [agentsError, setAgentsError] = useState('');
+  const [localAgents, setLocalAgents] = useState<CoordinationAgent[] | null>(null);
+  const [localAgentsError, setLocalAgentsError] = useState('');
+  const hasSharedAgents = sharedAgents !== undefined;
+  const roster = hasSharedAgents ? sharedAgents : localAgents;
+  const agentsError = hasSharedAgents ? sharedAgentsError ?? '' : localAgentsError;
   const [blockers, setBlockers] = useState<Blocker[] | null>(null);
   const [blockersError, setBlockersError] = useState('');
   const [history, setHistory] = useState<CoordinationHistoryEntry[] | null>(null);
@@ -91,8 +100,7 @@ export function CoordinationPanel({
   const [deliverBusy, setDeliverBusy] = useState(false);
   // The panel is project-scoped: a human/boss API caller receives every
   // registry agent, but this view only shows the project team.
-  const agentsInProject = (agents ?? []).filter((agent) => agent.project === project);
-  const agentsInFlight = useRef(0);
+  const agentsInProject = (roster ?? []).filter((agent) => agent.project === project);
 
   // A task id chosen under one project must not survive a switch: the human and
   // boss are global, so a stale id would deliver another project's task from
@@ -112,70 +120,22 @@ export function CoordinationPanel({
   }, [project]);
 
   useEffect(() => {
-    if (!canRead) return;
+    if (!canRead || hasSharedAgents) return;
     let live = true;
-    agentsInFlight.current += 1;
     fetchCoordinationAgents()
       .then((next) => {
         if (live) {
-          setAgents(next.agents);
-          setAgentsError('');
+          setLocalAgents(next.agents);
+          setLocalAgentsError('');
         }
       })
       .catch((err: unknown) => {
-        if (live) setAgentsError(failureText(err, 'Could not load the agents'));
-      })
-      .finally(() => {
-        agentsInFlight.current -= 1;
+        if (live) setLocalAgentsError(failureText(err, 'Could not load the agents'));
       });
     return () => {
       live = false;
     };
-  }, [canRead, reloadKey]);
-
-  useEffect(() => {
-    if (!canRead) return;
-    let live = true;
-    let timer: ReturnType<typeof setInterval> | null = null;
-
-    const refresh = async (): Promise<void> => {
-      if (agentsInFlight.current > 0) return;
-      agentsInFlight.current += 1;
-      try {
-        const next = await fetchCoordinationAgents();
-        if (live) {
-          setAgents(next.agents);
-          setAgentsError('');
-        }
-      } catch (err: unknown) {
-        if (live) setAgentsError(failureText(err, 'Could not load the agents'));
-      } finally {
-        agentsInFlight.current -= 1;
-      }
-    };
-
-    const start = (): void => {
-      if (timer !== null) return;
-      timer = setInterval(() => void refresh(), PRESENCE_REFRESH_MS);
-    };
-    const stop = (): void => {
-      if (timer === null) return;
-      clearInterval(timer);
-      timer = null;
-    };
-    const onVisibilityChange = (): void => {
-      if (document.visibilityState === 'visible') start();
-      else stop();
-    };
-
-    if (document.visibilityState === 'visible') start();
-    document.addEventListener('visibilitychange', onVisibilityChange);
-    return () => {
-      live = false;
-      stop();
-      document.removeEventListener('visibilitychange', onVisibilityChange);
-    };
-  }, [canRead]);
+  }, [canRead, hasSharedAgents, reloadKey]);
 
   const loadBlockers = useCallback(async () => {
     setBlockers(await fetchBlockers(project, 'open'));
@@ -308,7 +268,7 @@ export function CoordinationPanel({
         <h3 className="text-xs font-semibold tracking-[0.04em] uppercase">Agents</h3>
         {agentsError !== '' ? (
           <p className="mt-1 text-sm text-destructive">{agentsError}</p>
-        ) : agents === null ? (
+        ) : roster === null ? (
           <p className="mt-1 text-sm text-muted-foreground">Loading agents...</p>
         ) : agentsInProject.length === 0 ? (
           <p className="mt-1 text-sm text-muted-foreground">No agents visible.</p>

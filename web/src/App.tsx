@@ -1,14 +1,13 @@
 'use client';
-import { useEffect, useState } from 'react';
-import { Agent, View, fetchAgents, fetchLastActivity } from './lib/api';
+import { useEffect, useRef, useState } from 'react';
+import { Agent, ApiError, View, fetchAgents, fetchLastActivity } from './lib/api';
 import { useMessages, viewKey } from './hooks/useMessages';
-import { useTaskEvents } from './hooks/useTaskEvents';
 import { useTheme } from './hooks/useTheme';
 import { ContentBar } from './components/ContentBar';
 import { OfflineBanner } from './components/OfflineBanner';
 import { Rail, type Module } from './components/Rail';
 import { ChatNav } from './components/Sidebar';
-import { ProjectsNav, type ProjectView } from './components/ProjectsSidebar';
+import { ProjectsNav } from './components/ProjectsSidebar';
 import { ProjectDetail } from './components/ProjectDetail';
 import { AddProjectDialog } from './components/AddProjectDialog';
 import { ChatFeed } from './components/ChatFeed';
@@ -17,7 +16,9 @@ import { TypingIndicator } from './components/TypingIndicator';
 import { Sidebar, SidebarContent, SidebarInset, SidebarProvider } from './components/ui/sidebar';
 import { fetchTaskCounts, fetchTaskMeta, type TaskCounts, type TaskMeta } from './lib/tasks';
 import { fetchProjects, type RegisteredProject } from './lib/projects';
+import { fetchCoordinationAgents, type CoordinationAgent, type PresenceState } from './lib/coordination';
 import { typingInView } from './lib/typing';
+import type { ProjectView } from './lib/projectViews';
 
 // Client-side only (static export; no SSR data fetching, no Server Actions,
 // no db access - decision 2). Sidebar collapse state is read in a mount
@@ -37,9 +38,27 @@ export default function App() {
   // phase filter (null = All). The filter lives here so the breadcrumb can name
   // the selected phase.
   const [project, setProject] = useState<string | null>(null);
-  const [projectView, setProjectView] = useState<ProjectView>('flowboard');
+  // View selection stays in App keyed by project; Flowboard is the default.
+  const [projectViews, setProjectViews] = useState<Record<string, ProjectView>>({});
+  const projectView: ProjectView =
+    project === null ? 'flowboard' : projectViews[project] ?? 'flowboard';
   const [boardPhase, setBoardPhase] = useState<number | null>(null);
   const [projectsExpanded, setProjectsExpanded] = useState<Set<string>>(() => new Set());
+  // Presence: one roster fetch on project selection and on stream reconnect;
+  // live phases arrive as typing frames on the single app-level SSE stream.
+  const [coordinationAgents, setCoordinationAgents] = useState<CoordinationAgent[] | null>(null);
+  const [coordinationError, setCoordinationError] = useState('');
+  const [typingStates, setTypingStates] = useState<Record<string, PresenceState | null>>({});
+  const [streamOpens, setStreamOpens] = useState(0);
+  const [tasksVersion, setTasksVersion] = useState(0);
+  const taskBurst = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const bumpTasks = (): void => {
+    if (taskBurst.current !== null) return;
+    taskBurst.current = setTimeout(() => {
+      taskBurst.current = null;
+      setTasksVersion((v) => v + 1);
+    }, 100);
+  };
   // Task vocabulary and per-project counts: meta drives the phase/status names
   // everywhere; counts drives the sidebar and the work-items metric.
   const [meta, setMeta] = useState<TaskMeta | null>(null);
@@ -56,11 +75,65 @@ export default function App() {
     tasks: false,
   });
   const [reloadKey, setReloadKey] = useState(0);
-  const { feed, failed: feedFailed, retry: retryFeed, loadOlder, recents, typing } = useMessages(view, agents);
+  const { feed, failed: feedFailed, retry: retryFeed, loadOlder, recents, typing } = useMessages(
+    view,
+    agents,
+    {
+      onTypingFrame: (frame) => {
+        setTypingStates((prev) => ({ ...prev, [frame.name]: frame.phase }));
+      },
+      onOpen: () => {
+        // A fresh stream re-sends the typing snapshot; drop stale local phases
+        // and refetch the roster once (one fetch per reconnect).
+        setTypingStates({});
+        setStreamOpens((n) => n + 1);
+      },
+      onTaskEvent: bumpTasks,
+    },
+  );
   const typingEntries = typingInView(typing, view, agents);
   const [theme, selectTheme] = useTheme();
-  // Live board updates: one version bump per burst while the module is open.
-  const tasksVersion = useTaskEvents(module === 'projects');
+
+  useEffect(
+    () => () => {
+      if (taskBurst.current !== null) clearTimeout(taskBurst.current);
+    },
+    [],
+  );
+
+  useEffect(() => {
+    if (module !== 'projects' || project === null) return;
+    let live = true;
+    fetchCoordinationAgents()
+      .then((payload) => {
+        if (!live) return;
+        setCoordinationAgents(payload.agents);
+        setCoordinationError('');
+      })
+      .catch((err: unknown) => {
+        if (!live) return;
+        setCoordinationError(
+          err instanceof ApiError ? err.message : 'Could not load the agents',
+        );
+      });
+    return () => {
+      live = false;
+    };
+  }, [module, project, streamOpens, reloadKey]);
+
+  const presenceAgents = (coordinationAgents ?? []).map((agent) => {
+    if (!Object.hasOwn(typingStates, agent.name)) return agent;
+    const override = typingStates[agent.name];
+    const state: PresenceState =
+      override !== null && override !== undefined
+        ? override
+        : agent.presence.state === 'offline' || agent.presence.state === 'unknown'
+          ? agent.presence.state
+          : 'idle';
+    return state === agent.presence.state
+      ? agent
+      : { ...agent, presence: { ...agent.presence, state } };
+  });
 
   useEffect(() => {
     if (window.innerWidth < 768) return; // never auto-open the mobile sheet
@@ -209,11 +282,9 @@ export default function App() {
           {module === 'projects' && (
             <ProjectsNav
               projects={projects.map((p) => p.name)}
-              agents={agents}
-              lastActivity={lastActivity}
+              agents={presenceAgents}
               error={readFailures.projects}
               selected={project}
-              activeView={projectView}
               expanded={projectsExpanded}
               onToggleExpand={(p) =>
                 setProjectsExpanded((prev) => {
@@ -225,18 +296,12 @@ export default function App() {
               onSelectProject={(p) => {
                 if (p === '') {
                   setProject(null);
-                  setProjectView('flowboard');
                   setBoardPhase(null);
                   return;
                 }
                 setProject(p);
-                setProjectView('flowboard');
+                setProjectViews((prev) => ({ ...prev, [p]: 'flowboard' }));
                 setBoardPhase(null);
-                setProjectsExpanded((prev) => new Set(prev).add(p));
-              }}
-              onSelectView={(p, next) => {
-                setProject(p);
-                setProjectView(next);
                 setProjectsExpanded((prev) => new Set(prev).add(p));
               }}
               onAddProject={() => setAddOpen(true)}
@@ -285,12 +350,14 @@ export default function App() {
             <ProjectDetail
               project={project}
               view={projectView}
+              onViewChange={(next) => {
+                if (project !== null) setProjectViews((prev) => ({ ...prev, [project]: next }));
+              }}
               version={tasksVersion}
               phases={phases}
               statuses={meta?.statuses ?? []}
-              counts={project === null ? undefined : taskCounts[project]}
-              agents={agents}
-              lastActivity={lastActivity}
+              coordinationAgents={coordinationAgents === null ? null : presenceAgents}
+              coordinationAgentsError={coordinationError}
               globalOffline={offline}
               reloadKey={reloadKey}
               capabilities={meta?.capabilities ?? []}

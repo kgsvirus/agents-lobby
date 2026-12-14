@@ -53,10 +53,19 @@ interface Cache {
   ready: boolean;
 }
 
+export interface UseMessagesOptions {
+  /** Every typing frame, including a null clear (presence is event-driven). */
+  onTypingFrame?: (frame: TypingFrame) => void;
+  /** Fired whenever the single app-level stream opens (initial or reconnect). */
+  onOpen?: () => void;
+  /** Any task.* frame on the same app-level stream. */
+  onTaskEvent?: () => void;
+}
+
 // Ported verbatim from the legacy src/hooks/useMessages.ts (the I1/M2 drain
 // semantics are the correctness core of the feed); only the SSE subscription
 // moved to the new /api/events contract (subscribeStream in lib/api.ts).
-export function useMessages(view: View, agents: Agent[]) {
+export function useMessages(view: View, agents: Agent[], options: UseMessagesOptions = {}) {
   // Per-view caches live in a ref (mutable, no re-render churn); the bump
   // counter only triggers re-renders when the ACTIVE view's data changes.
   const caches = useRef(new Map<string, { view: View; cache: Cache }>());
@@ -74,6 +83,8 @@ export function useMessages(view: View, agents: Agent[]) {
   viewRef.current = view;
   const agentsRef = useRef<Agent[]>(agents);
   agentsRef.current = agents;
+  const optionsRef = useRef<UseMessagesOptions>(options);
+  optionsRef.current = options;
 
   // Merge an initial/scratch page into a cache by id (F2): rows that arrived
   // via SSE during the request survive; dedupe by id, keep id order.
@@ -211,6 +222,7 @@ export function useMessages(view: View, agents: Agent[]) {
       rerender();
     };
     const applyTyping = (frame: TypingFrame): void => {
+      optionsRef.current.onTypingFrame?.(frame);
       setTyping((prev) => {
         if (frame.phase === null) {
           if (!prev.has(frame.name)) return prev;
@@ -222,7 +234,13 @@ export function useMessages(view: View, agents: Agent[]) {
         return new Map(prev).set(frame.name, frame.phase);
       });
     };
-    const es = subscribeStream((row) => append(row), applyTyping);
+    const es = subscribeStream(
+      (row) => append(row),
+      applyTyping,
+      optionsRef.current.onTaskEvent === undefined
+        ? undefined
+        : () => optionsRef.current.onTaskEvent?.(),
+    );
     // Catch up on EVERY stream open (F3): the initial fetch may have missed
     // rows that landed before the stream connected, and a reconnect after a
     // drop needs after=<newestId> (the SSE side ALSO replays missed events
@@ -315,6 +333,7 @@ export function useMessages(view: View, agents: Agent[]) {
       // A fresh connection re-sends the snapshot; drop what we had first so a
       // record cleared while we were disconnected cannot linger.
       setTyping(new Map());
+      optionsRef.current.onOpen?.();
       catchUp();
     };
     return () => es.close();

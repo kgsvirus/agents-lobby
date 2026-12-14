@@ -237,9 +237,21 @@ export const fetchMessages = async (
 // auto-reconnect is the safety net (on reconnect it sends Last-Event-ID and
 // the server replays missed events; the hook additionally catches up with
 // after=<newestId> on open).
+export const TASK_EVENT_TYPES = [
+  'task.created',
+  'task.moved',
+  'task.updated',
+  'task.dependency_added',
+  'task.dependency_changed',
+  'task.dependency_removed',
+  'task.commented',
+  'task.deleted',
+] as const;
+
 export const subscribeStream = (
   onRow: (m: Message) => void,
   onTyping?: (frame: TypingFrame) => void,
+  onTaskEvent?: () => void,
 ): EventSource => {
   const es = new EventSource(`${API_BASE}/api/events`);
   es.addEventListener('message.created', (e) => {
@@ -257,6 +269,9 @@ export const subscribeStream = (
       /* ignore malformed frames */
     }
   });
+  if (onTaskEvent !== undefined) {
+    for (const type of TASK_EVENT_TYPES) es.addEventListener(type, () => onTaskEvent());
+  }
   return es;
 };
 

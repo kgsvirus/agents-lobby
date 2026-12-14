@@ -7,6 +7,7 @@ import App from '../src/App';
 import { ProjectsNav } from '../src/components/ProjectsSidebar';
 import { ProjectDetail } from '../src/components/ProjectDetail';
 import type { Agent } from '../src/lib/api';
+import type { CoordinationAgent } from '../src/lib/coordination';
 import type { TaskListItem } from '../src/lib/tasks';
 import { FakeEventSource } from './fake-event-source';
 
@@ -18,6 +19,27 @@ afterEach(() => {
 const AGENTS: Agent[] = [
   { name: 'greg', project: 'TaskFlow' },
   { name: 'ruben', project: 'TaskFlow' },
+];
+
+const COORD_AGENTS: CoordinationAgent[] = [
+  {
+    name: 'greg',
+    project: 'TaskFlow',
+    role: 'developer',
+    capabilities: ['read'],
+    presence: { state: 'working', lastActivityAt: '2026-12-15T02:14:00.000Z', detail: null },
+    workload: { openTasks: 1, activeTasks: 1 },
+    lastSeenAt: '2026-12-15T02:14:00.000Z',
+  },
+  {
+    name: 'ruben',
+    project: 'TaskFlow',
+    role: 'qa-reviewer',
+    capabilities: ['read'],
+    presence: { state: 'idle', lastActivityAt: null, detail: null },
+    workload: { openTasks: 0, activeTasks: 0 },
+    lastSeenAt: null,
+  },
 ];
 
 const PHASES = [
@@ -54,6 +76,8 @@ const appRoutes = (url: string): Response | null => {
   if (url === '/api/tasks/meta')
     return jsonResponse(200, { phases: [], statuses: [], tags: [], capabilities: [] });
   if (url === '/api/tasks/counts') return jsonResponse(200, {});
+  if (url === '/api/coordination/agents')
+    return jsonResponse(200, { agents: [], sessionWindow: { truncated: false, limit: 300 } });
   return null;
 };
 
@@ -107,69 +131,44 @@ const renderNav = (props: Partial<React.ComponentProps<typeof ProjectsNav>> = {}
   render(
     <ProjectsNav
       projects={['TaskFlow', 'ImmigApp']}
-      agents={AGENTS}
-      lastActivity={{}}
+      agents={COORD_AGENTS}
       selected={null}
-      activeView="flowboard"
       expanded={new Set<string>()}
       onToggleExpand={() => {}}
       onSelectProject={() => {}}
-      onSelectView={() => {}}
       onAddProject={() => {}}
       {...props}
     />,
   );
 
 describe('ProjectsNav', () => {
-  it('lists every project and hides the views until expanded', () => {
+  it('lists every project and hides the agents until expanded', () => {
     renderNav();
     expect(screen.getByText('TaskFlow')).toBeTruthy();
     expect(screen.getByText('ImmigApp')).toBeTruthy();
-    expect(screen.queryByRole('button', { name: 'Flowboard' })).toBeNull();
+    expect(screen.queryByRole('list', { name: 'TaskFlow agents' })).toBeNull();
     expect(screen.getByLabelText('Expand TaskFlow')).toBeTruthy();
   });
 
-  it('shows the five view buttons in order with exactly one active', () => {
-    const { container } = renderNav({
-      selected: 'TaskFlow',
-      activeView: 'reports',
-      expanded: new Set(['TaskFlow']),
-    });
-    const labels = ['Flowboard', 'Coordination', 'Backlog', 'Sprints', 'Reports'];
-    for (const label of labels) {
-      expect(screen.getByRole('button', { name: label })).toBeTruthy();
-    }
-    // The order is part of the interaction contract (#26).
-    const views = Array.from(container.querySelectorAll('button[aria-current], button')).filter(
-      (element) => labels.includes(element.textContent?.trim() ?? ''),
-    );
-    expect(views.map((element) => element.textContent?.trim())).toEqual(labels);
-    const active = labels.filter(
-      (label) => screen.getByRole('button', { name: label }).getAttribute('aria-current') === 'page',
-    );
-    expect(active).toEqual(['Reports']);
-    // The phase rows are gone.
-    expect(screen.queryByText(/Phase 1 - Planning/)).toBeNull();
-  });
-
-  it('defaults to the flowboard for the selected project', () => {
+  it('shows the project agents under an expanded project and no view buttons', () => {
     renderNav({ selected: 'TaskFlow', expanded: new Set(['TaskFlow']) });
-    expect(
-      screen.getByRole('button', { name: 'Flowboard' }).getAttribute('aria-current'),
-    ).toBe('page');
-    for (const label of ['Coordination', 'Backlog', 'Sprints', 'Reports']) {
-      expect(screen.getByRole('button', { name: label }).getAttribute('aria-current')).toBeNull();
+    const list = screen.getByRole('list', { name: 'TaskFlow agents' });
+    expect(within(list).getByText('greg')).toBeTruthy();
+    expect(within(list).getByText('developer')).toBeTruthy();
+    expect(within(list).getByText('working')).toBeTruthy();
+    expect(within(list).getByText('ruben')).toBeTruthy();
+    expect(within(list).getByText('qa-reviewer')).toBeTruthy();
+    expect(within(list).getByText('idle')).toBeTruthy();
+    for (const label of ['Flowboard', 'Coordination', 'Backlog', 'Sprints', 'Reports']) {
+      expect(screen.queryByRole('button', { name: label })).toBeNull();
     }
   });
 
-  it('selects a project for the flowboard and a view for that project', () => {
+  it('selects a project for the flowboard', () => {
     const onSelectProject = vi.fn();
-    const onSelectView = vi.fn();
-    renderNav({ expanded: new Set(['TaskFlow']), onSelectProject, onSelectView });
+    renderNav({ expanded: new Set(['TaskFlow']), onSelectProject });
     fireEvent.click(screen.getByText('TaskFlow'));
     expect(onSelectProject).toHaveBeenCalledWith('TaskFlow');
-    fireEvent.click(screen.getByRole('button', { name: 'Backlog' }));
-    expect(onSelectView).toHaveBeenCalledWith('TaskFlow', 'backlog');
   });
 
   it('filters project names only, not phases', () => {
@@ -326,7 +325,7 @@ describe('App projects sidebar', () => {
     expect(await screen.findByText('Select a project')).toBeTruthy();
   });
 
-  it('switches the main view from the sidebar and keeps the header and metrics', async () => {
+  it('switches the main view from the main-view tabs, without the project header or metrics', async () => {
     vi.stubGlobal(
       'fetch',
       vi.fn(async (url: string) => {
@@ -347,6 +346,11 @@ describe('App projects sidebar', () => {
           return jsonResponse(200, [task({ id: 1, title: 'Board card' })]);
         if (url.startsWith('/api/backlog?')) return jsonResponse(200, []);
         if (url.startsWith('/api/sprints?')) return jsonResponse(200, []);
+        if (url === '/api/coordination/agents')
+          return jsonResponse(200, {
+            agents: COORD_AGENTS,
+            sessionWindow: { truncated: false, limit: 300 },
+          });
         return jsonResponse(404, { error: { code: 'not_found', message: `unexpected ${url}` } });
       }),
     );
@@ -356,18 +360,25 @@ describe('App projects sidebar', () => {
     fireEvent.click(screen.getByLabelText('Projects'));
     fireEvent.click(await screen.findByText('TaskFlow'));
 
-    // Selecting the project opens its flowboard.
+    // Selecting the project opens its flowboard; the main-view tabs carry the
+    // navigation and the old title/metrics are gone.
     expect(await screen.findByText('Board card')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Flowboard' }).getAttribute('aria-current')).toBe(
+      'page',
+    );
+    expect(screen.queryByRole('heading', { name: 'TaskFlow' })).toBeNull();
     for (const label of ['Agents', 'Phases', 'Work items', 'Last activity']) {
-      expect(screen.getByText(label)).toBeTruthy();
+      expect(screen.queryByText(label)).toBeNull();
     }
 
-    // The sidebar view replaces the main view; the header and metrics stay.
     fireEvent.click(screen.getByRole('button', { name: 'Backlog' }));
     expect(await screen.findByRole('region', { name: 'Backlog' })).toBeTruthy();
     expect(screen.queryByText('Board card')).toBeNull();
-    expect(screen.getByRole('heading', { name: 'TaskFlow' })).toBeTruthy();
-    expect(screen.getByText('Work items')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Backlog' }).getAttribute('aria-current')).toBe(
+      'page',
+    );
+    expect(screen.queryByRole('heading', { name: 'TaskFlow' })).toBeNull();
+    expect(screen.queryByText('Work items')).toBeNull();
 
     fireEvent.click(screen.getByRole('button', { name: 'Flowboard' }));
     expect(await screen.findByText('Board card')).toBeTruthy();
@@ -412,7 +423,7 @@ describe('App projects sidebar', () => {
 });
 
 describe('ProjectDetail', () => {
-  it('keeps the detail header free of project registration and view buttons', () => {
+  it('removes the project header and metrics and offers the five main-view tabs', () => {
     stubTasks([]);
     renderDetail();
 
@@ -420,18 +431,23 @@ describe('ProjectDetail', () => {
     // only entry point is the sidebar header.
     expect(screen.queryByRole('button', { name: 'Manage projects' })).toBeNull();
     expect(screen.queryByText('Add agent')).toBeNull();
-    // The disabled folder button and the four view buttons moved out: views
-    // live in the sidebar now.
     expect(screen.queryByRole('button', { name: 'Open folder' })).toBeNull();
-    for (const label of ['Backlog', 'Sprints', 'Reports', 'Coordination']) {
-      expect(screen.queryByRole('button', { name: label })).toBeNull();
+    // The old project title, count line and four metric cards are gone.
+    expect(screen.queryByRole('heading', { name: 'TaskFlow' })).toBeNull();
+    expect(screen.queryByText(/2 agents - last activity/)).toBeNull();
+    for (const label of ['Agents', 'Phases', 'Work items', 'Last activity']) {
+      expect(screen.queryByText(label)).toBeNull();
     }
-    // The header still names the project and its agents' last activity.
-    expect(screen.getByRole('heading', { name: 'TaskFlow' })).toBeTruthy();
-    expect(screen.getByText(/2 agents - last activity/)).toBeTruthy();
+    // The five tabs live above the main view content.
+    for (const label of ['Flowboard', 'Coordination', 'Backlog', 'Sprints', 'Reports']) {
+      expect(screen.getByRole('button', { name: label })).toBeTruthy();
+    }
+    expect(screen.getByRole('button', { name: 'Flowboard' }).getAttribute('aria-current')).toBe(
+      'page',
+    );
   });
 
-  it('shows exactly the selected view and keeps the header and four metrics', async () => {
+  it('shows exactly the selected view from the tabs and only that view', async () => {
     for (const [view, region] of [
       ['backlog', 'Backlog'],
       ['sprints', 'Sprints'],
@@ -441,6 +457,11 @@ describe('ProjectDetail', () => {
       cleanup();
       const fetchMock = vi.fn(async (url: string) => {
         if (url === '/api/tasks?project=TaskFlow') return jsonResponse(200, []);
+        if (url === '/api/coordination/agents')
+          return jsonResponse(200, {
+            agents: [],
+            sessionWindow: { truncated: false, limit: 300 },
+          });
         if (url.startsWith('/api/backlog?')) return jsonResponse(200, []);
         if (url.startsWith('/api/sprints?')) return jsonResponse(200, []);
         if (url.startsWith('/api/coordination/')) return jsonResponse(200, []);
@@ -450,10 +471,10 @@ describe('ProjectDetail', () => {
       vi.stubGlobal('fetch', fetchMock);
       renderDetail({ view });
       expect(await screen.findByRole('region', { name: region })).toBeTruthy();
-      // The header and the four metric cards survive every view.
-      expect(screen.getByRole('heading', { name: 'TaskFlow' })).toBeTruthy();
+      // No project header or metric cards on any view.
+      expect(screen.queryByRole('heading', { name: 'TaskFlow' })).toBeNull();
       for (const label of ['Agents', 'Phases', 'Work items', 'Last activity']) {
-        expect(screen.getByText(label)).toBeTruthy();
+        expect(screen.queryByText(label)).toBeNull();
       }
       // And only that view is mounted.
       if (view !== 'backlog') expect(screen.queryByRole('region', { name: 'Backlog' })).toBeNull();
@@ -481,9 +502,8 @@ describe('ProjectDetail', () => {
     // The seeded sample badge and titles are gone.
     expect(screen.queryByText('sample')).toBeNull();
     expect(screen.queryByText('Markdown rendering in bubbles')).toBeNull();
-    // Work items metric is the real per-project total (2 + 1).
-    const metric = screen.getByText('Work items').parentElement as HTMLElement;
-    expect(within(metric).getByText('3')).toBeTruthy();
+    // The old Work items metric is gone with the metric strip.
+    expect(screen.queryByText('Work items')).toBeNull();
   });
 
   it('shows Blocked by 2 on a card with two unsatisfied dependencies', async () => {

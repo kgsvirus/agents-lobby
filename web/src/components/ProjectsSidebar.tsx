@@ -1,53 +1,45 @@
 import { useState } from 'react';
 import { ChevronDown, Folder, LayoutGrid } from 'lucide-react';
-import type { Agent } from '../lib/api';
 import { hh } from '../lib/api';
+import type { CoordinationAgent, PresenceState } from '../lib/coordination';
 import { Button } from './ui/button';
-
-/** The five views a selected project can show. Flowboard is the default. */
-export const PROJECT_VIEWS = [
-  { id: 'flowboard', label: 'Flowboard' },
-  { id: 'coordination', label: 'Coordination' },
-  { id: 'backlog', label: 'Backlog' },
-  { id: 'sprints', label: 'Sprints' },
-  { id: 'reports', label: 'Reports' },
-] as const;
-
-export type ProjectView = (typeof PROJECT_VIEWS)[number]['id'];
 
 interface Props {
   projects: string[];
-  agents: Agent[];
-  lastActivity: Record<string, string | null>;
+  /** Presence roster from the one /api/coordination/agents fetch. */
+  agents: CoordinationAgent[];
   /** The projects read failed: say so instead of claiming there are none. */
   error?: boolean;
   selected: string | null;
-  /** The view the selected project is showing; exactly one row is active. */
-  activeView: ProjectView;
   expanded: Set<string>;
   onToggleExpand: (project: string) => void;
   /** Picking a project opens its flow board. */
   onSelectProject: (project: string) => void;
-  /** Picking a view swaps the main view for that project. */
-  onSelectView: (project: string, view: ProjectView) => void;
   /** Opens the projects dialog (add and remove); lives in the header so it exists with zero projects. */
   onAddProject: () => void;
 }
 
-// Projects -> views. The chevron sits at the far right of the project row; the
-// five views hang under it and selecting one swaps the main view. The search
-// filters project names.
+const DOT_CLASS: Record<PresenceState, string> = {
+  thinking: 'bg-violet-500',
+  typing: 'bg-blue-500',
+  working: 'bg-emerald-500',
+  idle: 'bg-amber-500',
+  offline: 'bg-red-500',
+  unknown: 'bg-muted-foreground/40',
+};
+
+// Projects -> the project's agent list. The chevron sits at the far right of
+// the project row; expanding shows each agent's name, role, presence and last
+// activity. The five view tabs live in the main view. Search filters project
+// names.
 export function ProjectsNav({
   projects,
   agents,
-  lastActivity,
   error = false,
   selected,
-  activeView,
   expanded,
   onToggleExpand,
   onSelectProject,
-  onSelectView,
   onAddProject,
 }: Props) {
   const [query, setQuery] = useState('');
@@ -55,9 +47,8 @@ export function ProjectsNav({
 
   const agentsOf = (project: string) => agents.filter((a) => a.project === project);
   const stampOf = (project: string) => {
-    // /api/last-activity has no project:* keys - aggregate the project's agents.
     const ts = agentsOf(project)
-      .map((a) => lastActivity[`agent:${a.name}`] ?? '')
+      .map((a) => a.presence.lastActivityAt ?? '')
       .filter(Boolean)
       .sort()
       .slice(-1)[0];
@@ -155,24 +146,40 @@ export function ProjectsNav({
 
               {open && (
                 <div className="mr-2 mb-1.5 ml-5 border-l border-border pl-1.5">
-                  {PROJECT_VIEWS.map((entry) => {
-                    const viewActive = active && activeView === entry.id;
-                    return (
-                      <button
-                        key={entry.id}
-                        type="button"
-                        aria-current={viewActive ? 'page' : undefined}
-                        onClick={() => onSelectView(project, entry.id)}
-                        className={`flex w-full cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 text-left text-[12px] hover:bg-accent focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none ${
-                          viewActive
-                            ? 'bg-accent text-foreground shadow-[inset_2px_0_0_var(--primary)]'
-                            : 'text-muted-foreground'
-                        }`}
-                      >
-                        <span className="truncate">{entry.label}</span>
-                      </button>
-                    );
-                  })}
+                  {list.length === 0 ? (
+                    <p className="px-2 py-1.5 text-[11px] text-muted-foreground">
+                      No agents registered
+                    </p>
+                  ) : (
+                    <ul aria-label={`${project} agents`} className="flex flex-col gap-0.5">
+                      {list.map((agent) => (
+                        <li
+                          key={agent.name}
+                          data-presence={agent.presence.state}
+                          className="flex items-center gap-2 rounded-md px-2 py-1.5 text-[12px]"
+                        >
+                          <span
+                            aria-hidden="true"
+                            className={`size-2 shrink-0 rounded-full ${DOT_CLASS[agent.presence.state]}`}
+                          />
+                          <span className="min-w-0 flex-1">
+                            <span className="block truncate text-foreground">{agent.name}</span>
+                            <span className="block truncate text-[10px] text-muted-foreground">
+                              {agent.role ?? '-'}
+                            </span>
+                          </span>
+                          <span className="shrink-0 text-[10px] text-muted-foreground">
+                            {agent.presence.state}
+                          </span>
+                          <span className="w-9 shrink-0 text-right text-[10px] text-muted-foreground">
+                            {agent.presence.lastActivityAt
+                              ? hh(agent.presence.lastActivityAt)
+                              : '-'}
+                          </span>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
                 </div>
               )}
             </div>

@@ -1,7 +1,9 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import { Agent, hh } from '../lib/api';
+import type { Agent } from '../lib/api';
+import type { CoordinationAgent } from '../lib/coordination';
+import { PROJECT_VIEWS, type ProjectView } from '../lib/projectViews';
 import { fetchTasks, inBoardScope, type TaskCounts, type TaskListItem } from '../lib/tasks';
 import { BacklogPanel } from './BacklogPanel';
 import { SprintPanel } from './SprintPanel';
@@ -9,21 +11,22 @@ import { ReportsPanel } from './ReportsPanel';
 import { CoordinationPanel } from './CoordinationPanel';
 import { FlowBoard } from './FlowBoard';
 import { OfflineBanner } from './OfflineBanner';
-import type { ProjectView } from './ProjectsSidebar';
 
-// Projects detail: page header, metrics strip, and the selected view. Agents
-// and last activity stay chat-derived; phases and work items come from
-// /api/tasks/counts, the board from the whole project task list (the board
-// filters by phase client-side).
+// Projects detail: the five view tabs and the selected view. Presence,
+// friction (blockers/history) and activity live in their panels; the project
+// title and four metric cards were removed in the main-view tabs redesign.
 export function ProjectDetail({
   project,
   view = 'flowboard',
+  onViewChange,
   version = 0,
   phases,
   statuses,
   counts,
   agents,
   lastActivity,
+  coordinationAgents,
+  coordinationAgentsError,
   globalOffline = false,
   reloadKey = 0,
   capabilities = [],
@@ -32,12 +35,16 @@ export function ProjectDetail({
 }: {
   project: string | null;
   view?: ProjectView;
+  /** App owns the view selection; direct callers may omit it (local state). */
+  onViewChange?: (view: ProjectView) => void;
   version?: number;
   phases: string[];
   statuses: string[];
   counts?: TaskCounts[string];
-  agents: Agent[];
-  lastActivity: Record<string, string | null>;
+  agents?: Agent[];
+  lastActivity?: Record<string, string | null>;
+  coordinationAgents?: CoordinationAgent[] | null;
+  coordinationAgentsError?: string;
   /** The app-wide banner is already offering one Retry for everything. */
   globalOffline?: boolean;
   /** The app-wide Retry's counter; a bump refetches the visible list too. */
@@ -49,8 +56,10 @@ export function ProjectDetail({
   onBoardPhase?: (index: number | null) => void;
 }) {
   const [items, setItems] = useState<TaskListItem[]>([]);
+  const [listLoaded, setListLoaded] = useState(false);
   const [listFailed, setListFailed] = useState(false);
   const [listKey, setListKey] = useState(0);
+  const [localView, setLocalView] = useState<ProjectView>(view);
   // A task link change changes the linked-task counts the panels render.
   const [linkedKey, setLinkedKey] = useState(0);
   // Which project the shown cards belong to; a switch clears them, a
@@ -58,11 +67,16 @@ export function ProjectDetail({
   const shown = useRef<string | null>(null);
 
   useEffect(() => {
+    setLocalView(view);
+  }, [view]);
+
+  useEffect(() => {
     // Start empty so a project switch never shows the previous cards while the
     // new read is in flight.
     if (shown.current !== project) {
       shown.current = project;
       setItems([]);
+      setListLoaded(false);
       setListFailed(false);
     }
     if (project === null) return;
@@ -72,6 +86,7 @@ export function ProjectDetail({
       .then((next) => {
         if (!live) return;
         setItems(next);
+        setListLoaded(true);
         setListFailed(false);
       })
       .catch(() => {
@@ -95,24 +110,24 @@ export function ProjectDetail({
     );
   }
 
-  const projectAgents = agents.filter((a) => a.project === project);
-  const boardItems = items.filter(inBoardScope);
-  // /api/last-activity has no project:* keys - aggregate the project's agents.
-  const stamp = projectAgents
-    .map((a) => lastActivity[`agent:${a.name}`] ?? '')
-    .filter(Boolean)
-    .sort()
-    .slice(-1)[0];
+  void counts;
+  void agents;
+  void lastActivity;
 
-  const metrics = [
-    { label: 'Agents', value: String(projectAgents.length) },
-    { label: 'Phases', value: String(phases.length) },
-    {
-      label: 'Work items',
-      value: String(counts?.phases.reduce((total, n) => total + n, 0) ?? 0),
-    },
-    { label: 'Last activity', value: stamp ? hh(stamp) : '-' },
-  ];
+  const activeView = onViewChange === undefined ? localView : view;
+  const selectView = (next: ProjectView): void => {
+    if (onViewChange !== undefined) onViewChange(next);
+    else setLocalView(next);
+  };
+  const boardItems = items.filter(inBoardScope);
+  // Counts only when the list has already loaded; a missing count renders
+  // nothing rather than a wrong 0, and Sprints has no already-fetched count.
+  const tabCount = (id: ProjectView): number | null => {
+    if (!listLoaded) return null;
+    if (id === 'flowboard') return boardItems.length;
+    if (id === 'backlog') return items.filter((item) => item.status !== 'Done').length;
+    return null;
+  };
 
   return (
     <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-3 overflow-y-auto p-4">
@@ -120,28 +135,38 @@ export function ProjectDetail({
         <OfflineBanner onRetry={() => setListKey((k) => k + 1)} />
       )}
 
-      <div className="flex flex-wrap items-start gap-3">
-        <div className="min-w-0">
-          <h1 className="text-lg font-semibold text-foreground">{project}</h1>
-          <p className="mt-0.5 text-xs text-muted-foreground">
-            {projectAgents.length} agent{projectAgents.length === 1 ? '' : 's'} - last activity{' '}
-            {stamp ? hh(stamp) : '-'}
-          </p>
-        </div>
+      <div
+        role="group"
+        aria-label="Project views"
+        className="flex flex-wrap items-center gap-2 border-b border-border pb-3"
+      >
+        {PROJECT_VIEWS.map((entry) => {
+          const active = activeView === entry.id;
+          const count = tabCount(entry.id);
+          return (
+            <button
+              key={entry.id}
+              type="button"
+              aria-current={active ? 'page' : undefined}
+              onClick={() => selectView(entry.id)}
+              className={`inline-flex cursor-pointer items-center gap-1.5 rounded-lg border px-3.5 py-1.5 text-[12.5px] transition-colors focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none ${
+                active
+                  ? 'border-border bg-accent text-foreground shadow-[0_0_0_1px_var(--border)_inset]'
+                  : 'border-border bg-background text-muted-foreground hover:bg-accent hover:text-foreground'
+              }`}
+            >
+              <span>{entry.label}</span>
+              {count !== null && (
+                <span aria-hidden="true" className="text-[11px] text-muted-foreground">
+                  {count}
+                </span>
+              )}
+            </button>
+          );
+        })}
       </div>
 
-      <div className="grid grid-cols-2 gap-2.5 md:grid-cols-4">
-        {metrics.map((m) => (
-          <div key={m.label} className="rounded-lg border border-border bg-card px-3 py-2">
-            <div className="truncate text-[10px] tracking-[0.06em] text-muted-foreground uppercase">
-              {m.label}
-            </div>
-            <div className="mt-0.5 text-[17px] font-semibold text-foreground">{m.value}</div>
-          </div>
-        ))}
-      </div>
-
-      {view === 'backlog' && (
+      {activeView === 'backlog' && (
         <BacklogPanel
           project={project}
           capabilities={capabilities}
@@ -149,7 +174,7 @@ export function ProjectDetail({
         />
       )}
 
-      {view === 'sprints' && (
+      {activeView === 'sprints' && (
         <SprintPanel
           project={project}
           capabilities={capabilities}
@@ -157,7 +182,7 @@ export function ProjectDetail({
         />
       )}
 
-      {view === 'reports' && (
+      {activeView === 'reports' && (
         <ReportsPanel
           project={project}
           capabilities={capabilities}
@@ -165,11 +190,13 @@ export function ProjectDetail({
         />
       )}
 
-      {view === 'coordination' && (
+      {activeView === 'coordination' && (
         <CoordinationPanel
           project={project}
           capabilities={capabilities}
           reloadKey={reloadKey + version + linkedKey}
+          agents={coordinationAgents}
+          agentsError={coordinationAgentsError}
           tasks={boardItems.map(({ id, title, assignee, assignee_role, status }) => ({
             id,
             title,
@@ -180,7 +207,7 @@ export function ProjectDetail({
         />
       )}
 
-      {view === 'flowboard' && (
+      {activeView === 'flowboard' && (
         <FlowBoard
           key={project}
           phases={phases}

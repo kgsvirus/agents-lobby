@@ -4,7 +4,7 @@
 // Reads are wrapped in withReconnect: the identity-mode cookie can be minted
 // after the first render (or lost on a server restart), and one silent
 // reconnect keeps the board online.
-import { API_BASE, authHeaders, requestJson, withReconnect, writeHeaders } from './api';
+import { API_BASE, TASK_EVENT_TYPES, authHeaders, requestJson, withReconnect, writeHeaders } from './api';
 
 export interface TaskBacklogLink {
   id: number;
@@ -202,17 +202,6 @@ export const saveRole = async (role: string, capabilities: string[]): Promise<Ro
     // reading a missing capability as a revocation (D8 client_outdated).
     body: JSON.stringify({ capabilities, vocabulary: [...CAPABILITIES] }),
   });
-
-const TASK_EVENT_TYPES = [
-  'task.created',
-  'task.moved',
-  'task.updated',
-  'task.dependency_added',
-  'task.dependency_changed',
-  'task.dependency_removed',
-  'task.commented',
-  'task.deleted',
-] as const;
 
 /** Every task.* frame means the board may be stale; the caller refetches.
  *  Returns the EventSource so the caller closes it on unmount. */
