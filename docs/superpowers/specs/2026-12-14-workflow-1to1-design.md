@@ -142,6 +142,11 @@ comment, so an approval can reference it.
 - A pair with a failed or rejected verdict can **never** be approved afterwards, so rework
   must change the artifact (a new ref or a material edit), which makes a new revision.
 - Rework is counted from records: rejections per item, and time from rejection to approval.
+- **Profiles without a `Testing` stage** (docs, research, planning) have no test stage to
+  produce a verdict. There the verdict is recorded at `For approval` by the approving
+  reviewer, bound to the same `(revision, ref)`, and the approval cites it exactly as it
+  would a testing verdict. The verdict route has no status gate, which is what makes this
+  work; it is the intended path, not a workaround.
 
 ## 9. Approval
 
