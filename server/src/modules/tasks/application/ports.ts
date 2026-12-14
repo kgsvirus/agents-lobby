@@ -16,7 +16,14 @@ import type {
 export type TaskPatch = Partial<
   Pick<
     TaskRecord,
-    'title' | 'description' | 'assignee' | 'tagId' | 'phase' | 'backlogItemId' | 'implementationRef'
+    | 'title'
+    | 'description'
+    | 'acceptanceCriteria'
+    | 'assignee'
+    | 'tagId'
+    | 'phase'
+    | 'backlogItemId'
+    | 'implementationRef'
   >
 >;
 

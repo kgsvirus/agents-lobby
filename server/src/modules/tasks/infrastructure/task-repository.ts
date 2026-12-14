@@ -25,6 +25,7 @@ const TASK_COLS = `t.id, t.project_id AS projectId, rp.name AS project, t.phase,
   t.implementation_ref_norm AS implementationRefNorm, t.handoff_note AS handoffNote,
   t.created_by AS createdBy,
   b.number AS backlogNumber, b.title AS backlogTitle,
+  __ACCEPTANCE__ AS acceptanceCriteria, b.type AS itemType,
   s.id AS backlogSprintId, s.number AS backlogSprintNumber,
   s.name AS backlogSprintName, s.status AS backlogSprintStatus,
   CASE
@@ -87,6 +88,8 @@ interface TaskRow {
   backlogSprintNumber: number | null;
   backlogSprintName: string | null;
   backlogSprintStatus: string | null;
+  acceptanceCriteria: string | null;
+  itemType: string | null;
   boardScope: 'active' | 'carried' | null;
 }
 
@@ -125,6 +128,8 @@ function toRecord(row: TaskRow): TaskRecord {
     implementationRef: row.implementationRef,
     implementationRefNorm: row.implementationRefNorm,
     handoffNote: row.handoffNote,
+    acceptanceCriteria: row.acceptanceCriteria,
+    itemType: row.itemType,
     boardScope: row.boardScope,
     createdBy: row.createdBy,
     createdAt: row.createdAt,
@@ -136,6 +141,7 @@ const now = (): string => new Date().toISOString();
 
 export class TaskRepository implements TaskStore {
   readonly #db: Database.Database;
+  readonly #hasTaskAcceptance: boolean;
   readonly #insertStmt: Database.Statement;
   readonly #byIdStmt: Database.Statement;
   readonly #listStmt: Database.Statement;
@@ -173,15 +179,22 @@ export class TaskRepository implements TaskStore {
 
   constructor(db: Database.Database) {
     this.#db = db;
+    this.#hasTaskAcceptance = (
+      db.prepare('PRAGMA table_info(tasks)').all() as Array<{ name: string }>
+    ).some((row) => row.name === 'acceptance_criteria');
+    const taskCols = TASK_COLS.replace(
+      '__ACCEPTANCE__',
+      this.#hasTaskAcceptance ? 't.acceptance_criteria' : 'b.acceptance_criteria',
+    );
     this.#insertStmt = db.prepare(
       `INSERT INTO tasks
         (project_id, phase, title, description, assignee, status, tag_id, external_ref,
          backlog_item_id, implementation_ref, implementation_ref_norm, created_by, created_at, updated_at)
        VALUES (?, ?, ?, ?, ?, 'To do', ?, ?, ?, ?, ?, ?, ?, ?)`,
     );
-    this.#byIdStmt = db.prepare(`SELECT ${TASK_COLS} FROM ${TASK_VIEW_FROM} WHERE t.id = ?`);
+    this.#byIdStmt = db.prepare(`SELECT ${taskCols} FROM ${TASK_VIEW_FROM} WHERE t.id = ?`);
     this.#listStmt = db.prepare(
-      `SELECT ${TASK_COLS} FROM ${TASK_VIEW_FROM}
+      `SELECT ${taskCols} FROM ${TASK_VIEW_FROM}
        WHERE rp.name = ?
          AND (? IS NULL OR t.phase = ?)
          AND (? IS NULL OR t.status = ?)
@@ -368,19 +381,46 @@ export class TaskRepository implements TaskStore {
     const bumps =
       current !== null &&
       BUMP_FIELDS.some((field) => {
-        const key = field === 'implementation_ref' ? 'implementationRef' : field;
+        const key =
+          field === 'implementation_ref'
+            ? 'implementationRef'
+            : field === 'acceptance_criteria'
+              ? 'acceptanceCriteria'
+              : field;
         const next = patch[key];
         return next !== undefined && next !== current[key];
       });
     const sets: string[] = [];
     const params: unknown[] = [];
+    const timestamp = now();
     if (patch.title !== undefined) {
       sets.push('title = ?');
       params.push(patch.title);
+      if (current?.backlogItemId != null) {
+        this.#db
+          .prepare('UPDATE backlog_items SET title = ?, updated_at = ? WHERE id = ?')
+          .run(patch.title, timestamp, current.backlogItemId);
+      }
     }
     if (patch.description !== undefined) {
       sets.push('description = ?');
       params.push(patch.description);
+      if (current?.backlogItemId != null) {
+        this.#db
+          .prepare('UPDATE backlog_items SET description = ?, updated_at = ? WHERE id = ?')
+          .run(patch.description, timestamp, current.backlogItemId);
+      }
+    }
+    if (patch.acceptanceCriteria !== undefined) {
+      if (this.#hasTaskAcceptance) {
+        sets.push('acceptance_criteria = ?');
+        params.push(patch.acceptanceCriteria);
+      }
+      if (current?.backlogItemId != null) {
+        this.#db
+          .prepare('UPDATE backlog_items SET acceptance_criteria = ?, updated_at = ? WHERE id = ?')
+          .run(patch.acceptanceCriteria, timestamp, current.backlogItemId);
+      }
     }
     if (patch.assignee !== undefined) {
       sets.push('assignee = ?');
@@ -410,7 +450,7 @@ export class TaskRepository implements TaskStore {
     if (sets.length === 0) return;
     if (bumps) sets.push('revision = revision + 1');
     sets.push('updated_at = ?');
-    params.push(now(), id);
+    params.push(timestamp, id);
     this.#db.prepare(`UPDATE tasks SET ${sets.join(', ')} WHERE id = ?`).run(...params);
   }
 

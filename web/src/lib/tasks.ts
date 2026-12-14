@@ -28,6 +28,8 @@ export interface TaskListItem {
   implementation_ref: string | null;
   implementation_ref_norm: string;
   handoff_note?: string | null;
+  acceptance_criteria?: string | null;
+  type?: string | null;
   assignee_role?: string | null;
   board_scope?: 'active' | 'carried' | null;
   approval: {

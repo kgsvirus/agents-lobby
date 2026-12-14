@@ -62,6 +62,7 @@ const now = (): string => new Date().toISOString();
 
 export class BacklogRepository implements BacklogStore {
   readonly #db: Database.Database;
+  readonly #hasTaskAcceptance: boolean;
   readonly #insertCounterStmt: Database.Statement;
   readonly #nextNumberStmt: Database.Statement;
   readonly #maxPositionStmt: Database.Statement;
@@ -89,6 +90,9 @@ export class BacklogRepository implements BacklogStore {
 
   constructor(db: Database.Database) {
     this.#db = db;
+    this.#hasTaskAcceptance = (
+      db.prepare('PRAGMA table_info(tasks)').all() as Array<{ name: string }>
+    ).some((row) => row.name === 'acceptance_criteria');
     this.#insertCounterStmt = db.prepare(
       'INSERT OR IGNORE INTO project_counters (project_id, next_item_number, next_sprint_number) VALUES (?, 1, 1)',
     );
@@ -244,12 +248,40 @@ export class BacklogRepository implements BacklogStore {
 
   update(id: number, patch: BacklogPatch): void {
     const ts = now();
-    if (patch.title !== undefined) this.#setTitleStmt.run(patch.title, ts, id);    if (patch.description !== undefined) this.#setDescriptionStmt.run(patch.description, ts, id);
+    const current = this.findById(id);
+    if (patch.title !== undefined) this.#setTitleStmt.run(patch.title, ts, id);
+    if (patch.description !== undefined) this.#setDescriptionStmt.run(patch.description, ts, id);
     if (patch.acceptanceCriteria !== undefined) {
       this.#setAcceptanceStmt.run(patch.acceptanceCriteria, ts, id);
     }
     if (patch.type !== undefined) this.#setTypeStmt.run(patch.type, ts, id);
     if (patch.estimate !== undefined) this.#setEstimateStmt.run(patch.estimate, ts, id);
+    // After the one-shot merge the backlog item and its canonical task row are
+    // one object: artifact edits bump the task revision (and stale approvals).
+    if (this.#hasTaskAcceptance && current !== null) {
+      const sets: string[] = [];
+      const params: unknown[] = [];
+      if (patch.title !== undefined && patch.title !== current.title) {
+        sets.push('title = ?');
+        params.push(patch.title);
+      }
+      if (patch.description !== undefined && patch.description !== current.description) {
+        sets.push('description = ?');
+        params.push(patch.description);
+      }
+      if (
+        patch.acceptanceCriteria !== undefined &&
+        patch.acceptanceCriteria !== current.acceptanceCriteria
+      ) {
+        sets.push('acceptance_criteria = ?');
+        params.push(patch.acceptanceCriteria);
+      }
+      if (sets.length > 0) {
+        sets.push('revision = revision + 1', 'updated_at = ?');
+        params.push(ts, id);
+        this.#db.prepare(`UPDATE tasks SET ${sets.join(', ')} WHERE backlog_item_id = ?`).run(...params);
+      }
+    }
   }
 
   applyPositions(projectId: number, ids: readonly number[]): void {

@@ -45,11 +45,6 @@ export const PROFILES: Readonly<Record<string, ProfileName>> = {
   deploy: 'ops',
 };
 
-/** TEMPORARY (plan T6): a task carries no item type before the merge, so the gate
- *  uses this profile for every task. T6 replaces it with the merged item's type.
- *  Until then docs/planning tasks walk Ready for testing and Testing too. */
-export const TASK_PROFILE_PENDING_T6: ProfileName = 'code';
-
 /** The role that implements each profile (spec 6). The drift test derives every
  *  handoff direction from this table; no hand-declared pair list is allowed. */
 export const IMPLEMENTING_ROLES: Readonly<Record<ProfileName, Role>> = {

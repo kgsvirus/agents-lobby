@@ -6,7 +6,6 @@ import { describe, expect, it } from 'vitest';
 import {
   IMPLEMENTING_ROLES,
   PROFILES,
-  TASK_PROFILE_PENDING_T6,
   allowedTransitions,
   handoffPairs,
   ownerRoleFor,
@@ -19,10 +18,8 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 describe('stage matrix', () => {
-  it('marks the interim profile explicitly and resolves a profile from an item type', () => {
-    // TEMPORARY (plan T6): tasks have no type yet, so the gate uses this one.
-    expect(TASK_PROFILE_PENDING_T6).toBe('code');
-    // The table already resolves the real profile from the item type.
+  it('resolves a profile from an item type', () => {
+    expect(profileFor('feature')).toBe('code');
     expect(profileFor('research')).toBe('docs');
     expect(profileFor('deploy')).toBe('ops');
   });

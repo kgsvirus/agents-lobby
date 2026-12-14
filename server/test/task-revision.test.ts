@@ -101,7 +101,12 @@ describe('bump matrix shrinks to the artifact fields', () => {
     const { app } = await setupApp();
     try {
       await app.ready();
-      expect(BUMP_FIELDS).toEqual(['title', 'description', 'implementation_ref']);
+      expect(BUMP_FIELDS).toEqual([
+        'title',
+        'description',
+        'acceptance_criteria',
+        'implementation_ref',
+      ]);
       for (const [field, payload] of [
         ['title', { title: 'renamed' }],
         ['description', { description: 'detail' }],

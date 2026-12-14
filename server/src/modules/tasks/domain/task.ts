@@ -1,7 +1,12 @@
 import type { Status } from './statuses.js';
 
-/** Task fields whose change bumps the revision and stales an approval (T2). */
-export const BUMP_FIELDS = ['title', 'description', 'implementation_ref'] as const;
+/** Task fields whose change bumps the revision and stales an approval (T2/T6). */
+export const BUMP_FIELDS = [
+  'title',
+  'description',
+  'acceptance_criteria',
+  'implementation_ref',
+] as const;
 
 /** The backlog item a task is linked to, with the sprint that currently
  *  schedules it (an open membership), when any. */
@@ -34,6 +39,9 @@ export interface TaskRecord {
   implementationRefNorm: string;
   /** The last stage transition's handoff note (T3), null when none. */
   handoffNote: string | null;
+  /** T6: the merged object's planning attributes (from the linked item). */
+  acceptanceCriteria: string | null;
+  itemType: string | null;
   /** T5 board scope: active sprint item, carried item, or outside the board. */
   boardScope: 'active' | 'carried' | null;
   createdBy: string | null;

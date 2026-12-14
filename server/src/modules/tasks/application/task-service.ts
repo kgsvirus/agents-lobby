@@ -11,11 +11,12 @@ import { CAPABILITIES, type Capability } from '../domain/capabilities.js';
 import { createsCycle, gateSatisfied, isForwardMove, unsatisfiedGates } from '../domain/gates.js';
 import { PHASES, isPhase } from '../domain/phases.js';
 import {
-  TASK_PROFILE_PENDING_T6,
   nextPhase,
   ownerRoleFor,
+  profileFor,
   refusalFor,
   stageTable,
+  type ProfileName,
 } from '../domain/stage-matrix.js';
 import { KNOWN_ROLES } from '../domain/roles.js';
 import { STATUSES, type Status } from '../domain/statuses.js';
@@ -61,6 +62,8 @@ export interface TaskListItem {
   implementation_ref: string | null;
   implementation_ref_norm: string;
   handoff_note: string | null;
+  acceptance_criteria: string | null;
+  type: string | null;
   assignee_role: string | null;
   board_scope: 'active' | 'carried' | null;
   /** The current pair's latest decision; null when the pair is undecided. */
@@ -387,7 +390,7 @@ export class TaskService {
     }
     const from = task.status;
     this.#assertStarted(from, to);
-    this.#assertStage(task.phase, from, to);
+    this.#assertStage(this.#profileOf(task), task.phase, from, to);
     if (isForwardMove(from, to)) {
       const blockers = unsatisfiedGates(this.#store.dependenciesOf(id));
       if (blockers.length > 0) {
@@ -446,8 +449,9 @@ export class TaskService {
       });
     }
     // The same rules again inside the transaction: a race cannot skip them.
+    const profile = this.#profileOf(current);
     this.#assertStarted(current.status, to);
-    this.#assertStage(current.phase, current.status, to);
+    this.#assertStage(profile, current.phase, current.status, to);
     if (
       current.status === 'Testing' &&
       to === 'For approval' &&
@@ -478,8 +482,8 @@ export class TaskService {
       if (to === 'Done') this.#assertApproval(current);
     }
     const note = handoffNote?.trim() ?? null;
-    const nextAssignee = this.#nextAssignee(current, to);
-    const phase = nextPhase(TASK_PROFILE_PENDING_T6, current.status, to) ?? current.phase;
+    const nextAssignee = this.#nextAssignee(profile, current, to);
+    const phase = nextPhase(profile, current.status, to) ?? current.phase;
     if (nextAssignee !== current.assignee && (note === null || note.length === 0)) {
       throw new AppError(
         409,
@@ -520,6 +524,7 @@ export class TaskService {
     const touchesOther =
       patch.title !== undefined ||
       patch.description !== undefined ||
+      patch.acceptanceCriteria !== undefined ||
       patch.tagId !== undefined ||
       patch.phase !== undefined ||
       patch.backlogItemId !== undefined ||
@@ -537,6 +542,13 @@ export class TaskService {
     this.#validateImplementationRef(patch.implementationRef);
     const task = this.#taskOr404(id);
     requireProjectAccess(caller, task.project);
+    if (patch.acceptanceCriteria !== undefined && task.backlogItemId === null) {
+      throw new AppError(
+        400,
+        'validation_error',
+        'acceptance_criteria requires a linked backlog item',
+      );
+    }
     // Only the current assignee gets the narrow path; everyone else needs update.
     if (assigneeRefOnly && task.assignee !== caller.name) this.#require(caller, 'update');
     this.#assertTagExists(patch.tagId);
@@ -555,6 +567,18 @@ export class TaskService {
         field: 'description',
         oldValue: task.description,
         newValue: patch.description,
+      });
+    }
+    if (
+      patch.acceptanceCriteria !== undefined &&
+      patch.acceptanceCriteria !== task.acceptanceCriteria
+    ) {
+      applied.acceptanceCriteria = patch.acceptanceCriteria;
+      changes.push({
+        kind: 'updated',
+        field: 'acceptance_criteria',
+        oldValue: task.acceptanceCriteria,
+        newValue: patch.acceptanceCriteria,
       });
     }
     if (patch.assignee !== undefined && patch.assignee !== task.assignee) {
@@ -957,9 +981,9 @@ export class TaskService {
   /** T3: the declared stage owner for the destination, with the two spec rules
    *  ownerRoleFor cannot state alone: For approval is unowned, and a rejection
    *  returns to the last On-going owner. */
-  #nextAssignee(task: TaskRecord, to: Status): string | null {
+  #nextAssignee(profile: ProfileName, task: TaskRecord, to: Status): string | null {
     if (to === 'Ready for testing' || to === 'Testing') {
-      const role = ownerRoleFor(TASK_PROFILE_PENDING_T6, to);
+      const role = ownerRoleFor(profile, to);
       if (role === null) return task.assignee;
       return this.#agentByRole(task.project, role) ?? task.assignee;
     }
@@ -984,11 +1008,20 @@ export class TaskService {
     return null;
   }
 
-  /** #62: the declared matrix decides legal moves. The task carries no item type
-   *  before the plan's merge task, so the code profile is the work-item default;
-   *  the table itself is already keyed on (type, phase). */
-  #assertStage(phase: number, from: Status, to: Status): void {
-    const refusal = refusalFor(TASK_PROFILE_PENDING_T6, phase, from, to);
+  /** T6: the merged item's type decides the profile. The pre-merge ruling
+   *  keeps a task without a linked item on the code profile. */
+  #profileOf(task: TaskRecord): ProfileName {
+    if (task.itemType === null) return 'code';
+    const profile = profileFor(task.itemType);
+    if (profile === null) {
+      throw new AppError(409, 'stage_not_allowed', 'that move is not declared for this item');
+    }
+    return profile;
+  }
+
+  /** #62: the declared matrix decides legal moves. */
+  #assertStage(profile: ProfileName, phase: number, from: Status, to: Status): void {
+    const refusal = refusalFor(profile, phase, from, to);
     if (refusal === null) return;
     throw new AppError(
       409,
@@ -1129,6 +1162,8 @@ export class TaskService {
       implementation_ref: task.implementationRef,
       implementation_ref_norm: task.implementationRefNorm,
       handoff_note: task.handoffNote,
+      acceptance_criteria: task.acceptanceCriteria,
+      type: task.itemType,
       assignee_role:
         task.assignee === null ? null : this.#agentRole(task.assignee, task.project),
       board_scope: task.boardScope,
