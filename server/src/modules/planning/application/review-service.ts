@@ -245,6 +245,7 @@ export class ReviewService {
           type: 'feature',
           estimate: null,
           createdBy: caller.name,
+          createdByKind: caller.kind,
         });
         this.#store.linkAction(sprintId, actionId, item.id);
         return { action: this.#store.findAction(sprintId, actionId)!, item };

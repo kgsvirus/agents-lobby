@@ -121,7 +121,11 @@ function findVerifiedBackup(): string {
       const tasks = (db.prepare('SELECT COUNT(*) AS n FROM tasks').get() as { n: number }).n;
       const items = (db.prepare('SELECT COUNT(*) AS n FROM backlog_items').get() as { n: number })
         .n;
-      if (tasks > 0 && items > 0) return candidate;
+      const merged =
+        db
+          .prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'task_item_merge'")
+          .get() !== undefined;
+      if (tasks > 0 && items > 0 && !merged) return candidate;
     } finally {
       db.close();
     }

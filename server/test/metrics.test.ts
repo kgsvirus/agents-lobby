@@ -55,14 +55,19 @@ const get = (app: FastifyInstance, url: string, token = 'tok-human') =>
   app.inject({ method: 'GET', url, headers: auth(token) });
 
 async function finishedTask(app: FastifyInstance, title: string, backlogItemId?: number): Promise<number> {
-  const created = await post(app, '/api/tasks', {
-    project: 'TaskFlow',
-    phase: 0,
-    title,
-    ...(backlogItemId === undefined ? {} : { backlog_item_id: backlogItemId }),
-  });
-  expect(created.statusCode).toBe(200);
-  const id = created.json().id as number;
+  let id: number;
+  if (backlogItemId === undefined) {
+    const created = await post(app, '/api/tasks', {
+      project: 'TaskFlow',
+      phase: 0,
+      title,
+    });
+    expect(created.statusCode).toBe(200);
+    id = created.json().id as number;
+  } else {
+    // A new item's same-id work row is its task row.
+    id = backlogItemId;
+  }
   expect((await post(app, `/api/tasks/${id}/move`, { to_status: 'On-going', expected_status: 'To do' })).statusCode).toBe(200);
   expect((await post(app, `/api/tasks/${id}/move`, { to_status: 'Ready for testing', expected_status: 'On-going', note: 'handoff' })).statusCode).toBe(200);
   expect((await post(app, `/api/tasks/${id}/move`, { to_status: 'Testing', expected_status: 'Ready for testing' })).statusCode).toBe(200);

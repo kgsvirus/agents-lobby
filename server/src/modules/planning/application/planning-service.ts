@@ -154,6 +154,7 @@ export class PlanningService {
           type: input.type,
           estimate: input.estimate ?? null,
           createdBy: caller.name,
+          createdByKind: caller.kind,
         }),
       ),
     );

@@ -63,10 +63,16 @@ const now = (): string => new Date().toISOString();
 export class BacklogRepository implements BacklogStore {
   readonly #db: Database.Database;
   readonly #hasTaskAcceptance: boolean;
+  readonly #hasTaskHandoff: boolean;
   readonly #insertCounterStmt: Database.Statement;
   readonly #nextNumberStmt: Database.Statement;
   readonly #maxPositionStmt: Database.Statement;
+  readonly #maxItemIdStmt: Database.Statement;
+  readonly #backlogSeqStmt: Database.Statement;
+  readonly #taskIdExistsStmt: Database.Statement;
   readonly #insertStmt: Database.Statement;
+  readonly #insertWorkTaskStmt: Database.Statement;
+  readonly #insertWorkEventStmt: Database.Statement;
   readonly #byIdStmt: Database.Statement;
   readonly #listStmt: Database.Statement;
   readonly #listNewestStmt: Database.Statement;
@@ -90,9 +96,11 @@ export class BacklogRepository implements BacklogStore {
 
   constructor(db: Database.Database) {
     this.#db = db;
-    this.#hasTaskAcceptance = (
-      db.prepare('PRAGMA table_info(tasks)').all() as Array<{ name: string }>
-    ).some((row) => row.name === 'acceptance_criteria');
+    const taskCols = (db.prepare('PRAGMA table_info(tasks)').all() as Array<{ name: string }>).map(
+      (row) => row.name,
+    );
+    this.#hasTaskAcceptance = taskCols.includes('acceptance_criteria');
+    this.#hasTaskHandoff = taskCols.includes('handoff_note');
     this.#insertCounterStmt = db.prepare(
       'INSERT OR IGNORE INTO project_counters (project_id, next_item_number, next_sprint_number) VALUES (?, 1, 1)',
     );
@@ -102,11 +110,42 @@ export class BacklogRepository implements BacklogStore {
     this.#maxPositionStmt = db.prepare(
       'SELECT MAX(position) AS p FROM backlog_items WHERE project_id = ?',
     );
+    this.#maxItemIdStmt = db.prepare('SELECT COALESCE(MAX(id), 0) AS n FROM backlog_items');
+    this.#backlogSeqStmt = db.prepare(
+      "SELECT COALESCE((SELECT seq FROM sqlite_sequence WHERE name = 'backlog_items'), 0) AS n",
+    );
+    this.#taskIdExistsStmt = db.prepare('SELECT 1 AS present FROM tasks WHERE id = ?');
     this.#insertStmt = db.prepare(
       `INSERT INTO backlog_items
-        (project_id, number, position, title, description, acceptance_criteria, type, estimate,
+        (id, project_id, number, position, title, description, acceptance_criteria, type, estimate,
          status, created_by, created_at, updated_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'open', ?, ?, ?)`,
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'open', ?, ?, ?)`,
+    );
+    const workTaskCols = [
+      'id',
+      'project_id',
+      'phase',
+      'title',
+      'description',
+      'assignee',
+      'status',
+      'backlog_item_id',
+      'revision',
+      'implementation_ref',
+      'implementation_ref_norm',
+      'created_by',
+      'created_at',
+      'updated_at',
+      ...(this.#hasTaskAcceptance ? ['acceptance_criteria'] : []),
+      ...(this.#hasTaskHandoff ? ['handoff_note'] : []),
+    ];
+    this.#insertWorkTaskStmt = db.prepare(
+      `INSERT INTO tasks (${workTaskCols.join(', ')})
+       VALUES (${workTaskCols.map(() => '?').join(', ')})`,
+    );
+    this.#insertWorkEventStmt = db.prepare(
+      `INSERT INTO task_events (task_id, actor, actor_kind, kind, ts)
+       VALUES (?, ?, ?, 'created', ?)`,
     );
     this.#byIdStmt = db.prepare(`SELECT ${ITEM_COLS} FROM ${ITEM_FROM} WHERE b.id = ?`);
     this.#listStmt = db.prepare(
@@ -229,8 +268,16 @@ export class BacklogRepository implements BacklogStore {
     this.#insertCounterStmt.run(input.projectId);
     const number = (this.#nextNumberStmt.get(input.projectId) as { n: number }).n;
     const max = (this.#maxPositionStmt.get(input.projectId) as { p: number | null }).p ?? 0;
+    // One identity: the item id is also its work-row id. Skip any id already
+    // held by a task (for example a legacy standalone task) instead of
+    // colliding with it.
+    const maxItemId = (this.#maxItemIdStmt.get() as { n: number }).n;
+    const backlogSeq = (this.#backlogSeqStmt.get() as { n: number }).n;
+    let id = Math.max(maxItemId, backlogSeq) + 1;
+    while (this.#taskIdExistsStmt.get(id) !== undefined) id += 1;
     const ts = now();
-    const created = this.#insertStmt.run(
+    this.#insertStmt.run(
+      id,
       input.projectId,
       number,
       max + 1,
@@ -243,7 +290,30 @@ export class BacklogRepository implements BacklogStore {
       ts,
       ts,
     );
-    return this.findById(Number(created.lastInsertRowid))!;
+    const workTaskParams: unknown[] = [
+      id,
+      input.projectId,
+      0,
+      input.title,
+      input.description,
+      null,
+      'To do',
+      id,
+      1,
+      null,
+      '',
+      input.createdBy,
+      ts,
+      ts,
+    ];
+    if (this.#hasTaskAcceptance) workTaskParams.push(input.acceptanceCriteria);
+    if (this.#hasTaskHandoff) workTaskParams.push(null);
+    this.#insertWorkTaskStmt.run(...workTaskParams);
+    const kind =
+      input.createdByKind ??
+      (input.createdBy === 'human' ? 'human' : input.createdBy === 'boss' ? 'boss' : 'agent');
+    this.#insertWorkEventStmt.run(id, input.createdBy, kind, ts);
+    return this.findById(id)!;
   }
 
   update(id: number, patch: BacklogPatch): void {

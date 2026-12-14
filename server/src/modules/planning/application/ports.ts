@@ -26,6 +26,8 @@ export interface NewBacklogItem {
   type: ItemType;
   estimate: number | null;
   createdBy: string;
+  /** Actor kind recorded on the work row's created event. */
+  createdByKind?: 'human' | 'boss' | 'agent' | 'system';
 }
 
 export interface BacklogPatch {

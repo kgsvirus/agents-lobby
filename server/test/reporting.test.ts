@@ -75,11 +75,16 @@ async function item(app: FastifyInstance, title: string, ready = false, project 
 }
 
 async function task(app: FastifyInstance, title: string, backlogItemId?: number, project = 'TaskFlow') {
+  if (backlogItemId !== undefined) {
+    // A new item already carries its same-id work row.
+    const existing = await get(app, `/api/tasks/${backlogItemId}`);
+    expect(existing.statusCode).toBe(200);
+    return existing.json() as { id: number };
+  }
   const created = await post(app, '/api/tasks', {
     project,
     phase: 0,
     title,
-    ...(backlogItemId === undefined ? {} : { backlog_item_id: backlogItemId }),
   });
   expect(created.statusCode).toBe(200);
   return created.json() as { id: number };
@@ -295,8 +300,8 @@ describe('project Scrum reporting', () => {
         ready: 2,
         done: 1,
         dropped: 1,
-        linked_to_tasks: 2,
-        with_incomplete_linked_tasks: 1,
+        linked_to_tasks: 6,
+        with_incomplete_linked_tasks: 5,
         scheduled_now: 1,
         carried_ever: 1,
       });

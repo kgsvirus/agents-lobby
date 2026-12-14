@@ -92,11 +92,20 @@ async function createTask(
   project = 'TaskFlow',
   backlogItemId?: number,
 ): Promise<Record<string, any>> {
+  if (backlogItemId !== undefined) {
+    // One identity: a new item already carries its same-id work row.
+    const existing = await app.inject({
+      method: 'GET',
+      url: `/api/tasks/${backlogItemId}`,
+      headers: auth('tok-human'),
+    });
+    expect(existing.statusCode).toBe(200);
+    return existing.json();
+  }
   const res = await post(app, '/api/tasks', {
     project,
     phase: 0,
     title,
-    ...(backlogItemId === undefined ? {} : { backlog_item_id: backlogItemId }),
   });
   expect(res.statusCode).toBe(200);
   return res.json();
@@ -303,7 +312,16 @@ describe('completion gate', () => {
         ['open link', true, 'open_tasks'],
       ] as const) {
         const item = await readyItem(app, title);
-        if (linked) await createTask(app, 'open task', 'TaskFlow', item.id);
+        if (linked) {
+          await createTask(app, 'open task', 'TaskFlow', item.id);
+        } else {
+          // A new item has a same-id work row; remove it to test the legacy
+          // no_linked_tasks branch.
+          const cleanup = new Database(config.dbPath);
+          cleanup.prepare('DELETE FROM task_events WHERE task_id = ?').run(item.id);
+          cleanup.prepare('DELETE FROM tasks WHERE backlog_item_id = ?').run(item.id);
+          cleanup.close();
+        }
         const before = rows(config);
         const rowBefore = before.prepare('SELECT * FROM backlog_items WHERE id = ?').get(item.id);
         before.close();

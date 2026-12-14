@@ -143,6 +143,9 @@ describe('backlog - identity, numbering and order', () => {
       expect([one.number, other.number]).toEqual([1, 1]);
 
       const db = new Database(config.dbPath);
+      // The item owns a same-id work row; remove it before the hard delete.
+      db.prepare('DELETE FROM task_events WHERE task_id = ?').run(one.id);
+      db.prepare('DELETE FROM tasks WHERE backlog_item_id = ?').run(one.id);
       db.prepare('DELETE FROM backlog_items WHERE id = ?').run(one.id);
       db.close();
       const three = await create(app, { title: 'three' });
@@ -891,6 +894,13 @@ describe('backlog - item lifecycle', () => {
       });
       expect(ready.statusCode).toBe(200);
 
+      // Every new item has a same-id work row; drop that row to exercise the
+      // no_linked_tasks branch (legacy items without a work row).
+      const cleanup = new Database(config.dbPath);
+      cleanup.prepare('DELETE FROM task_events WHERE task_id = ?').run(item.id);
+      cleanup.prepare('DELETE FROM tasks WHERE backlog_item_id = ?').run(item.id);
+      cleanup.close();
+
       const refused = await app.inject({
         method: 'POST',
         url: `/api/backlog/${item.id}/done`,
@@ -1045,7 +1055,12 @@ describe('backlog - project removal guard', () => {
     const { app, config } = await setupApp();
     try {
       await app.ready();
-      await create(app, { title: 'keep me' });
+      const item = await create(app, { title: 'keep me' });
+      // The item owns a work row; remove it so only planning data remains.
+      const cleanup = new Database(config.dbPath);
+      cleanup.prepare('DELETE FROM task_events WHERE task_id = ?').run(item.id);
+      cleanup.prepare('DELETE FROM tasks WHERE backlog_item_id = ?').run(item.id);
+      cleanup.close();
       const projects = (
         await app.inject({ method: 'GET', url: '/api/projects', headers: auth('tok-human') })
       ).json() as Array<{ id: number; name: string }>;
