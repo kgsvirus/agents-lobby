@@ -45,6 +45,15 @@ export function FlowBoard({
   const canUpdate = capabilities.includes('update');
   // T5: active sprint items plus carried items until the next sprint starts.
   const scoped = items.filter(inBoardScope);
+  const activeSprint =
+    scoped.map((item) => item.backlog_item?.sprint ?? null).find((s) => s?.status === 'active') ??
+    null;
+  const sprintLabel =
+    activeSprint !== null
+      ? `Sprint ${activeSprint.number} - ${activeSprint.name}`
+      : scoped.length === 0
+        ? 'No active sprint'
+        : 'No active sprint - carried from the last sprint';
   const [backlog, setBacklog] = useState<BacklogItem[]>([]);
   const [editing, setEditing] = useState<number | null>(null);
   const [approvalsFor, setApprovalsFor] = useState<number | null>(null);
@@ -145,9 +154,15 @@ export function FlowBoard({
   return (
     <div className="flex min-h-0 w-full min-w-0 flex-1 flex-col rounded-xl border border-border bg-card">
       <div className="flex shrink-0 flex-wrap items-center gap-2 border-b border-border px-3.5 py-2.5">
-        <div className="flex min-w-0 items-center gap-2 text-[13px] font-semibold">
+        <div className="flex min-w-0 flex-1 items-center gap-2 text-[13px] font-semibold">
           <span className="size-[7px] shrink-0 rounded-full bg-green-500 ring-3 ring-green-500/15" />
           <span className="shrink-0">Flow board</span>
+          <span
+            className="min-w-0 truncate text-[11px] font-normal whitespace-nowrap text-muted-foreground"
+            title={sprintLabel}
+          >
+            {sprintLabel}
+          </span>
         </div>
 
         <div className="ml-auto flex items-center gap-2">
