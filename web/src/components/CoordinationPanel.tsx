@@ -4,7 +4,7 @@
 // blockers with resolve/escalate controls, task delivery and recent history.
 // Reads need `read`; the blocker controls need `assign` or `plan`, delivery
 // needs `assign` (the server gates every action the same way).
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { ApiError, hh } from '../lib/api';
 import {
   deliverTask,
@@ -29,6 +29,9 @@ const failureText = (err: unknown, fallback: string): string =>
 
 /** The contract caps one request at 200 rows; All walks pages of this size. */
 const ALL_PAGE = 200;
+
+/** Presence changes server-side; refresh the snapshot while the view is open. */
+const PRESENCE_REFRESH_MS = 5_000;
 
 const PRESENCE_CLASS: Record<PresenceState, string> = {
   thinking: 'bg-violet-100 text-violet-800 dark:bg-violet-900/40 dark:text-violet-200',
@@ -89,6 +92,7 @@ export function CoordinationPanel({
   // The panel is project-scoped: a human/boss API caller receives every
   // registry agent, but this view only shows the project team.
   const agentsInProject = (agents ?? []).filter((agent) => agent.project === project);
+  const agentsInFlight = useRef(0);
 
   // A task id chosen under one project must not survive a switch: the human and
   // boss are global, so a stale id would deliver another project's task from
@@ -110,6 +114,7 @@ export function CoordinationPanel({
   useEffect(() => {
     if (!canRead) return;
     let live = true;
+    agentsInFlight.current += 1;
     fetchCoordinationAgents()
       .then((next) => {
         if (live) {
@@ -119,11 +124,58 @@ export function CoordinationPanel({
       })
       .catch((err: unknown) => {
         if (live) setAgentsError(failureText(err, 'Could not load the agents'));
+      })
+      .finally(() => {
+        agentsInFlight.current -= 1;
       });
     return () => {
       live = false;
     };
   }, [canRead, reloadKey]);
+
+  useEffect(() => {
+    if (!canRead) return;
+    let live = true;
+    let timer: ReturnType<typeof setInterval> | null = null;
+
+    const refresh = async (): Promise<void> => {
+      if (agentsInFlight.current > 0) return;
+      agentsInFlight.current += 1;
+      try {
+        const next = await fetchCoordinationAgents();
+        if (live) {
+          setAgents(next.agents);
+          setAgentsError('');
+        }
+      } catch (err: unknown) {
+        if (live) setAgentsError(failureText(err, 'Could not load the agents'));
+      } finally {
+        agentsInFlight.current -= 1;
+      }
+    };
+
+    const start = (): void => {
+      if (timer !== null) return;
+      timer = setInterval(() => void refresh(), PRESENCE_REFRESH_MS);
+    };
+    const stop = (): void => {
+      if (timer === null) return;
+      clearInterval(timer);
+      timer = null;
+    };
+    const onVisibilityChange = (): void => {
+      if (document.visibilityState === 'visible') start();
+      else stop();
+    };
+
+    if (document.visibilityState === 'visible') start();
+    document.addEventListener('visibilitychange', onVisibilityChange);
+    return () => {
+      live = false;
+      stop();
+      document.removeEventListener('visibilitychange', onVisibilityChange);
+    };
+  }, [canRead]);
 
   const loadBlockers = useCallback(async () => {
     setBlockers(await fetchBlockers(project, 'open'));
