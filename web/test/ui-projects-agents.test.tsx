@@ -106,7 +106,12 @@ function appFetch(agentsPayload: CoordinationAgent[] = AGENTS) {
         task({ id: 2, title: 'Unscheduled backlog row', status: 'To do', board_scope: null }),
         task({ id: 3, title: 'Done card', status: 'Done', board_scope: 'active' }),
       ]);
-    if (url.startsWith('/api/backlog?')) return jsonResponse(200, []);
+    if (url.startsWith('/api/backlog?'))
+      return jsonResponse(200, [
+        { id: 1, created_at: '2026-12-10T00:00:00.000Z' },
+        { id: 2, created_at: '2026-12-10T00:00:00.000Z' },
+        { id: 3, created_at: '2026-12-10T00:00:00.000Z' },
+      ]);
     if (url.startsWith('/api/sprints?')) return jsonResponse(200, []);
     if (url === '/api/projects/available') return jsonResponse(200, []);
     return jsonResponse(404, { error: { code: 'not_found', message: `unexpected ${url} ${init?.method ?? ''}` } });
@@ -183,16 +188,26 @@ describe('ProjectDetail main-view tabs', () => {
   it('removes the project title and four metric cards, and carries the five tabs in order', async () => {
     vi.stubGlobal(
       'fetch',
-      vi.fn(async (url: string) =>
-        url === '/api/tasks?project=TaskFlow'
-          ? jsonResponse(200, [
-              task({ id: 1, title: 'Active card', status: 'On-going', board_scope: 'active' }),
-              task({ id: 2, title: 'Open backlog row', status: 'To do', board_scope: null }),
-              task({ id: 3, title: 'Done item', status: 'Done', board_scope: 'carried' }),
-              task({ id: 4, title: 'Another open row', status: 'Testing', board_scope: null }),
-            ])
-          : jsonResponse(404, { error: { code: 'not_found', message: `unexpected ${url}` } }),
-      ),
+      vi.fn(async (url: string) => {
+        if (url === '/api/tasks?project=TaskFlow') {
+          return jsonResponse(200, [
+            task({ id: 1, title: 'Active card', status: 'On-going', board_scope: 'active' }),
+            task({ id: 2, title: 'Open backlog row', status: 'To do', board_scope: null }),
+            task({ id: 3, title: 'Done item', status: 'Done', board_scope: 'carried' }),
+            task({ id: 4, title: 'Another open row', status: 'Testing', board_scope: null }),
+          ]);
+        }
+        if (url.startsWith('/api/backlog?')) {
+          return jsonResponse(
+            200,
+            Array.from({ length: 3 }, (_, index) => ({
+              id: index + 1,
+              created_at: `2026-12-1${index}T00:00:00.000Z`,
+            })),
+          );
+        }
+        return jsonResponse(404, { error: { code: 'not_found', message: `unexpected ${url}` } });
+      }),
     );
     const onViewChange = vi.fn();
     renderDetail({ view: 'flowboard', onViewChange });
@@ -211,8 +226,8 @@ describe('ProjectDetail main-view tabs', () => {
     for (const label of ['Coordination', 'Backlog', 'Sprints', 'Reports']) {
       expect(screen.getByRole('button', { name: label }).getAttribute('aria-current')).toBeNull();
     }
-    // Counts: Flowboard = cards currently shown (active + carried = 2), Backlog
-    // = items not done (3); Sprints has no already-available count, so none.
+    // Counts: Flowboard = cards currently shown (active + carried = 2),
+    // Backlog = default Open backlog total (3); Sprints has no count.
     expect(screen.getByRole('button', { name: 'Flowboard' }).textContent).toMatch(/2/);
     expect(screen.getByRole('button', { name: 'Backlog' }).textContent).toMatch(/3/);
     expect(screen.getByRole('button', { name: 'Sprints' }).textContent?.trim()).toBe('Sprints');

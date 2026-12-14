@@ -8,7 +8,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { ApiError } from '../lib/api';
 import {
-  ITEM_TYPES,
   createBacklogItem,
   doneBacklogItem,
   dropBacklogItem,
@@ -60,7 +59,10 @@ export function BacklogPanel({
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const [title, setTitle] = useState('');
-  const [type, setType] = useState<string>(ITEM_TYPES[0]);
+  const [types, setTypes] = useState<string[]>([]);
+  const [type, setType] = useState('');
+  const [statusFilter, setStatusFilter] = useState<'open' | 'done' | 'all'>('open');
+  const [typeFilter, setTypeFilter] = useState('all');
   const [acceptance, setAcceptance] = useState('');
   const [editing, setEditing] = useState<{ id: number; title: string; acceptance: string } | null>(
     null,
@@ -78,7 +80,12 @@ export function BacklogPanel({
     let live = true;
     fetchPlanningMeta()
       .then((meta) => {
-        if (live) setCallerKind(meta.caller_kind);
+        if (!live) return;
+        setCallerKind(meta.caller_kind);
+        setTypes(meta.types);
+        setType((current) =>
+          current !== '' && meta.types.includes(current) ? current : meta.types[0] ?? '',
+        );
       })
       .catch(() => {
         if (live) setCallerKind(null);
@@ -88,10 +95,12 @@ export function BacklogPanel({
     };
   }, []);
 
-  // One project at a time: a switch restarts at page 1.
+  // One project at a time: a switch restarts at page 1 with the default Open view.
   useEffect(() => {
     setPage(1);
     setCursors([null]);
+    setStatusFilter('open');
+    setTypeFilter('all');
   }, [project]);
 
   // The visible view: same sort, page size and cursor. Mutations refetch it.
@@ -103,6 +112,8 @@ export function BacklogPanel({
       for (;;) {
         const rows = await fetchBacklog(project, {
           sort,
+          ...(statusFilter === 'all' ? {} : { status: statusFilter }),
+          ...(typeFilter === 'all' ? {} : { type: typeFilter }),
           limit: ALL_PAGE,
           ...(at === null
             ? {}
@@ -119,6 +130,8 @@ export function BacklogPanel({
     }
     const rows = await fetchBacklog(project, {
       sort,
+      ...(statusFilter === 'all' ? {} : { status: statusFilter }),
+      ...(typeFilter === 'all' ? {} : { type: typeFilter }),
       limit: pageSize,
       ...(cursor === null
         ? {}
@@ -127,7 +140,7 @@ export function BacklogPanel({
     setItems(rows);
     const last = rows[rows.length - 1];
     setNextCursor(rows.length === pageSize && last !== undefined ? cursorOf(last) : null);
-  }, [canRead, pageSize, project, sort, cursor]);
+  }, [canRead, pageSize, project, sort, cursor, statusFilter, typeFilter]);
 
   useEffect(() => {
     let live = true;
@@ -204,6 +217,18 @@ export function BacklogPanel({
     setCursors([null]);
   };
 
+  const changeStatusFilter = (next: 'open' | 'done' | 'all'): void => {
+    setStatusFilter(next);
+    setPage(1);
+    setCursors([null]);
+  };
+
+  const changeTypeFilter = (next: string): void => {
+    setTypeFilter(next);
+    setPage(1);
+    setCursors([null]);
+  };
+
   const nextPage = (): void => {
     if (nextCursor === null) return;
     setCursors((previous) => {
@@ -253,7 +278,7 @@ export function BacklogPanel({
               value={type}
               onChange={(event) => setType(event.target.value)}
             >
-              {ITEM_TYPES.map((value) => (
+              {types.map((value) => (
                 <option key={value} value={value}>
                   {value}
                 </option>
@@ -286,6 +311,45 @@ export function BacklogPanel({
       )}
 
       <div className="mt-2 flex flex-wrap items-center gap-2 text-[11px] text-muted-foreground">
+        <label className="flex items-center gap-1">
+          Status:
+          <select
+            aria-label="Filter backlog by status"
+            value={statusFilter}
+            onChange={(event) =>
+              changeStatusFilter(
+                event.target.value === 'done'
+                  ? 'done'
+                  : event.target.value === 'all'
+                    ? 'all'
+                    : 'open',
+              )
+            }
+            className="h-6 cursor-pointer rounded-md border border-border bg-background px-1 text-[11px] text-foreground focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none"
+          >
+            <option value="open">Open</option>
+            <option value="done">Done</option>
+            <option value="all">All</option>
+          </select>
+        </label>
+
+        <label className="flex items-center gap-1">
+          Type:
+          <select
+            aria-label="Filter backlog by type"
+            value={typeFilter}
+            onChange={(event) => changeTypeFilter(event.target.value)}
+            className="h-6 cursor-pointer rounded-md border border-border bg-background px-1 text-[11px] text-foreground focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none"
+          >
+            <option value="all">All</option>
+            {types.map((value) => (
+              <option key={value} value={value}>
+                {value}
+              </option>
+            ))}
+          </select>
+        </label>
+
         <label className="flex items-center gap-1">
           Sort:
           <select

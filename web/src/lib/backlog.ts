@@ -35,12 +35,15 @@ export interface PlanningMeta {
 export const ITEM_TYPES = ['feature', 'bug', 'chore', 'research'] as const;
 
 export type BacklogSort = 'newest' | 'oldest';
+export type BacklogStatusFilter = 'open' | 'ready' | 'done' | 'dropped';
 
 export interface BacklogQuery {
   limit?: number;
   afterPosition?: number;
   afterId?: number;
   sort?: BacklogSort;
+  status?: BacklogStatusFilter;
+  type?: string;
   /** The created_at half of the (created_at, id) cursor; paired with afterId. */
   afterCreatedAt?: string;
 }
@@ -56,6 +59,8 @@ export const fetchBacklog = async (
   if (query.afterPosition !== undefined) params.set('after_position', String(query.afterPosition));
   if (query.afterId !== undefined) params.set('after_id', String(query.afterId));
   if (query.sort !== undefined) params.set('sort', query.sort);
+  if (query.status !== undefined) params.set('status', query.status);
+  if (query.type !== undefined) params.set('type', query.type);
   if (query.afterCreatedAt !== undefined) params.set('after_created_at', query.afterCreatedAt);
   return withReconnect(() =>
     requestJson<BacklogItem[]>(`/api/backlog?${params}`, { headers: writeHeaders() }),

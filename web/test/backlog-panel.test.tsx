@@ -346,7 +346,10 @@ describe('Backlog panel', () => {
     const list = within(panel).getByRole('region', { name: 'Backlog items' });
     await waitFor(() => expect(within(list).getAllByRole('listitem')).toHaveLength(105));
     // Two bounded requests at the API maximum; the tail row is reachable.
-    const backlogRequests = requested.filter((url) => url.includes('limit=100'));
+    // (The tab-count probe uses sort=oldest and is not part of this view.)
+    const backlogRequests = requested.filter(
+      (url) => url.includes('limit=100') && url.includes('sort=newest'),
+    );
     expect(backlogRequests).toHaveLength(2);
     expect(within(list).getAllByRole('listitem')[104]?.textContent).toContain('Item 105');
     expect(within(panel).queryByText(/^Page /)).toBeNull();

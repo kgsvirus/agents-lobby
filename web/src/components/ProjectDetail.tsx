@@ -4,6 +4,8 @@ import { useEffect, useRef, useState } from 'react';
 import type { Agent } from '../lib/api';
 import type { CoordinationAgent } from '../lib/coordination';
 import { PROJECT_VIEWS, type ProjectView } from '../lib/projectViews';
+import { fetchBacklog } from '../lib/backlog';
+import { fetchScrumsReport } from '../lib/reporting';
 import { fetchTasks, inBoardScope, type TaskCounts, type TaskListItem } from '../lib/tasks';
 import { BacklogPanel } from './BacklogPanel';
 import { SprintPanel } from './SprintPanel';
@@ -11,6 +13,25 @@ import { ReportsPanel } from './ReportsPanel';
 import { CoordinationPanel } from './CoordinationPanel';
 import { FlowBoard } from './FlowBoard';
 import { OfflineBanner } from './OfflineBanner';
+
+const OPEN_PAGE = 100;
+
+async function countOpenBacklog(project: string): Promise<number> {
+  let count = 0;
+  let cursor: { afterCreatedAt: string; afterId: number } | null = null;
+  for (;;) {
+    const rows = await fetchBacklog(project, {
+      status: 'open',
+      sort: 'oldest',
+      limit: OPEN_PAGE,
+      ...(cursor === null ? {} : cursor),
+    });
+    count += rows.length;
+    const last = rows[rows.length - 1];
+    if (rows.length < OPEN_PAGE || last === undefined) return count;
+    cursor = { afterCreatedAt: last.created_at, afterId: last.id };
+  }
+}
 
 // Projects detail: the five view tabs and the selected view. Presence,
 // friction (blockers/history) and activity live in their panels; the project
@@ -55,8 +76,10 @@ export function ProjectDetail({
   boardPhase?: number | null;
   onBoardPhase?: (index: number | null) => void;
 }) {
+  const canRead = capabilities.includes('read');
   const [items, setItems] = useState<TaskListItem[]>([]);
   const [listLoaded, setListLoaded] = useState(false);
+  const [backlogOpenCount, setBacklogOpenCount] = useState<number | null>(null);
   const [listFailed, setListFailed] = useState(false);
   const [listKey, setListKey] = useState(0);
   const [localView, setLocalView] = useState<ProjectView>(view);
@@ -69,6 +92,34 @@ export function ProjectDetail({
   useEffect(() => {
     setLocalView(view);
   }, [view]);
+
+  useEffect(() => {
+    // The Backlog tab count is the default Open view total. Count the same
+    // filtered list; fall back to the reporting report's open count if the
+    // list read is unavailable.
+    if (project === null || !canRead) {
+      setBacklogOpenCount(null);
+      return;
+    }
+    let live = true;
+    setBacklogOpenCount(null);
+    countOpenBacklog(project)
+      .then((count) => {
+        if (live) setBacklogOpenCount(count);
+      })
+      .catch(() => {
+        fetchScrumsReport(project)
+          .then((report) => {
+            if (live) setBacklogOpenCount(report.backlog.open);
+          })
+          .catch(() => {
+            if (live) setBacklogOpenCount(null);
+          });
+      });
+    return () => {
+      live = false;
+    };
+  }, [project, version, reloadKey, listKey, canRead]);
 
   useEffect(() => {
     // Start empty so a project switch never shows the previous cards while the
@@ -120,13 +171,18 @@ export function ProjectDetail({
     else setLocalView(next);
   };
   const boardItems = items.filter(inBoardScope);
-  // Counts only when the list has already loaded; a missing count renders
-  // nothing rather than a wrong 0, and Sprints has no already-fetched count.
+  // Counts only when available; a missing count renders nothing rather than a
+  // wrong 0. Flowboard counts cards on the board (active sprint + carried);
+  // Backlog counts the default Open backlog view; Sprints has no cheap count.
   const tabCount = (id: ProjectView): number | null => {
-    if (!listLoaded) return null;
-    if (id === 'flowboard') return boardItems.length;
-    if (id === 'backlog') return items.filter((item) => item.status !== 'Done').length;
+    if (id === 'flowboard') return listLoaded ? boardItems.length : null;
+    if (id === 'backlog') return backlogOpenCount;
     return null;
+  };
+  const countTitle = (id: ProjectView): string | undefined => {
+    if (id === 'flowboard') return 'Cards on the board: active sprint + carried';
+    if (id === 'backlog') return 'Open backlog items: default Open view';
+    return undefined;
   };
 
   return (
@@ -157,7 +213,11 @@ export function ProjectDetail({
             >
               <span>{entry.label}</span>
               {count !== null && (
-                <span aria-hidden="true" className="text-[11px] text-muted-foreground">
+                <span
+                  aria-hidden="true"
+                  title={countTitle(entry.id)}
+                  className="text-[11px] text-muted-foreground"
+                >
                   {count}
                 </span>
               )}
