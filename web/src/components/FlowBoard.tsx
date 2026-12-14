@@ -49,11 +49,13 @@ export function FlowBoard({
     scoped.map((item) => item.backlog_item?.sprint ?? null).find((s) => s?.status === 'active') ??
     null;
   const sprintLabel =
-    activeSprint !== null
-      ? `Sprint ${activeSprint.number} - ${activeSprint.name}`
-      : scoped.length === 0
+    activeSprint === null
+      ? scoped.length === 0
         ? 'No active sprint'
-        : 'No active sprint - carried from the last sprint';
+        : 'No active sprint - carried from the last sprint'
+      : new RegExp(`^Sprint ${activeSprint.number}(?!\\d)`).test(activeSprint.name)
+        ? activeSprint.name
+        : `Sprint ${activeSprint.number} - ${activeSprint.name}`;
   const [backlog, setBacklog] = useState<BacklogItem[]>([]);
   const [editing, setEditing] = useState<number | null>(null);
   const [approvalsFor, setApprovalsFor] = useState<number | null>(null);

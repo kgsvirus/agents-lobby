@@ -78,6 +78,32 @@ describe('FlowBoard sprint label', () => {
     expect(header.textContent).toContain('Sprint 20 - Portfolio and filters');
   });
 
+  it('shows a stored name that already leads with the sprint number unchanged', () => {
+    renderBoard([
+      item({
+        id: 1,
+        board_scope: 'active',
+        backlog_item_id: 1,
+        backlog_item: sprintLink(1, 'active', 21, 'Sprint 21 - Portfolio and filters'),
+      }),
+    ]);
+    const label = screen.getByText('Sprint 21 - Portfolio and filters');
+    expect(label).toBeTruthy();
+    expect(label.getAttribute('title')).toBe('Sprint 21 - Portfolio and filters');
+  });
+
+  it('does not treat a longer sprint number as a match', () => {
+    renderBoard([
+      item({
+        id: 1,
+        board_scope: 'active',
+        backlog_item_id: 1,
+        backlog_item: sprintLink(1, 'active', 2, 'Sprint 20 - Portfolio and filters'),
+      }),
+    ]);
+    expect(screen.getByText('Sprint 2 - Sprint 20 - Portfolio and filters')).toBeTruthy();
+  });
+
   it('shows the carried-only label when only carried items are shown', () => {
     renderBoard([
       item({
