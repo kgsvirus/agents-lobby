@@ -4,7 +4,9 @@
 // hard-code a transition.
 import { describe, expect, it } from 'vitest';
 import {
+  HANDOFF_PAIRS,
   PROFILES,
+  TASK_PROFILE_PENDING_T6,
   allowedTransitions,
   ownerRoleFor,
   profileFor,
@@ -12,8 +14,18 @@ import {
   stageEvidence,
   stageTable,
 } from '../src/modules/tasks/domain/stage-matrix.js';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 
 describe('stage matrix', () => {
+  it('marks the interim profile explicitly and resolves a profile from an item type', () => {
+    // TEMPORARY (plan T6): tasks have no type yet, so the gate uses this one.
+    expect(TASK_PROFILE_PENDING_T6).toBe('code');
+    // The table already resolves the real profile from the item type.
+    expect(profileFor('research')).toBe('docs');
+    expect(profileFor('deploy')).toBe('ops');
+  });
+
   it('maps every known item type to a profile and never guesses an unknown one', () => {
     expect(PROFILES).toMatchObject({
       feature: 'code',
@@ -112,6 +124,27 @@ describe('stage matrix', () => {
     ]);
     expect(stageEvidence('code', 'For approval', 'Done')).toEqual(['approval']);
     expect(stageEvidence('code', 'To do', 'On-going')).toEqual([]);
+  });
+
+  it('declares only handoffs the allowlist permits (drift test, reads the config)', () => {
+    const root = join(process.cwd(), 'config');
+    // The live file is machine-local and gitignored; a fresh checkout has the example.
+    const file = [
+      `${root}/peer-to-peer-allowlist.json`,
+      `${root}/peer-to-peer-allowlist.example.json`,
+    ].find((candidate) => {
+      try {
+        readFileSync(candidate, 'utf8');
+        return true;
+      } catch {
+        return false;
+      }
+    });
+    expect(file).toBeDefined();
+    const allowlist = JSON.parse(readFileSync(file!, 'utf8')) as Record<string, string[]>;
+    for (const [from, to] of HANDOFF_PAIRS) {
+      expect(allowlist[from] ?? []).toContain(to);
+    }
   });
 
   it('exports one table entry per (type, phase) for meta', () => {

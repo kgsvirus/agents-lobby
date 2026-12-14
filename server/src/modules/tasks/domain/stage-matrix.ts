@@ -36,6 +36,18 @@ export const PROFILES: Readonly<Record<string, ProfileName>> = {
   deploy: 'ops',
 };
 
+/** TEMPORARY (plan T6): a task carries no item type before the merge, so the gate
+ *  uses this profile for every task. T6 replaces it with the merged item's type.
+ *  Until then docs/planning tasks walk Ready for testing and Testing too. */
+export const TASK_PROFILE_PENDING_T6: ProfileName = 'code';
+
+/** The message directions the workflow relies on (implementer <-> QA). The drift
+ *  test reads these against config/peer-to-peer-allowlist.json. */
+export const HANDOFF_PAIRS: ReadonlyArray<readonly [string, string]> = [
+  ['developer', 'qa-reviewer'],
+  ['qa-reviewer', 'developer'],
+];
+
 /** null for an unknown type: the caller refuses, never guesses a profile. */
 export function profileFor(type: string): ProfileName | null {
   return PROFILES[type] ?? null;

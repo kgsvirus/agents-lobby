@@ -9,7 +9,7 @@ import { AppError } from '../../../shared/errors/index.js';
 import { CAPABILITIES, type Capability } from '../domain/capabilities.js';
 import { createsCycle, gateSatisfied, isForwardMove, unsatisfiedGates } from '../domain/gates.js';
 import { PHASES, isPhase } from '../domain/phases.js';
-import { refusalFor, stageTable } from '../domain/stage-matrix.js';
+import { TASK_PROFILE_PENDING_T6, refusalFor, stageTable } from '../domain/stage-matrix.js';
 import { KNOWN_ROLES } from '../domain/roles.js';
 import { STATUSES, type Status } from '../domain/statuses.js';
 import type { TaskBacklogLink, TaskEventRecord, TaskFilter, TaskRecord, Tag } from '../domain/task.js';
@@ -872,7 +872,7 @@ export class TaskService {
    *  before the plan's merge task, so the code profile is the work-item default;
    *  the table itself is already keyed on (type, phase). */
   #assertStage(phase: number, from: Status, to: Status): void {
-    const refusal = refusalFor('code', phase, from, to);
+    const refusal = refusalFor(TASK_PROFILE_PENDING_T6, phase, from, to);
     if (refusal === null) return;
     throw new AppError(
       409,
