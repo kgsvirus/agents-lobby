@@ -52,8 +52,10 @@ unless `sort=newest|oldest` asks for `created_at`; that order pages on the
 **Task [code]:** To do -> On-going -> Ready for testing -> Testing -> For
 approval -> Done. Every move carries `expected_status` and a forward move
 requires every dependency gate. Editing a bump-matrix field (title, description,
-implementation_ref) increments the revision; ownership and phase changes and
-status-only moves do not.
+acceptance_criteria, implementation_ref) increments the revision; ownership and
+phase changes and status-only moves do not. Known limit: in a project without a
+`qa-reviewer`, a move to `Ready for testing` or `Testing` keeps the current
+assignee; the stage still walks, but the owner there is not a tester.
 
 ## 3. Definition of Ready
 

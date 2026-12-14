@@ -72,6 +72,17 @@ export class VerdictService {
       throw new AppError(409, 'revision_conflict', 'the verdict does not match the current pair');
     }
     const notes = input.notes?.trim() ? input.notes.trim() : null;
+    const criteriaConsistent =
+      input.decision === 'pass'
+        ? input.criteria.every((entry) => entry.passed)
+        : input.criteria.some((entry) => !entry.passed);
+    if (!criteriaConsistent) {
+      throw new AppError(
+        409,
+        'verdict_criteria_mismatch',
+        'the verdict decision contradicts its criteria results',
+      );
+    }
 
     try {
       return this.#bus.transaction((persist) => {

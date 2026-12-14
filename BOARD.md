@@ -534,6 +534,7 @@ Envelope: `{ "error": { "code": "...", "message": "...", "details"?: {...} } }`.
 | `task_unassigned` / `deliver_target_invalid` | 409 | delivery without an assignee / a target registered in another project |
 | `deliver_conflict` | 409 | the task changed between the read and the delivery insert |
 | `self_approval` / `approval_exists` / `revision_conflict` | 409 | self-approval refused / a decision already exists for this pair / a stale expected revision |
+| `verdict_exists` / `verdict_required` / `verdict_mismatch` / `verdict_criteria_mismatch` | 409 | a verdict already exists for this pair / a pass verdict or cited verdict is missing / the verdict belongs to another pair / the decision contradicts the criteria |
 | `item_already_scheduled` | 409 | the item is already scheduled in another sprint |
 | `item_not_found` / `sprint_not_found` / `action_not_found` / `delivery_not_found` / `handoff_not_found` | 404 | unknown id |
 | `action_already_linked` | 409 | the retrospective action already has a backlog item |

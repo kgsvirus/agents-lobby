@@ -257,4 +257,87 @@ describe('verdicts', () => {
       await app.close();
     }
   });
+
+  it('refuses a verdict whose decision contradicts its criteria results', async () => {
+    const { app, config } = await setupApp();
+    try {
+      await app.ready();
+      const task = await createTask(app);
+      await walkToTesting(app, task.id);
+
+      const passWithFail = await verdict(app, task.id, {
+        decision: 'pass',
+        criteria: [
+          { criterion: 'a', passed: true, evidence: 'ok' },
+          { criterion: 'b', passed: false, evidence: 'broken' },
+        ],
+      });
+      expect(passWithFail.statusCode).toBe(409);
+      expect(passWithFail.json().error.code).toBe('verdict_criteria_mismatch');
+
+      const failWithPass = await verdict(app, task.id, {
+        decision: 'fail',
+        criteria: [
+          { criterion: 'a', passed: true, evidence: 'ok' },
+          { criterion: 'b', passed: true, evidence: 'ok' },
+        ],
+      });
+      expect(failWithPass.statusCode).toBe(409);
+      expect(failWithPass.json().error.code).toBe('verdict_criteria_mismatch');
+
+      const db = new Database(config.dbPath, { readonly: true });
+      expect(
+        db.prepare('SELECT COUNT(*) AS n FROM task_verdicts WHERE task_id = ?').get(task.id),
+      ).toEqual({ n: 0 });
+      expect(
+        db.prepare('SELECT COUNT(*) AS n FROM task_approvals WHERE task_id = ?').get(task.id),
+      ).toEqual({ n: 0 });
+      db.close();
+      expect((await get(app, `/api/tasks/${task.id}`)).json().status).toBe('Testing');
+
+      // Valid pass (all true) and valid fail (at least one false) still commit.
+      const pass = await verdict(app, task.id);
+      expect(pass.statusCode).toBe(200);
+      expect(pass.json().decision).toBe('pass');
+
+      const second = await createTask(app, { title: 'Mixed verdict' });
+      await walkToTesting(app, second.id);
+      const fail = await verdict(app, second.id, {
+        decision: 'fail',
+        criteria: [
+          { criterion: 'a', passed: true, evidence: 'ok' },
+          { criterion: 'b', passed: false, evidence: 'broken' },
+        ],
+      });
+      expect(fail.statusCode).toBe(200);
+      expect(fail.json().decision).toBe('fail');
+      expect((await get(app, `/api/tasks/${second.id}`)).json().status).toBe('On-going');
+    } finally {
+      await app.close();
+    }
+  });
+
+  it('refuses a wrong actor posting a verdict and appends nothing', async () => {
+    const { app, config } = await setupApp();
+    try {
+      await app.ready();
+      const task = await createTask(app);
+      await walkToTesting(app, task.id);
+
+      const refused = await verdict(app, task.id, {}, 'tok-dev');
+      expect(refused.statusCode).toBe(403);
+      expect(refused.json().error).toMatchObject({
+        code: 'missing_capability',
+        details: { capability: 'approve' },
+      });
+      const db = new Database(config.dbPath, { readonly: true });
+      expect(
+        db.prepare('SELECT COUNT(*) AS n FROM task_verdicts WHERE task_id = ?').get(task.id),
+      ).toEqual({ n: 0 });
+      db.close();
+      expect((await get(app, `/api/tasks/${task.id}`)).json().status).toBe('Testing');
+    } finally {
+      await app.close();
+    }
+  });
 });
