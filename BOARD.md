@@ -128,7 +128,10 @@ POST /api/tasks
 - `dependencies` is optional; `gate_status` defaults to `Done`, and both tasks
   must share the project (`409 dependency_project_mismatch`). A brand-new task
   cannot close a cycle, so no cycle check runs here.
-- `backlog_item_id` links the task to a backlog item of the same project.
+- `backlog_item_id` links the task to a backlog item of the same project. An
+  item that already has its own work row (the task whose id equals the item id)
+  refuses any other task link with `409 item_already_has_work_row`; only that
+  work row may carry the link.
 - A new task always starts at `To do`.
 - `external_ref` is the retry key. **When a create may or may not have landed,
   retry it with the same `external_ref`:** a create whose
@@ -150,7 +153,11 @@ may set `implementation_ref` **alone** without `update`. A patch that carries an
 other field needs `update` again, so nothing else is reachable through that path.
 `status` is **not** updatable here - use `move`.
 An unknown field is refused rather than ignored. One `task.updated` event per
-changed field (`assigned` for the assignee).
+changed field (`assigned` for the assignee). Linking to the backlog item follows
+the create rule: only its own work row may carry the link, otherwise
+`409 item_already_has_work_row`. Editing title, description or acceptance
+criteria mirrors into the item only when the task is the item's own work row;
+a second linked row never rewrites the item.
 
 **Every edit that changes a bump-matrix field** (`title`, `description`,
 `implementation_ref`) **increments `revision`** and invalidates any approval
@@ -321,6 +328,10 @@ POST  /api/backlog/:id/reopen     (no body)
 - **Status filter.** `status` accepts each item status or `active`, the Open
   work queue: `open` plus `ready` (not done, not dropped). Omitting `status`
   keeps today's unfiltered response; bare status values stay literal.
+- **Mirror.** A PATCH of title, description or acceptance_criteria mirrors into
+  the item's own work row (the task whose id equals the item id) and bumps that
+  row's revision when a value changes; the legacy second-row mirror does not
+  run. A revision-guard refusal answers `409 revision_conflict`, never a 500.
 - Items are per project: a backlog list never crosses projects.
 
 ## Sprints
@@ -544,6 +555,7 @@ Envelope: `{ "error": { "code": "...", "message": "...", "details"?: {...} } }`.
 | `self_approval` / `approval_exists` / `revision_conflict` | 409 | self-approval refused / a decision already exists for this pair / a stale expected revision |
 | `verdict_exists` / `verdict_required` / `verdict_mismatch` / `verdict_criteria_mismatch` | 409 | a verdict already exists for this pair / a pass verdict or cited verdict is missing / the verdict belongs to another pair / the decision contradicts the criteria |
 | `item_already_scheduled` | 409 | the item is already scheduled in another sprint |
+| `item_already_has_work_row` | 409 | linking a task to a backlog item that already owns its same-id work row |
 | `item_not_found` / `sprint_not_found` / `action_not_found` / `delivery_not_found` / `handoff_not_found` | 404 | unknown id |
 | `action_already_linked` | 409 | the retrospective action already has a backlog item |
 | `invalid_boss` | 400 | a bypass authorization names a principal that is not the boss |

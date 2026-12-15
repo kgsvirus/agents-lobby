@@ -237,6 +237,10 @@ prompts the assignee.
   a code rollback reverses a migration; a database restore must account for
   writes made after the backup and is a deliberate, recorded decision.
 - **[policy]** No deploy with a known blocking defect. No self-certification.
+- **[policy]** A deploy work row is its own item (or carries no item link); a
+  deploy is never a task linked to the item it deploys. **[code]** Linking a
+  separate row to an item that already has its own work row is refused
+  `item_already_has_work_row`.
 
 ## 12. Exclusions and current limitations
 

@@ -42,12 +42,12 @@ const auth = (token = 'tok-human') => ({ authorization: `Bearer ${token}` });
 const post = (app: FastifyInstance, url: string, payload: unknown) =>
   app.inject({ method: 'POST', url, headers: auth(), payload });
 async function taskFor(app: FastifyInstance, itemId: number, title: string, assignee?: string) {
-  const res = await post(app, '/api/tasks', {
-    project: 'TaskFlow',
-    phase: 4,
-    title,
-    backlog_item_id: itemId,
-    ...(assignee ? { assignee } : {}),
+  // One identity: a backlog item's own work row is the task with the same id.
+  const res = await app.inject({
+    method: 'PATCH',
+    url: `/api/tasks/${itemId}`,
+    headers: auth(),
+    payload: { title, ...(assignee ? { assignee } : {}) },
   });
   expect(res.statusCode).toBe(200);
   return res.json();

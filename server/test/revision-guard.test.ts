@@ -83,12 +83,18 @@ function raw(config: AppConfig): Database.Database {
 
 describe('revision matrix (service path)', () => {
   it('bumps revision and stales an approval for artifact fields; non-artifact edits do neither', async () => {
-    const { app } = await setupApp();
+    const { app, config } = await setupApp();
     try {
       await app.ready();
       const item = (await post(app, '/api/backlog', { project: 'TaskFlow', title: 'item', type: 'feature' })).json() as {
         id: number;
       };
+      // An item without its own work row can still take a link (legacy shape);
+      // the link is not an artifact field and must not bump the revision.
+      const cleanup = raw(config);
+      cleanup.prepare('DELETE FROM task_events WHERE task_id = ?').run(item.id);
+      cleanup.prepare('DELETE FROM tasks WHERE id = ?').run(item.id);
+      cleanup.close();
       const tags = (await app.inject({ method: 'GET', url: '/api/settings/tags', headers: auth('tok-human') })).json() as Array<{
         id: number;
       }>;

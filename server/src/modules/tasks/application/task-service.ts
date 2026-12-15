@@ -552,7 +552,7 @@ export class TaskService {
     // Only the current assignee gets the narrow path; everyone else needs update.
     if (assigneeRefOnly && task.assignee !== caller.name) this.#require(caller, 'update');
     this.#assertTagExists(patch.tagId);
-    this.#assertBacklogItem(patch.backlogItemId, task.projectId);
+    this.#assertBacklogItem(patch.backlogItemId, task.projectId, id);
 
     const changes: FieldChange[] = [];
     const applied: TaskPatch = {};
@@ -1062,8 +1062,13 @@ export class TaskService {
   }
 
   /** A link target must exist and belong to the task's project (T5 also enforces
-   *  this at the store; this keeps the refusal a clean 404/409). */
-  #assertBacklogItem(backlogItemId: number | null | undefined, projectId: number): void {
+   *  this at the store; this keeps the refusal a clean 404/409). An item's own
+   *  work row is the task whose id equals the item id; no other task may link. */
+  #assertBacklogItem(
+    backlogItemId: number | null | undefined,
+    projectId: number,
+    taskId?: number,
+  ): void {
     if (backlogItemId === null || backlogItemId === undefined) return;
     const item = this.#store.backlogItemOf(backlogItemId);
     if (item === null) {
@@ -1074,6 +1079,13 @@ export class TaskService {
         409,
         'project_mismatch',
         'the backlog item belongs to another project',
+      );
+    }
+    if (taskId !== backlogItemId && this.#store.findById(backlogItemId) !== null) {
+      throw new AppError(
+        409,
+        'item_already_has_work_row',
+        'the backlog item already has its own work row (the task with the same id); only that row can carry the link',
       );
     }
   }

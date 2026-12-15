@@ -378,9 +378,17 @@ export class TaskRepository implements TaskStore {
    *  (T18 enforces the pairing). */
   update(id: number, patch: TaskPatch): void {
     const current = this.findById(id);
+    // Only the item's own work row (task id = item id) may mirror task text
+    // back into the backlog item; a legacy second linked row never rewrites it.
+    const linkedItemId =
+      patch.backlogItemId !== undefined ? patch.backlogItemId : (current?.backlogItemId ?? null);
+    const ownsItem = current !== null && linkedItemId !== null && current.id === linkedItemId;
+    const bumpFields = BUMP_FIELDS.filter(
+      (field) => field !== 'acceptance_criteria' || this.#hasTaskAcceptance,
+    );
     const bumps =
       current !== null &&
-      BUMP_FIELDS.some((field) => {
+      bumpFields.some((field) => {
         const key =
           field === 'implementation_ref'
             ? 'implementationRef'
@@ -396,19 +404,19 @@ export class TaskRepository implements TaskStore {
     if (patch.title !== undefined) {
       sets.push('title = ?');
       params.push(patch.title);
-      if (current?.backlogItemId != null) {
+      if (ownsItem) {
         this.#db
           .prepare('UPDATE backlog_items SET title = ?, updated_at = ? WHERE id = ?')
-          .run(patch.title, timestamp, current.backlogItemId);
+          .run(patch.title, timestamp, linkedItemId);
       }
     }
     if (patch.description !== undefined) {
       sets.push('description = ?');
       params.push(patch.description);
-      if (current?.backlogItemId != null) {
+      if (ownsItem) {
         this.#db
           .prepare('UPDATE backlog_items SET description = ?, updated_at = ? WHERE id = ?')
-          .run(patch.description, timestamp, current.backlogItemId);
+          .run(patch.description, timestamp, linkedItemId);
       }
     }
     if (patch.acceptanceCriteria !== undefined) {
@@ -416,10 +424,10 @@ export class TaskRepository implements TaskStore {
         sets.push('acceptance_criteria = ?');
         params.push(patch.acceptanceCriteria);
       }
-      if (current?.backlogItemId != null) {
+      if (ownsItem) {
         this.#db
           .prepare('UPDATE backlog_items SET acceptance_criteria = ?, updated_at = ? WHERE id = ?')
-          .run(patch.acceptanceCriteria, timestamp, current.backlogItemId);
+          .run(patch.acceptanceCriteria, timestamp, linkedItemId);
       }
     }
     if (patch.assignee !== undefined) {

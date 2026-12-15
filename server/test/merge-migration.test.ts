@@ -485,16 +485,12 @@ describe('one-shot merge', () => {
         return res.json().id as number;
       };
       const makeTask = async (title: string, backlogItemId: number) => {
+        // One identity: the item's own work row is the task with the same id.
         const res = await app.inject({
-          method: 'POST',
-          url: '/api/tasks',
+          method: 'PATCH',
+          url: `/api/tasks/${backlogItemId}`,
           headers: auth(),
-          payload: {
-            project: 'Agents-Lobby',
-            phase: 4,
-            title,
-            backlog_item_id: backlogItemId,
-          },
+          payload: { phase: 4, title },
         });
         expect(res.statusCode).toBe(200);
         return res.json().id as number;

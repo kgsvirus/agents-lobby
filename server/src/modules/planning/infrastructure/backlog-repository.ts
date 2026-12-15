@@ -2,6 +2,7 @@
 // handle, mirroring the tasks repository's prepared-statement style. Every
 // number/position allocation runs inside the service's immediate transaction.
 import type Database from 'better-sqlite3';
+import { AppError } from '../../../shared/errors/index.js';
 import type { Capability } from '../../tasks/domain/capabilities.js';
 import type {
   BacklogCreatedFilter,
@@ -63,6 +64,7 @@ const now = (): string => new Date().toISOString();
 export class BacklogRepository implements BacklogStore {
   readonly #db: Database.Database;
   readonly #hasTaskAcceptance: boolean;
+  readonly #ownTaskArtifactStmt: Database.Statement | null;
   readonly #hasTaskHandoff: boolean;
   readonly #insertCounterStmt: Database.Statement;
   readonly #nextNumberStmt: Database.Statement;
@@ -100,6 +102,11 @@ export class BacklogRepository implements BacklogStore {
       (row) => row.name,
     );
     this.#hasTaskAcceptance = taskCols.includes('acceptance_criteria');
+    this.#ownTaskArtifactStmt = this.#hasTaskAcceptance
+      ? db.prepare(
+          `SELECT title, description, acceptance_criteria AS acceptanceCriteria FROM tasks WHERE id = ?`,
+        )
+      : null;
     this.#hasTaskHandoff = taskCols.includes('handoff_note');
     this.#insertCounterStmt = db.prepare(
       'INSERT OR IGNORE INTO project_counters (project_id, next_item_number, next_sprint_number) VALUES (?, 1, 1)',
@@ -329,29 +336,47 @@ export class BacklogRepository implements BacklogStore {
     if (patch.type !== undefined) this.#setTypeStmt.run(patch.type, ts, id);
     if (patch.estimate !== undefined) this.#setEstimateStmt.run(patch.estimate, ts, id);
     // After the one-shot merge the backlog item and its canonical task row are
-    // one object: artifact edits bump the task revision (and stale approvals).
-    if (this.#hasTaskAcceptance && current !== null) {
-      const sets: string[] = [];
-      const params: unknown[] = [];
-      if (patch.title !== undefined && patch.title !== current.title) {
-        sets.push('title = ?');
-        params.push(patch.title);
-      }
-      if (patch.description !== undefined && patch.description !== current.description) {
-        sets.push('description = ?');
-        params.push(patch.description);
-      }
-      if (
-        patch.acceptanceCriteria !== undefined &&
-        patch.acceptanceCriteria !== current.acceptanceCriteria
-      ) {
-        sets.push('acceptance_criteria = ?');
-        params.push(patch.acceptanceCriteria);
-      }
-      if (sets.length > 0) {
-        sets.push('revision = revision + 1', 'updated_at = ?');
-        params.push(ts, id);
-        this.#db.prepare(`UPDATE tasks SET ${sets.join(', ')} WHERE backlog_item_id = ?`).run(...params);
+    // one object: mirror only into the own work row (task id = item id), and
+    // bump its revision only when that row's artifact values actually change.
+    if (this.#ownTaskArtifactStmt !== null && current !== null) {
+      const task = this.#ownTaskArtifactStmt.get(id) as
+        | { title: string; description: string | null; acceptanceCriteria: string | null }
+        | undefined;
+      if (task !== undefined) {
+        const sets: string[] = [];
+        const params: unknown[] = [];
+        if (patch.title !== undefined && patch.title !== task.title) {
+          sets.push('title = ?');
+          params.push(patch.title);
+        }
+        if (patch.description !== undefined && patch.description !== task.description) {
+          sets.push('description = ?');
+          params.push(patch.description);
+        }
+        if (
+          patch.acceptanceCriteria !== undefined &&
+          patch.acceptanceCriteria !== task.acceptanceCriteria
+        ) {
+          sets.push('acceptance_criteria = ?');
+          params.push(patch.acceptanceCriteria);
+        }
+        if (sets.length > 0) {
+          sets.push('revision = revision + 1', 'updated_at = ?');
+          params.push(ts, id);
+          try {
+            this.#db.prepare(`UPDATE tasks SET ${sets.join(', ')} WHERE id = ?`).run(...params);
+          } catch (err) {
+            const message = err instanceof Error ? err.message : '';
+            if (message.includes('revision guard')) {
+              throw new AppError(
+                409,
+                'revision_conflict',
+                'the work row revision could not be bumped for this backlog change',
+              );
+            }
+            throw err;
+          }
+        }
       }
     }
   }

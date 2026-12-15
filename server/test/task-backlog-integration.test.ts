@@ -147,14 +147,19 @@ describe('task-backlog linkage', () => {
       expect(detail.json().backlog_item).toMatchObject({ id: item.id, number: item.number });
 
       const second = await readyItem(app, 'second item');
-      const relinked = await patch(app, `/api/tasks/${task.id}`, { backlog_item_id: second.id });
-      expect(relinked.statusCode).toBe(200);
-      expect(relinked.json().backlog_item.id).toBe(second.id);
+      const refused = await patch(app, `/api/tasks/${task.id}`, { backlog_item_id: second.id });
+      expect(refused.statusCode).toBe(409);
+      expect(refused.json().error.code).toBe('item_already_has_work_row');
 
       const unlinked = await patch(app, `/api/tasks/${task.id}`, { backlog_item_id: null });
       expect(unlinked.statusCode).toBe(200);
       expect(unlinked.json().backlog_item_id).toBeNull();
       expect(unlinked.json().backlog_item).toBeNull();
+
+      // The own work row may carry its own item link again (task id = item id).
+      const relinked = await patch(app, `/api/tasks/${task.id}`, { backlog_item_id: item.id });
+      expect(relinked.statusCode).toBe(200);
+      expect(relinked.json().backlog_item.id).toBe(item.id);
 
       const events = (
         await app.inject({ method: 'GET', url: `/api/tasks/${task.id}`, headers: auth('tok-human') })
@@ -163,7 +168,7 @@ describe('task-backlog linkage', () => {
 
       const db = rows(config);
       expect(db.prepare('SELECT backlog_item_id FROM tasks WHERE id = ?').get(task.id)).toEqual({
-        backlog_item_id: null,
+        backlog_item_id: item.id,
       });
       db.close();
     } finally {
@@ -214,11 +219,13 @@ describe('task-backlog linkage', () => {
       expect(afterRefusals.prepare('SELECT * FROM tasks WHERE id = ?').get(task.id)).toEqual(rowBefore);
       afterRefusals.close();
 
-      // The valid same-project link still works.
-      expect((await patch(app, `/api/tasks/${task.id}`, { backlog_item_id: item.id })).statusCode).toBe(200);
+      // An item that owns its work row refuses another row's link.
+      const owned = await patch(app, `/api/tasks/${task.id}`, { backlog_item_id: item.id });
+      expect(owned.statusCode).toBe(409);
+      expect(owned.json().error.code).toBe('item_already_has_work_row');
       const after = rows(config);
       expect(after.prepare('SELECT backlog_item_id FROM tasks WHERE id = ?').get(task.id)).toEqual({
-        backlog_item_id: item.id,
+        backlog_item_id: null,
       });
       after.close();
     } finally {
