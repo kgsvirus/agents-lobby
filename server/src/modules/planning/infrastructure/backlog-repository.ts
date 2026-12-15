@@ -151,7 +151,7 @@ export class BacklogRepository implements BacklogStore {
     this.#listStmt = db.prepare(
       `SELECT ${ITEM_COLS} FROM ${ITEM_FROM}
        WHERE rp.name = ?
-         AND (? IS NULL OR b.status = ?)
+         AND (? IS NULL OR b.status = ? OR (? = 'active' AND b.status IN ('open', 'ready')))
          AND (? IS NULL OR b.type = ?)
          AND (? IS NULL OR b.position > ?)
        ORDER BY b.position ASC, b.id ASC
@@ -162,7 +162,7 @@ export class BacklogRepository implements BacklogStore {
     this.#listNewestStmt = db.prepare(
       `SELECT ${ITEM_COLS} FROM ${ITEM_FROM}
        WHERE rp.name = ?
-         AND (? IS NULL OR b.status = ?)
+         AND (? IS NULL OR b.status = ? OR (? = 'active' AND b.status IN ('open', 'ready')))
          AND (? IS NULL OR b.type = ?)
          AND (? IS NULL OR b.created_at < ? OR (b.created_at = ? AND b.id < ?))
        ORDER BY b.created_at DESC, b.id DESC
@@ -171,7 +171,7 @@ export class BacklogRepository implements BacklogStore {
     this.#listOldestStmt = db.prepare(
       `SELECT ${ITEM_COLS} FROM ${ITEM_FROM}
        WHERE rp.name = ?
-         AND (? IS NULL OR b.status = ?)
+         AND (? IS NULL OR b.status = ? OR (? = 'active' AND b.status IN ('open', 'ready')))
          AND (? IS NULL OR b.type = ?)
          AND (? IS NULL OR b.created_at > ? OR (b.created_at = ? AND b.id > ?))
        ORDER BY b.created_at ASC, b.id ASC
@@ -236,6 +236,7 @@ export class BacklogRepository implements BacklogStore {
         filter.project,
         filter.status ?? null,
         filter.status ?? null,
+        filter.status ?? null,
         filter.type ?? null,
         filter.type ?? null,
         filter.afterPosition ?? null,
@@ -251,6 +252,7 @@ export class BacklogRepository implements BacklogStore {
     return (
       statement.all(
         filter.project,
+        filter.status ?? null,
         filter.status ?? null,
         filter.status ?? null,
         filter.type ?? null,

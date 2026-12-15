@@ -318,6 +318,9 @@ POST  /api/backlog/:id/reopen     (no body)
   together. The pair makes a tie on `created_at` deterministic - the id breaks
   it in the sort direction - so paging never repeats or skips a row. `limit`
   stays 1..100.
+- **Status filter.** `status` accepts each item status or `active`, the Open
+  work queue: `open` plus `ready` (not done, not dropped). Omitting `status`
+  keeps today's unfiltered response; bare status values stay literal.
 - Items are per project: a backlog list never crosses projects.
 
 ## Sprints

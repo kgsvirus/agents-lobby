@@ -7,6 +7,10 @@ export type ItemType = (typeof ITEM_TYPES)[number];
 export const ITEM_STATUSES = ['open', 'ready', 'done', 'dropped'] as const;
 export type ItemStatus = (typeof ITEM_STATUSES)[number];
 
+/** List status filters: every ItemStatus plus 'active' (open + ready). */
+export const ITEM_STATUS_FILTERS = [...ITEM_STATUSES, 'active'] as const;
+export type ItemStatusFilter = (typeof ITEM_STATUS_FILTERS)[number];
+
 export interface LinkedSprintContext {
   id: number;
   number: number;
@@ -44,7 +48,7 @@ export interface BacklogItemRecord {
 
 export interface BacklogFilter {
   project: string;
-  status?: ItemStatus;
+  status?: ItemStatusFilter;
   type?: ItemType;
   /** Only items ordered after this position (keyset pagination). */
   afterPosition?: number;
@@ -54,7 +58,7 @@ export interface BacklogFilter {
 /** Created-at keyset cursor: the (created_at, id) pair in the sort direction. */
 export interface BacklogCreatedFilter {
   project: string;
-  status?: ItemStatus;
+  status?: ItemStatusFilter;
   type?: ItemType;
   afterCreatedAt?: string;
   afterId?: number;

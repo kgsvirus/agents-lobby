@@ -223,6 +223,93 @@ describe('backlog - identity, numbering and order', () => {
     }
   });
 
+  it('treats status=active as open+ready across pages while bare statuses stay literal', async () => {
+    const { app } = await setupApp();
+    try {
+      await app.ready();
+      const openOld = await create(app, { title: 'open old', acceptance_criteria: 'green' });
+      const ready = await create(app, { title: 'ready item', acceptance_criteria: 'green' });
+      const done = await create(app, { title: 'done item', acceptance_criteria: 'green' });
+      const dropped = await create(app, { title: 'dropped item' });
+      const openNew = await create(app, { title: 'open new', acceptance_criteria: 'green' });
+      const action = (path: string, payload: unknown) =>
+        app.inject({
+          method: 'POST',
+          url: path,
+          headers: auth('tok-human'),
+          payload,
+        });
+
+      expect((await action(`/api/backlog/${ready.id}/ready`, {})).statusCode).toBe(200);
+      expect((await action(`/api/backlog/${done.id}/ready`, {})).statusCode).toBe(200);
+      expect((await action(`/api/backlog/${done.id}/done`, { override_reason: 'done' })).statusCode).toBe(
+        200,
+      );
+      expect((await action(`/api/backlog/${dropped.id}/drop`, {})).statusCode).toBe(200);
+
+      const titlesOf = (res: { json: () => unknown }) =>
+        (res.json() as Array<{ title: string }>).map((item) => item.title);
+
+      // No status parameter keeps today's response: every status, position ASC.
+      expect(titlesOf(await list(app, 'project=TaskFlow'))).toEqual([
+        'open old',
+        'ready item',
+        'done item',
+        'dropped item',
+        'open new',
+      ]);
+
+      // active is the Open work queue: open plus ready, in position order.
+      expect(titlesOf(await list(app, 'project=TaskFlow&status=active'))).toEqual([
+        'open old',
+        'ready item',
+        'open new',
+      ]);
+      expect(titlesOf(await list(app, 'project=TaskFlow&status=open'))).toEqual([
+        'open old',
+        'open new',
+      ]);
+      expect(titlesOf(await list(app, 'project=TaskFlow&status=ready'))).toEqual(['ready item']);
+      expect(titlesOf(await list(app, 'project=TaskFlow&status=done'))).toEqual(['done item']);
+      expect(titlesOf(await list(app, 'project=TaskFlow&status=dropped'))).toEqual(['dropped item']);
+
+      // Position cursor + limit apply after the filter.
+      expect(
+        titlesOf(
+          await list(
+            app,
+            `project=TaskFlow&status=active&after_position=${openOld.position}&limit=2`,
+          ),
+        ),
+      ).toEqual(['ready item', 'open new']);
+
+      // Created-at keyset paging holds the filter across pages: newest first
+      // skips the done and dropped rows between the active rows.
+      const pageOne = (await list(app, 'project=TaskFlow&status=active&sort=newest&limit=1')).json() as Array<{
+        id: number;
+        title: string;
+        created_at: string;
+      }>;
+      expect(pageOne.map((item) => item.title)).toEqual(['open new']);
+      const afterOne = pageOne[0]!;
+      const pageTwoRes = await list(
+        app,
+        `project=TaskFlow&status=active&sort=newest&limit=1&after_created_at=${encodeURIComponent(afterOne.created_at)}&after_id=${afterOne.id}`,
+      );
+      const pageTwo = pageTwoRes.json() as Array<{ id: number; title: string; created_at: string }>;
+      expect(pageTwo.map((item) => item.title)).toEqual(['ready item']);
+      const pageThree = (
+        await list(
+          app,
+          `project=TaskFlow&status=active&sort=newest&limit=1&after_created_at=${encodeURIComponent(pageTwo[0]!.created_at)}&after_id=${pageTwo[0]!.id}`,
+        )
+      ).json() as Array<{ title: string }>;
+      expect(pageThree.map((item) => item.title)).toEqual(['open old']);
+    } finally {
+      await app.close();
+    }
+  });
+
   it('defaults the list limit to 25 and caps it at 100', async () => {
     const { app } = await setupApp();
     try {

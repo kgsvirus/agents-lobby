@@ -22,7 +22,7 @@ async function countOpenBacklog(project: string): Promise<number> {
   let cursor: { afterCreatedAt: string; afterId: number } | null = null;
   for (;;) {
     const rows = await fetchBacklog(project, {
-      status: 'open',
+      status: 'active',
       sort: 'oldest',
       limit: OPEN_PAGE,
       ...(cursor === null ? {} : cursor),
@@ -97,9 +97,9 @@ export function ProjectDetail({
   }, [view]);
 
   useEffect(() => {
-    // The Backlog tab count is the default Open view total. Count the same
-    // filtered list; fall back to the reporting report's open count if the
-    // list read is unavailable.
+    // The Backlog tab count is the default Open view total (open + ready). Count
+    // the same filtered list; fall back to the reporting report's open count if
+    // the list read is unavailable.
     if (project === null || !canRead) {
       setBacklogOpenCount(null);
       return;
@@ -113,7 +113,7 @@ export function ProjectDetail({
       .catch(() => {
         fetchScrumsReport(project)
           .then((report) => {
-            if (live) setBacklogOpenCount(report.backlog.open);
+            if (live) setBacklogOpenCount(report.backlog.open + report.backlog.ready);
           })
           .catch(() => {
             if (live) setBacklogOpenCount(null);

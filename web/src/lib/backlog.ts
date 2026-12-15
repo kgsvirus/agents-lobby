@@ -35,7 +35,8 @@ export interface PlanningMeta {
 export const ITEM_TYPES = ['feature', 'bug', 'chore', 'research'] as const;
 
 export type BacklogSort = 'newest' | 'oldest';
-export type BacklogStatusFilter = 'open' | 'ready' | 'done' | 'dropped';
+/** 'active' is the Open work queue: status open + ready. */
+export type BacklogStatusFilter = 'open' | 'ready' | 'done' | 'dropped' | 'active';
 
 export interface BacklogQuery {
   limit?: number;

@@ -106,13 +106,16 @@ export function BacklogPanel({
   // The visible view: same sort, page size and cursor. Mutations refetch it.
   const refresh = useCallback(async () => {
     if (!canRead) return;
+    // Open is the work queue (open + ready), requested as the server's active filter.
+    const statusParam =
+      statusFilter === 'open' ? 'active' : statusFilter === 'done' ? 'done' : undefined;
     if (pageSize === 'all') {
       const all: BacklogItem[] = [];
       let at: Cursor | null = null;
       for (;;) {
         const rows = await fetchBacklog(project, {
           sort,
-          ...(statusFilter === 'all' ? {} : { status: statusFilter }),
+          ...(statusParam === undefined ? {} : { status: statusParam }),
           ...(typeFilter === 'all' ? {} : { type: typeFilter }),
           limit: ALL_PAGE,
           ...(at === null
@@ -130,7 +133,7 @@ export function BacklogPanel({
     }
     const rows = await fetchBacklog(project, {
       sort,
-      ...(statusFilter === 'all' ? {} : { status: statusFilter }),
+      ...(statusParam === undefined ? {} : { status: statusParam }),
       ...(typeFilter === 'all' ? {} : { type: typeFilter }),
       limit: pageSize,
       ...(cursor === null

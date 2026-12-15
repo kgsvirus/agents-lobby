@@ -12,7 +12,13 @@ import {
   requireProjectAccess,
   type Caller,
 } from '../../tasks/application/caller.js';
-import { ITEM_STATUSES, ITEM_TYPES, type BacklogItemRecord, type ItemStatus, type ItemType } from '../domain/backlog.js';
+import {
+  ITEM_STATUSES,
+  ITEM_TYPES,
+  type BacklogItemRecord,
+  type ItemStatusFilter,
+  type ItemType,
+} from '../domain/backlog.js';
 import type { BacklogPatch, BacklogStore } from './ports.js';
 
 const TITLE_LIMIT = 200;
@@ -29,7 +35,7 @@ export interface CreateBacklogItemInput {
 
 export interface BacklogListFilter {
   project: string;
-  status?: ItemStatus;
+  status?: ItemStatusFilter;
   type?: ItemType;
   afterPosition?: number;
   afterId?: number;

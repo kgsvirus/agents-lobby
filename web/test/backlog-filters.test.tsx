@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
-// Backlog filters: Open (default) / Done / All, a meta-driven type filter,
-// combine with sort and paging (reset to page 1), and tab counts/titles that
-// match the default Open view and the board cards respectively.
+// Backlog filters: Open (default, status active = open + ready) / Done / All,
+// a meta-driven type filter, combine with sort and paging (reset to page 1),
+// and tab counts/titles that match the default Open view and the board cards.
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { ProjectDetail } from '../src/components/ProjectDetail';
@@ -109,7 +109,11 @@ function filterItems(items: Item[], url: string): { rows: Item[]; query: URLSear
   const query = parsed.searchParams;
   let rows = [...items];
   const status = query.get('status');
-  if (status !== null) rows = rows.filter((row) => row.status === status);
+  if (status === 'active') {
+    rows = rows.filter((row) => row.status === 'open' || row.status === 'ready');
+  } else if (status !== null) {
+    rows = rows.filter((row) => row.status === status);
+  }
   const type = query.get('type');
   if (type !== null) rows = rows.filter((row) => row.type === type);
   const sort = query.get('sort') ?? 'newest';
@@ -174,14 +178,16 @@ describe('Backlog status and type filters', () => {
     const panel = await screen.findByRole('region', { name: 'Backlog' });
     const list = await within(panel).findByRole('region', { name: 'Backlog items' });
 
-    await waitFor(() => expect(within(list).getAllByRole('listitem')).toHaveLength(4));
+    await waitFor(() => expect(within(list).getAllByRole('listitem')).toHaveLength(5));
     expect(titles(panel).join('|')).toContain('Open feature');
     expect(titles(panel).join('|')).toContain('Open bug');
+    expect(titles(panel).join('|')).toContain('Ready feature');
     expect(titles(panel).join('|')).toContain('Open spike');
     expect(titles(panel).join('|')).toContain('Open chore');
     expect(titles(panel).join('|')).not.toContain('Done feature');
+    expect(titles(panel).join('|')).not.toContain('Dropped chore');
     const defaultQuery = new URL(requested[0]!, 'http://lobby').searchParams;
-    expect(defaultQuery.get('status')).toBe('open');
+    expect(defaultQuery.get('status')).toBe('active');
     expect(defaultQuery.get('type')).toBeNull();
     expect((within(panel).getByLabelText('Filter backlog by status') as HTMLSelectElement).value).toBe(
       'open',
@@ -208,7 +214,7 @@ describe('Backlog status and type filters', () => {
     renderBacklog();
     const panel = await screen.findByRole('region', { name: 'Backlog' });
     const list = await within(panel).findByRole('region', { name: 'Backlog items' });
-    await waitFor(() => expect(within(list).getAllByRole('listitem')).toHaveLength(4));
+    await waitFor(() => expect(within(list).getAllByRole('listitem')).toHaveLength(5));
 
     const typeSelect = (await within(panel).findByLabelText(
       'Filter backlog by type',
@@ -220,7 +226,7 @@ describe('Backlog status and type filters', () => {
     await waitFor(() => expect(within(list).getAllByRole('listitem')).toHaveLength(1));
     expect(titles(panel).join('|')).toContain('Open bug');
     let query = new URL(requested.at(-1)!, 'http://lobby').searchParams;
-    expect(query.get('status')).toBe('open');
+    expect(query.get('status')).toBe('active');
     expect(query.get('type')).toBe('bug');
 
     fireEvent.change(within(panel).getByLabelText('Sort backlog items'), {
@@ -229,7 +235,7 @@ describe('Backlog status and type filters', () => {
     await waitFor(() => {
       const latest = new URL(requested.at(-1)!, 'http://lobby').searchParams;
       expect(latest.get('sort')).toBe('oldest');
-      expect(latest.get('status')).toBe('open');
+      expect(latest.get('status')).toBe('active');
       expect(latest.get('type')).toBe('bug');
     });
     expect(titles(panel).join('|')).toContain('Open bug');
@@ -271,7 +277,7 @@ describe('Backlog status and type filters', () => {
     });
     await waitFor(() => expect(within(panel).getByText('Page 1')).toBeTruthy());
     const query = new URL(requested.at(-1)!, 'http://lobby').searchParams;
-    expect(query.get('status')).toBe('open');
+    expect(query.get('status')).toBe('active');
     expect(query.get('type')).toBe('feature');
     expect(query.get('after_id')).toBeNull();
     expect(query.get('after_created_at')).toBeNull();
@@ -281,7 +287,7 @@ describe('Backlog status and type filters', () => {
 
 describe('Backlog and Flowboard tab counts', () => {
   it('shows the default Open view total on the Backlog tab and the board card count on Flowboard, each with a title', async () => {
-    const openItems = ITEMS.filter((row) => row.status === 'open');
+    const openItems = ITEMS.filter((row) => row.status === 'open' || row.status === 'ready');
     const tasks = [
       task({ id: 1, title: 'Active card', status: 'On-going', board_scope: 'active' }),
       task({ id: 2, title: 'Carried card', status: 'Testing', board_scope: 'carried' }),
@@ -315,6 +321,9 @@ describe('Backlog and Flowboard tab counts', () => {
     const panel = await screen.findByRole('region', { name: 'Backlog' });
     const list = await within(panel).findByRole('region', { name: 'Backlog items' });
     await waitFor(() => expect(within(list).getAllByRole('listitem')).toHaveLength(openItems.length));
+    expect(openItems).toHaveLength(5);
+    expect(titles(panel).join('|')).toContain('Ready feature');
     expect(titles(panel).join('|')).not.toContain('Done feature');
+    expect(titles(panel).join('|')).not.toContain('Dropped chore');
   });
 });

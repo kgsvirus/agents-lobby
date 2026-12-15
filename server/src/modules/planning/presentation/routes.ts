@@ -3,7 +3,11 @@
 // the caller through the tasks caller hook and delegates to PlanningService.
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { z } from 'zod';
-import { ITEM_STATUSES, ITEM_TYPES, type BacklogItemRecord } from '../domain/backlog.js';
+import {
+  ITEM_STATUS_FILTERS,
+  ITEM_TYPES,
+  type BacklogItemRecord,
+} from '../domain/backlog.js';
 import type { BacklogListFilter, PlanningService } from '../application/planning-service.js';
 import type { BacklogPatch } from '../application/ports.js';
 import { callerHook, type CallerHookOptions } from '../../tasks/presentation/caller.js';
@@ -15,7 +19,8 @@ const idParamsSchema = z.object({
 const listQuerySchema = z
   .object({
     project: z.string().min(1),
-    status: z.enum(ITEM_STATUSES).optional(),
+    /** 'active' is the Open work queue: open + ready. */
+    status: z.enum(ITEM_STATUS_FILTERS).optional(),
     type: z.enum(ITEM_TYPES).optional(),
     after_position: z.coerce.number().int().positive().optional(),
     after_id: z.coerce.number().int().positive().optional(),
