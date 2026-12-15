@@ -159,7 +159,7 @@ describe('ProjectsNav', () => {
     expect(within(list).getByText('ruben')).toBeTruthy();
     expect(within(list).getByText('qa-reviewer')).toBeTruthy();
     expect(within(list).getByText('idle')).toBeTruthy();
-    for (const label of ['Flowboard', 'Coordination', 'Backlog', 'Sprints', 'Reports']) {
+    for (const label of ['Flowboard', 'Backlog', 'Sprints', 'Coordination', 'Reports']) {
       expect(screen.queryByRole('button', { name: label })).toBeNull();
     }
   });
@@ -439,7 +439,7 @@ describe('ProjectDetail', () => {
       expect(screen.queryByText(label)).toBeNull();
     }
     // The five tabs live above the main view content.
-    for (const label of ['Flowboard', 'Coordination', 'Backlog', 'Sprints', 'Reports']) {
+    for (const label of ['Flowboard', 'Backlog', 'Sprints', 'Coordination', 'Reports']) {
       expect(screen.getByRole('button', { name: label })).toBeTruthy();
     }
     expect(screen.getByRole('button', { name: 'Flowboard' }).getAttribute('aria-current')).toBe(

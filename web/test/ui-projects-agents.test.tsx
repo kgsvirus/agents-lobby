@@ -148,7 +148,7 @@ describe('ProjectsNav agent list', () => {
     expect(within(list).queryByText('Other')).toBeNull();
 
     // The five old sidebar view buttons are gone; views live in the main view.
-    for (const label of ['Flowboard', 'Coordination', 'Backlog', 'Sprints', 'Reports']) {
+    for (const label of ['Flowboard', 'Backlog', 'Sprints', 'Coordination', 'Reports']) {
       expect(screen.queryByRole('button', { name: label })).toBeNull();
     }
   });
@@ -222,11 +222,14 @@ describe('ProjectDetail main-view tabs', () => {
     }
     expect(screen.queryByText(/2 agents - last activity/)).toBeNull();
 
-    const tabs = ['Flowboard', 'Coordination', 'Backlog', 'Sprints', 'Reports'];
-    const buttons = tabs.map((label) => screen.getByRole('button', { name: label }));
-    expect(buttons.map((button) => button.textContent?.replace(/\d+/g, '').trim())).toEqual(tabs);
+    const tabs = ['Flowboard', 'Backlog', 'Sprints', 'Coordination', 'Reports'];
+    const group = screen.getByRole('group', { name: 'Project views' });
+    const rendered = within(group)
+      .getAllByRole('button')
+      .map((button) => button.textContent?.replace(/\d+/g, '').trim());
+    expect(rendered).toEqual(tabs);
     expect(screen.getByRole('button', { name: 'Flowboard' }).getAttribute('aria-current')).toBe('page');
-    for (const label of ['Coordination', 'Backlog', 'Sprints', 'Reports']) {
+    for (const label of ['Backlog', 'Sprints', 'Coordination', 'Reports']) {
       expect(screen.getByRole('button', { name: label }).getAttribute('aria-current')).toBeNull();
     }
     // Counts: Flowboard = cards currently shown (active + carried = 2),

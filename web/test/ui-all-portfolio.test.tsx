@@ -350,7 +350,7 @@ describe('ALL portfolio view', () => {
     expect(rows[1]!.textContent).toContain('Beta');
 
     // No five project-scoped view tabs exist for ALL.
-    for (const label of ['Flowboard', 'Coordination', 'Backlog', 'Sprints', 'Reports']) {
+    for (const label of ['Flowboard', 'Backlog', 'Sprints', 'Coordination', 'Reports']) {
       expect(screen.queryByRole('button', { name: label })).toBeNull();
     }
 
