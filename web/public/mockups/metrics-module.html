@@ -1,0 +1,238 @@
+﻿<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Metrics module mockup - Agents-Lobby dashboard</title>
+<style>
+  :root {
+    --background: #f9fafb; --foreground: #111827; --card: #ffffff;
+    --primary: #1d4ed8; --muted: #f3f4f6; --muted-foreground: #4b5563;
+    --accent: #e5e7eb; --border: #d1d5db;
+    --green: #10b981; --amber: #f59e0b; --red: #ef4444; --violet: #8b5cf6;
+  }
+  * { box-sizing: border-box; margin: 0; }
+  body {
+    font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+    background: var(--background); color: var(--foreground);
+    display: flex; height: 100vh; overflow: hidden;
+  }
+  .rail {
+    width: 56px; background: var(--card); border-right: 1px solid var(--border);
+    display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 10px 0;
+  }
+  .rail-item {
+    width: 40px; height: 40px; border-radius: 8px; display: flex; align-items: center;
+    justify-content: center; cursor: pointer; color: var(--muted-foreground);
+  }
+  .rail-item:hover { background: var(--muted); }
+  .rail-item.active { background: var(--muted); color: var(--primary); font-weight: 600; }
+  .rail-item svg { width: 20px; height: 20px; }
+  .rail-spacer { flex: 1; }
+  .content { flex: 1; overflow-y: auto; padding: 16px 20px; display: flex; flex-direction: column; gap: 14px; }
+  h1 { font-size: 18px; font-weight: 600; }
+  .sub { font-size: 12px; color: var(--muted-foreground); margin-top: -10px; }
+  .head-row { display: flex; align-items: center; justify-content: space-between; }
+  .filterbar {
+    display: flex; gap: 8px; align-items: center; flex-wrap: wrap;
+  }
+  .filterbar select, .filterbar input {
+    font: inherit; font-size: 12px; padding: 6px 8px; border: 1px solid var(--border);
+    border-radius: 6px; background: var(--card); color: var(--foreground);
+  }
+  .btn {
+    font: inherit; font-size: 12px; padding: 6px 12px; border-radius: 6px; border: none;
+    background: var(--primary); color: #fff; cursor: pointer;
+  }
+  .btn.ghost { background: var(--card); color: var(--foreground); border: 1px solid var(--border); }
+  /* KPI cards */
+  .kpis { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; }
+  .kpi {
+    background: var(--card); border: 1px solid var(--border); border-left: 3px solid var(--primary);
+    border-radius: 8px; padding: 10px 14px;
+  }
+  .kpi:nth-child(2) { border-left-color: var(--amber); }
+  .kpi:nth-child(3) { border-left-color: var(--green); }
+  .kpi:nth-child(4) { border-left-color: var(--violet); }
+  .kpi .label { font-size: 11px; color: var(--muted-foreground); display: flex; justify-content: space-between; align-items: center; }
+  .delta { font-size: 10px; font-weight: 600; padding: 1px 6px; border-radius: 999px; }
+  .delta.up { background: #d1fae5; color: #065f46; }
+  .delta.down { background: #fee2e2; color: #991b1b; }
+  .delta.flat { background: var(--muted); color: var(--muted-foreground); }
+  .spark { display: block; margin-top: 4px; }
+  .kpi .value { font-size: 20px; font-weight: 700; margin: 2px 0; }
+  .kpi .hint { font-size: 11px; color: var(--muted-foreground); }
+  /* Panels */
+  .panels { display: grid; grid-template-columns: 1.4fr 1fr; gap: 12px; }
+  .panel { background: var(--card); border: 1px solid var(--border); border-radius: 8px; padding: 12px 14px; }
+  .panel h2 { font-size: 13px; font-weight: 600; margin-bottom: 10px; }
+  .hbar-row { display: grid; grid-template-columns: 130px 1fr 70px; gap: 10px; align-items: center; font-size: 12px; padding: 4px 0; }
+  .hbar-row .name { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .hbar-row .name small { display: block; font-weight: 400; color: var(--muted-foreground); font-size: 10px; }
+  .hbar { height: 14px; background: var(--muted); border-radius: 3px; overflow: hidden; }
+  .hbar > i { display: block; height: 100%; background: var(--primary); border-radius: 3px; min-width: 2px; }
+  .hbar-row .num { text-align: right; font-variant-numeric: tabular-nums; }
+  /* Table */
+  .panel.wide { grid-column: 1 / -1; }
+  .table-toolbar { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; }
+  .table-toolbar input { font: inherit; font-size: 12px; padding: 5px 8px; border: 1px solid var(--border); border-radius: 6px; }
+  table { width: 100%; border-collapse: collapse; font-size: 12px; }
+  th { text-align: left; font-size: 10.5px; text-transform: uppercase; letter-spacing: .03em;
+       color: var(--muted-foreground); border-bottom: 1px solid var(--border); padding: 6px 8px; }
+  td { padding: 6px 8px; border-bottom: 1px solid var(--muted); font-variant-numeric: tabular-nums; }
+  tr:hover td { background: var(--muted); }
+  td.r, th.r { text-align: right; }
+  .proj-tag { display: inline-block; font-size: 10px; padding: 1px 6px; border-radius: 999px;
+       border: 1px solid var(--border); color: var(--muted-foreground); }
+  .agent-tag { display: inline-flex; align-items: center; gap: 4px; }
+  .agent-dot { width: 7px; height: 7px; border-radius: 50%; display: inline-block; }
+  .note { font-size: 11px; color: var(--muted-foreground); }
+</style>
+</head>
+<body>
+  <nav class="rail" aria-label="Modules">
+    <div class="rail-item active" title="Metrics">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 20V10M18 20V4M6 20v-4"/></svg></div>
+    <div class="rail-item" title="Chat room">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg></div>
+    <div class="rail-item" title="Projects">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg></div>
+    <div class="rail-item" title="Office">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 21h18M5 21V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v16"/></svg></div>
+    <div class="rail-spacer"></div>
+    <div class="rail-item" title="Settings">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg></div>
+  </nav>
+
+  <main class="content">
+    <div class="head-row">
+      <h1>Metrics</h1>
+      <div class="filterbar">
+        <select><option>All projects</option><option>Agents-Lobby</option><option>TaskFlow</option></select>
+        <button class="btn ghost">Refresh</button>
+      </div>
+    </div>
+    <p class="sub">Monitor token usage across lobby projects - per OpenCode session.</p>
+
+    <!-- KPI cards: delivery health first (the lobby's bottom line) -->
+    <div class="kpis">
+      <div class="kpi" style="border-left-color:#0ea5e9"><div class="label"><span>Completion rate</span></div><div class="value">86%</div><div class="hint">6 of 7 committed across 4 sprints</div></div>
+      <div class="kpi" style="border-left-color:#0ea5e9"><div class="label"><span>Cycle time</span></div><div class="value">2.4d</div><div class="hint">median - 9 completed intervals</div></div>
+      <div class="kpi" style="border-left-color:#0ea5e9"><div class="label"><span>Lead time</span></div><div class="value">3.1d</div><div class="hint">median - 9 completed intervals</div></div>
+      <div class="kpi" style="border-left-color:#0ea5e9"><div class="label"><span>Review turnaround</span></div><div class="value">6.2h</div><div class="hint">median - 14 reviews</div></div>
+    </div>
+
+    <!-- KPI cards: AI usage second (the burn rate) -->
+    <div class="kpis">
+      <div class="kpi"><div class="label"><span>Total tokens</span><span class="delta up">+12.4%</span></div><div class="value">61.1M</div><div class="hint">4 projects - vs prior 7 days</div></div>
+      <div class="kpi"><div class="label"><span>Spend (est.)</span><span class="delta flat">-</span></div><div class="value">$16.71</div><div class="hint">list-price estimate - 73 of 98 sessions priced</div></div>
+      <div class="kpi"><div class="label"><span>Error rate</span><span class="delta up">+0.8%</span></div><div class="value">2.1%</div><div class="hint">1 failed - 1 interrupted of 36 sessions</div></div>
+      <div class="kpi"><div class="label"><span>Busiest agent</span><span class="delta flat">-</span></div><div class="value" style="font-size:15px">boss</div><div class="hint">15.6M tokens in the hub</div></div>
+    </div>
+
+    <!-- Charts -->
+    <div class="panels">
+      <div class="panel">
+        <h2>Token usage by project</h2>
+        <div class="hbar-row"><span class="name">Agents-Lobby<small>26 sessions</small></span>
+          <span class="hbar"><i style="width:100%"></i></span><span class="num">60.8M</span></div>
+        <div class="hbar-row"><span class="name">TaskFlow<small>6 sessions</small></span>
+          <span class="hbar"><i style="width:0.45%"></i></span><span class="num">272K</span></div>
+        <div class="hbar-row"><span class="name">second-project<small>2 sessions</small></span>
+          <span class="hbar"><i style="width:0.1%"></i></span><span class="num">1.4K</span></div>
+        <div class="hbar-row"><span class="name">ImmigApp<small>2 sessions</small></span>
+          <span class="hbar"><i style="width:0.05%"></i></span><span class="num">329</span></div>
+        <p class="note" style="margin-top:8px">Linear scale - the hub dwarfs the rest (same as the reference would show). Input/output split on hover.</p>
+      </div>
+
+      <div class="panel">
+        <h2>Token usage by model</h2>
+        <div style="display:flex; gap:16px; align-items:center; justify-content:center; padding:6px 0">
+          <svg width="150" height="150" viewBox="0 0 42 42" role="img" aria-label="Tokens by model">
+            <circle cx="21" cy="21" r="15.9" fill="none" stroke="#e5e7eb" stroke-width="6"/>
+            <circle cx="21" cy="21" r="15.9" fill="none" stroke="#1d4ed8" stroke-width="6"
+              stroke-dasharray="93.1 6.9" stroke-dashoffset="25" transform="rotate(0)"/>
+            <circle cx="21" cy="21" r="15.9" fill="none" stroke="#10b981" stroke-width="6"
+              stroke-dasharray="5.4 94.6" stroke-dashoffset="-68.1" transform="rotate(0)"/>
+            <circle cx="21" cy="21" r="15.9" fill="none" stroke="#f59e0b" stroke-width="6"
+              stroke-dasharray="1.5 98.5" stroke-dashoffset="-73.5" transform="rotate(0)"/>
+            <text x="21" y="20" text-anchor="middle" font-size="6" font-weight="700" fill="#111827">61.1M</text>
+            <text x="21" y="26" text-anchor="middle" font-size="3" fill="#4b5563">tokens</text>
+          </svg>
+          <div style="font-size:11.5px; display:flex; flex-direction:column; gap:5px">
+            <span><span class="agent-dot" style="background:var(--primary)"></span> glm-5.3-flash - 93.1%</span>
+            <span><span class="agent-dot" style="background:var(--green)"></span> glm-5.3 - 5.4%</span>
+            <span><span class="agent-dot" style="background:var(--amber)"></span> other - 1.5%</span>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Daily spend by model (real data: reconstructed from per-message usage) -->
+    <div class="panels">
+      <div class="panel">
+        <h2>Daily spend by model</h2>
+        <svg width="100%" height="140" viewBox="0 0 700 140" preserveAspectRatio="none" role="img" aria-label="Daily spend by model, stacked">
+          <g>
+            <rect x="10"  y="70" width="38" height="50" fill="#1d4ed8" rx="2"/><rect x="10"  y="58" width="38" height="12" fill="#10b981" rx="2"/>
+            <rect x="60"  y="55" width="38" height="65" fill="#1d4ed8" rx="2"/><rect x="60"  y="42" width="38" height="13" fill="#10b981" rx="2"/>
+            <rect x="110" y="80" width="38" height="40" fill="#1d4ed8" rx="2"/><rect x="110" y="72" width="38" height="8"  fill="#10b981" rx="2"/>
+            <rect x="160" y="45" width="38" height="75" fill="#1d4ed8" rx="2"/><rect x="160" y="32" width="38" height="13" fill="#10b981" rx="2"/>
+            <rect x="210" y="35" width="38" height="85" fill="#1d4ed8" rx="2"/><rect x="210" y="22" width="38" height="13" fill="#10b981" rx="2"/>
+            <rect x="260" y="65" width="38" height="55" fill="#1d4ed8" rx="2"/><rect x="260" y="55" width="38" height="10" fill="#10b981" rx="2"/>
+            <rect x="310" y="50" width="38" height="70" fill="#1d4ed8" rx="2"/><rect x="310" y="38" width="38" height="12" fill="#10b981" rx="2"/>
+            <rect x="360" y="40" width="38" height="80" fill="#1d4ed8" rx="2"/><rect x="360" y="28" width="38" height="12" fill="#10b981" rx="2"/>
+            <rect x="410" y="30" width="38" height="90" fill="#1d4ed8" rx="2"/><rect x="410" y="20" width="38" height="10" fill="#10b981" rx="2"/>
+            <rect x="460" y="60" width="38" height="60" fill="#1d4ed8" rx="2"/><rect x="460" y="50" width="38" height="10" fill="#10b981" rx="2"/>
+            <rect x="510" y="75" width="38" height="45" fill="#1d4ed8" rx="2"/><rect x="510" y="67" width="38" height="8"  fill="#10b981" rx="2"/>
+            <rect x="560" y="52" width="38" height="68" fill="#1d4ed8" rx="2"/><rect x="560" y="40" width="38" height="12" fill="#10b981" rx="2"/>
+            <rect x="610" y="38" width="38" height="82" fill="#1d4ed8" rx="2"/><rect x="610" y="26" width="38" height="12" fill="#10b981" rx="2"/>
+            <rect x="660" y="58" width="30" height="62" fill="#1d4ed8" rx="2"/><rect x="660" y="48" width="30" height="10" fill="#10b981" rx="2"/>
+          </g>
+          <line x1="0" y1="130" x2="700" y2="130" stroke="#d1d5db" stroke-width="1"/>
+          <text x="10" y="139" font-size="9" fill="#4b5563">Dec 6</text>
+          <text x="330" y="139" font-size="9" fill="#4b5563">Dec 12</text>
+          <text x="655" y="139" font-size="9" fill="#4b5563">Dec 19</text>
+        </svg>
+        <div style="margin-top:6px; font-size:11.5px; display:flex; gap:14px">
+          <span><span class="agent-dot" style="background:var(--primary); margin-right:4px"></span>deepseek-v4.1-flash - $11.25</span>
+          <span><span class="agent-dot" style="background:#10b981; margin-right:4px"></span>glm-5.3-flash - $4.35</span>
+        </div>
+      </div>
+
+      <div class="panel">
+        <h2>Recent events <span class="note" style="font-weight:400">- lobby event stream</span></h2>
+        <div style="font-size:12px; display:flex; flex-direction:column; gap:8px">
+          <div><span class="delta flat" style="margin-right:6px">task</span>Muskan moved <b>Fix routing bug</b> to <b>For approval</b><span class="note" style="float:right">2m</span></div>
+          <div><span class="delta flat" style="margin-right:6px">task</span>Nia created <b>Add retry policy</b> in TaskFlow<span class="note" style="float:right">18m</span></div>
+          <div><span class="delta down" style="margin-right:6px">blocker</span>TaskFlow blocker escalated to boss<span class="note" style="float:right">1h</span></div>
+          <div><span class="delta flat" style="margin-right:6px">msg</span>Mangesh reported sprint task done<span class="note" style="float:right">3h</span></div>
+          <div><span class="delta up" style="margin-right:6px">approve</span>Ruben approved <b>Board filters</b> rev 3<span class="note" style="float:right">5h</span></div>
+        </div>
+      </div>
+    </div>
+    <!-- Detailed data -->
+    <div class="panel wide">
+      <h2>Detailed data</h2>
+      <div class="table-toolbar">
+        <span class="note">Per OpenCode session - newest first</span>
+        <input placeholder="Search project or agent...">
+      </div>
+      <table>
+        <thead><tr>
+          <th>Updated</th><th>Project</th><th>Agent</th><th>Model</th>
+          <th class="r">Input</th><th class="r">Out+reason</th><th class="r">Cache read</th><th class="r">Total</th><th class="r">Cost</th>
+        </tr></thead>
+        <tbody>
+          <tr><td>2m ago</td><td><span class="proj-tag">Agents-Lobby</span></td><td><span class="agent-tag"><span class="agent-dot" style="background:var(--violet)"></span>boss</span></td><td>glm-5.3-flash</td><td class="r">15,323,274</td><td class="r">507,948</td><td class="r">186,984,576</td><td class="r">15.8M</td><td class="r">$0.00</td></tr>
+          <tr><td>1h ago</td><td><span class="proj-tag">Agents-Lobby</span></td><td><span class="agent-tag"><span class="agent-dot" style="background:var(--green)"></span>Nia</span></td><td>glm-5.3-flash</td><td class="r">1,241,416</td><td class="r">135,650</td><td class="r">26,019,712</td><td class="r">1.38M</td><td class="r">$0.00</td></tr>
+          <tr><td>3h ago</td><td><span class="proj-tag">Agents-Lobby</span></td><td><span class="agent-tag"><span class="agent-dot" style="background:var(--amber)"></span>Muskan</span></td><td>glm-5.3-flash</td><td class="r">915,571</td><td class="r">180,479</td><td class="r">36,296,448</td><td class="r">1.10M</td><td class="r">$0.00</td></tr>
+          <tr><td>1d ago</td><td><span class="proj-tag">Agents-Lobby</span></td><td><span class="agent-tag"><span class="agent-dot" style="background:var(--green)"></span>Mangesh</span></td><td>glm-5.3-flash</td><td class="r">92,393</td><td class="r">12,131</td><td class="r">1,063,680</td><td class="r">104,524</td><td class="r">$0.00</td></tr>
+          <tr><td>1d ago</td><td><span class="proj-tag">Agents-Lobby</span></td><td><span class="agent-tag"><span class="agent-dot" style="background:var(--violet)"></span>boss</span></td><td>glm-5.3-flash</td><td class="r">46,715</td><td class="r">1,838</td><td class="r">271,040</td><td class="r">48,553</td><td class="r">$0.00</td></tr>
+        </tbody>
+      </table>
+      <p class="note" style="margin-top:8px">Showing 5 of 36 sessions. Cost is computed lobby-side from the model catalog rates (the gateway reports no cost of its own); sessions without a model show "-". Totals exclude cache-read from the headline (hover rows for the breakdown). Sessions from paths no longer registered (old F:\ machine) are excluded.</p>
+    </div>
+  </main>
+</body>
+</html>
