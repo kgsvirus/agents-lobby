@@ -20,10 +20,12 @@ interface Props {
   onSent: () => void;
   /** Optional focus hook for hosts that manage focus (floating chat). */
   textareaRef?: Ref<HTMLTextAreaElement>;
+  /** Render the recipient picker; hosts bound to one fixed conversation pass false. */
+  showTarget?: boolean;
 }
 
 // Remounted per view (keyed in App): the picker starts at the view's targets.
-export function Composer({ agents, view, onSent, textareaRef }: Props) {
+export function Composer({ agents, view, onSent, textareaRef, showTarget = true }: Props) {
   const [picked, setPicked] = useState<Set<string>>(
     () => new Set(defaultTargets(view, agents)),
   );
@@ -96,6 +98,7 @@ export function Composer({ agents, view, onSent, textareaRef }: Props) {
           className="min-h-[calc(1.45em*3+16px)] flex-1 resize-y rounded-lg border border-border bg-background px-2.5 py-2 font-[inherit] text-foreground"
         />
         <div className="relative flex flex-col gap-1.5">
+          {showTarget && (
           <Popover open={open} onOpenChange={setOpen}>
             <PopoverTrigger
               render={
@@ -135,6 +138,7 @@ export function Composer({ agents, view, onSent, textareaRef }: Props) {
               ))}
             </PopoverContent>
           </Popover>
+          )}
           <Button
             onClick={() => void submit()}
             disabled={!canSend}

@@ -169,6 +169,7 @@ function FloatingChat({
               agents={agents}
               view={view}
               textareaRef={composerRef}
+              showTarget={false}
               onSent={() => {}}
             />
           </div>

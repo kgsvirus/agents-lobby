@@ -134,6 +134,10 @@ describe('floating chat launcher', () => {
       expect(document.activeElement).toBe(within(dialog).getByPlaceholderText('Type a message...')),
     );
     expect(within(dialog).getByText('Boss')).toBeTruthy();
+    // The panel header already names the single fixed conversation, so the
+    // composer must not repeat a recipient picker inside the dialog.
+    expect(within(dialog).queryByRole('button', { name: /Recipients:/ })).toBeNull();
+    expect(within(dialog).queryByText(/^To:/)).toBeNull();
 
     // Switching Projects tabs keeps the overlay open and does not change the view.
     fireEvent.click(screen.getByRole('button', { name: 'Backlog' }));
@@ -204,6 +208,8 @@ describe('floating chat launcher', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Chat with Boss' }));
     const dialog = await screen.findByRole('dialog', { name: 'Chat with Boss panel' });
     await waitFor(() => expect(within(dialog).getByText('Latest boss message')).toBeTruthy());
+    expect(within(dialog).queryByRole('button', { name: /Recipients:/ })).toBeNull();
+    expect(within(dialog).queryByText(/^To:/)).toBeNull();
     // ChatFeed's paging wiring loads the older page in the overlay too.
     await waitFor(() => expect(within(dialog).getByText('Older boss message')).toBeTruthy());
     expect(
