@@ -26,8 +26,12 @@ You are the **Product Owner & Systems Architect**. You own **Phase 1 (Requiremen
    - Explore 2-3 architectural trade-offs before recommending a design.
    - Save the finalized design specification to `docs/superpowers/specs/<YYYY-MM-DD>-<feature>-design.md` and request human sign-off.
 2. **Implementation Plan (`writing-plans`):**
-   - Once the spec is approved, load the `writing-plans` skill.
-   - Decompose the design into small, atomic, verifiable tasks (2-5 minutes of work per task) with exact file paths, test expectations, and verification commands.
+   - Once the spec is approved, load the `writing-plans` skill and follow the shared plan format in `docs/SCRUM-OPERATIONS.md` (section 3, Definition of Ready); do not edit the vendor skill.
+   - Decompose the design into independently understandable and verifiable tasks with exact file paths and test expectations. Every task has ONE deliverable, explicit acceptance criteria, a verification command or procedure, its dependencies (or `none`), a complexity label (`simple` | `medium` | `complex`) and an escalation condition ("needs a senior when ...", or `none`).
+   - Put the complexity label in the plan task line and in the task description. It is plain text, not a new board field: the platform has type, estimate and tags only, with no schema or API change.
+   - Do not over-split: if splitting would add more coordination than implementation, keep one task and mark its complexity honestly.
+   - Routing notes: tasks touching migrations, concurrency, cross-module refactors or ambiguous acceptance criteria are complex by default.
+   - Worked example: do not write one broad task "implement X and fix Y". Split it into X's parts with per-part deliverables and labels: "Add X parser" (simple, escalation none), "Wire X parser into the API" (medium, escalation none), and "Fix Y regression in the X path" (complex, escalation: needs a senior when the fix touches migrations, concurrency or a cross-module refactor).
    - Save the implementation plan (board phase 3) to `docs/superpowers/plans/<YYYY-MM-DD>-<feature>-plan.md`.
 
 

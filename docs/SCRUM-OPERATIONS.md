@@ -86,8 +86,42 @@ optional.
 
 **Task [policy]:** a clear title, description with acceptance criteria, project,
 assignee (or an explicit self-claim target), and the implementation context
-needed to start. A task without acceptance criteria is not ready; do not start
-work on it.
+needed to start; plan tasks follow the format below. A task without acceptance
+criteria is not ready; do not start work on it.
+
+**Implementation plan task format [policy]:** every task in an implementation
+plan has:
+
+- ONE deliverable - the single outcome the task ships;
+- explicit acceptance criteria;
+- a verification command or procedure that proves the criteria;
+- its dependencies (other tasks or `none`);
+- a complexity label: `simple` | `medium` | `complex`;
+- an escalation condition: "needs a senior when ..." or `none`.
+
+The complexity label is plain text in the plan task line and in the task
+description. It is NOT a new board field - the platform has type, estimate and
+tags only, and this rule adds no schema or API change. Notes for routing: a task
+touching migrations, concurrency, cross-module refactors or ambiguous acceptance
+criteria is complex by default.
+
+Do not over-split: a task must be independently understandable and verifiable.
+If splitting would add more coordination than implementation, keep one task and
+mark its complexity honestly.
+
+Worked example - replace the broad task "implement X and fix Y" with:
+
+- "Add X parser" - deliverable: parser module; acceptance: inputs parse as
+  specified; verification: targeted parser tests pass; dependencies: none;
+  complexity: simple; escalation: none.
+- "Wire X parser into the API" - deliverable: API uses the parser; acceptance:
+  endpoint returns parsed output; verification: API tests pass; dependencies:
+  X parser; complexity: medium; escalation: none.
+- "Fix Y regression in the X path" - deliverable: Y scenario passes;
+  acceptance: regression test green; verification: regression and full suite
+  pass; dependencies: X parser and API wiring; complexity: complex; escalation:
+  needs a senior when the fix touches migrations, concurrency or a cross-module
+  refactor.
 
 ## 4. Definition of Done
 
