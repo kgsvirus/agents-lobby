@@ -103,10 +103,10 @@ const complete = (app: FastifyInstance, sprintId: number, carryover?: number) =>
   post(app, `/api/sprints/${sprintId}/complete`, carryover === undefined ? {} : { carryover_to_sprint_id: carryover });
 const approve = async (app: FastifyInstance, id: number, decision = 'approved') => {
   if (decision !== 'approved') {
-    return post(app, `/api/tasks/${id}/approvals`, { decision }, 'tok-qa');
+    return post(app, `/api/tasks/${id}/approvals`, { decision }, 'tok-boss');
   }
   const verdictId = await issuePassVerdict(app, id);
-  return post(app, `/api/tasks/${id}/approvals`, { decision, verdict_id: verdictId }, 'tok-qa');
+  return post(app, `/api/tasks/${id}/approvals`, { decision, verdict_id: verdictId }, 'tok-boss');
 };
 const move = async (app: FastifyInstance, id: number, to: string, expected: string) => {
   if (to === 'For approval') await issuePassVerdict(app, id);
@@ -446,7 +446,9 @@ describe('project Scrum reporting', () => {
         expect(entry.target.type).toBe('backlog_item');
         expect(entry.target.id).toBe(itemIdByNumber.get(number));
       }
-      expect((data.activity as any[]).some((entry) => entry.actor === 'qa' && entry.kind === 'approval_decided')).toBe(true);
+      // D47: the approver is Boss, so the approval_decided activity row's
+      // actor is the boss principal, not the qa agent.
+      expect((data.activity as any[]).some((entry) => entry.actor === 'boss' && entry.kind === 'approval_decided')).toBe(true);
       // A ready transition is not fabricated; it is listed in gaps.
       expect(kinds.has('item_ready')).toBe(false);
       expect(data.gaps.join(' ')).toMatch(/ready/i);

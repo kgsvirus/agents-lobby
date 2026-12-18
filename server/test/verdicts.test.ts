@@ -16,6 +16,7 @@ const REGISTRY = {
   agents: [
     { name: 'qa', project: 'TaskFlow', session: 'ses_qa', role: 'qa-reviewer' },
     { name: 'dev', project: 'TaskFlow', session: 'ses_dev', role: 'developer' },
+    { name: 'ops', project: 'TaskFlow', session: 'ses_ops', role: 'devops-maintainer' },
   ],
 };
 
@@ -25,6 +26,7 @@ const PEER_AUTH = {
     'tok-boss': { name: 'boss', kind: 'boss' },
     'tok-qa': { name: 'qa', kind: 'agent' },
     'tok-dev': { name: 'dev', kind: 'agent' },
+    'tok-ops': { name: 'ops', kind: 'agent' },
   },
 };
 
@@ -200,7 +202,7 @@ describe('verdicts', () => {
         app,
         `/api/tasks/${task.id}/approvals`,
         { decision: 'approved' },
-        'tok-qa',
+        'tok-boss',
       );
       expect(noVerdict.statusCode).toBe(409);
       expect(noVerdict.json().error.code).toBe('verdict_required');
@@ -209,7 +211,7 @@ describe('verdicts', () => {
         app,
         `/api/tasks/${task.id}/approvals`,
         { decision: 'approved', verdict_id: pass.json().id },
-        'tok-qa',
+        'tok-boss',
       );
       expect(approved.statusCode).toBe(200);
       expect(approved.json()).toMatchObject({
@@ -244,7 +246,7 @@ describe('verdicts', () => {
         app,
         `/api/tasks/${other.id}/approvals`,
         { decision: 'approved', verdict_id: oldPass.json().id },
-        'tok-qa',
+        'tok-boss',
       );
       expect(moved.statusCode).toBe(409);
       expect(moved.json().error.code).toBe('verdict_mismatch');
@@ -419,7 +421,7 @@ describe('verdicts', () => {
         app,
         `/api/tasks/${itemId}/approvals`,
         { decision: 'approved', verdict_id: pass.json().id },
-        'tok-qa',
+        'tok-boss',
       );
       expect(approved.statusCode).toBe(200);
       expect((await move(app, itemId, 'Done', 'For approval')).statusCode).toBe(200);
@@ -437,11 +439,14 @@ describe('verdicts', () => {
       const task = await createTask(app);
       await walkToTesting(app, task.id);
 
-      const refused = await verdict(app, task.id, {}, 'tok-dev');
+      // D47: verdict recording rides the `update` capability (QA keeps it;
+      // approval is the approve-gated human/Boss decision). A caller without
+      // update - devops-maintainer - is refused and appends nothing.
+      const refused = await verdict(app, task.id, {}, 'tok-ops');
       expect(refused.statusCode).toBe(403);
       expect(refused.json().error).toMatchObject({
         code: 'missing_capability',
-        details: { capability: 'approve' },
+        details: { capability: 'update' },
       });
       const db = new Database(config.dbPath, { readonly: true });
       expect(

@@ -63,7 +63,7 @@ async function createTask(app: FastifyInstance, input: Record<string, unknown> =
 
 const approve = async (app: FastifyInstance, id: number) => {
   const verdictId = await issuePassVerdict(app, id);
-  return post(app, `/api/tasks/${id}/approvals`, { decision: 'approved', verdict_id: verdictId }, 'tok-qa');
+  return post(app, `/api/tasks/${id}/approvals`, { decision: 'approved', verdict_id: verdictId }, 'tok-boss');
 };
 
 const move = (app: FastifyInstance, id: number, to: string, expected: string) =>

@@ -591,7 +591,7 @@ describe('walk a newly created item end to end', () => {
         app,
         `/api/tasks/${item.id}/approvals`,
         { decision: 'approved', verdict_id: verdictId, body: 'walked end to end' },
-        'tok-qa',
+        'tok-boss',
       );
       expect(approval.statusCode).toBe(200);
       expect(approval.json().verdict_id).toBe(verdictId);

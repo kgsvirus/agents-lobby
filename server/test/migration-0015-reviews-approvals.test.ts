@@ -193,7 +193,7 @@ describe('migration 0015 - reviews and approvals', () => {
     db.close();
   });
 
-  it('adds the approve seats for human, boss and qa-reviewer only', () => {
+  it('adds the approve seats for human and boss only', () => {
     const dir = tempDir();
     const handle = openDatabase(join(dir, 'seats.db'));
     runMigrations(handle.db, migrationsFolder());
@@ -202,9 +202,9 @@ describe('migration 0015 - reviews and approvals', () => {
         .prepare("SELECT role FROM role_permissions WHERE capability = 'approve' ORDER BY role")
         .all() as Array<{ role: string }>
     ).map((row) => row.role);
-    expect(approvalRoles).toEqual(['boss', 'human', 'qa-reviewer']);
+    expect(approvalRoles).toEqual(['boss', 'human']);
     seedTaskDefaults(handle.sqlite);
-    expect(handle.sqlite.prepare('SELECT COUNT(*) AS n FROM role_permissions').get()).toEqual({ n: 53 });
+    expect(handle.sqlite.prepare('SELECT COUNT(*) AS n FROM role_permissions').get()).toEqual({ n: 52 });
     handle.sqlite.close();
   });
 

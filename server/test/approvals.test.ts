@@ -93,7 +93,7 @@ async function createTask(
   return res.json();
 }
 
-const decide = async (app: FastifyInstance, id: number, decision: string, token = 'tok-qa') => {
+const decide = async (app: FastifyInstance, id: number, decision: string, token = 'tok-boss') => {
   if (decision !== 'approved') {
     return post(app, `/api/tasks/${id}/approvals`, { decision }, token);
   }
@@ -143,8 +143,8 @@ describe('approval decisions', () => {
         implementation_ref: 'REF-A',
         implementation_ref_norm: 'REF-A',
         decision: 'approved',
-        actor: 'qa',
-        actor_kind: 'agent',
+        actor: 'boss',
+        actor_kind: 'boss',
       });
 
       const list = await approvalsOf(app, task.id);
@@ -256,7 +256,7 @@ describe('approval decisions', () => {
         app,
         `/api/tasks/${task.id}/approvals`,
         { decision: 'approved', verdict_id: verdict.json().id },
-        'tok-qa',
+        'tok-boss',
       );
       expect(blocked.statusCode).toBe(409);
       expect(blocked.json().error.code).toBe('approval_rejected');
@@ -281,7 +281,7 @@ describe('approval decisions', () => {
             app,
             `/api/tasks/${task.id}/approvals`,
             { decision: 'approved', verdict_id: fresh.json().id },
-            'tok-qa',
+            'tok-boss',
           )
         ).statusCode,
       ).toBe(200);
@@ -300,9 +300,15 @@ describe('approval decisions', () => {
       expect(self.statusCode).toBe(409);
       expect(self.json().error.code).toBe('self_approval');
 
-      // The boss created this task and the qa agent is assigned, so qa is self.
-      const byBoss = await createTask(app, { token: 'tok-boss', assignee: 'qa' });
-      const assigneeSelf = await decide(app, byBoss.id, 'approved', 'tok-qa');
+      // D47: qa-reviewer lost approve entirely - the capability gate refuses
+      // before anything else is checked.
+      const qaRefused = await decide(app, byHuman.id, 'approved', 'tok-qa');
+      expect(qaRefused.statusCode).toBe(403);
+      expect(qaRefused.json().error.code).toBe('missing_capability');
+
+      // The boss created this task and is assigned, so boss is self.
+      const byBoss = await createTask(app, { token: 'tok-boss', assignee: 'boss' });
+      const assigneeSelf = await decide(app, byBoss.id, 'approved', 'tok-boss');
       expect(assigneeSelf.statusCode).toBe(409);
       expect(assigneeSelf.json().error.code).toBe('self_approval');
       // A non-self approver succeeds.
@@ -317,15 +323,13 @@ describe('approval decisions', () => {
     try {
       await app.ready();
       const task = await createTask(app);
-      for (const token of ['tok-dev', 'tok-sm']) {
+      // D47: qa-reviewer lost approve; the capability gate refuses first, so
+      // every agent without `approve` is refused the same way.
+      for (const token of ['tok-dev', 'tok-sm', 'tok-qa']) {
         const res = await decide(app, task.id, 'approved', token);
         expect(res.statusCode).toBe(403);
         expect(res.json().error.code).toBe('missing_capability');
       }
-      const other = await createTask(app, { project: 'Other', token: 'tok-human' });
-      const forbidden = await decide(app, other.id, 'approved', 'tok-qa');
-      expect(forbidden.statusCode).toBe(403);
-      expect(forbidden.json().error.code).toBe('project_forbidden');
     } finally {
       await app.close();
     }

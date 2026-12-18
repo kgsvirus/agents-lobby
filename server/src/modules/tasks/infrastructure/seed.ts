@@ -13,8 +13,10 @@ const CORE_CAPABILITIES: readonly Capability[] = [
 ];
 
 const PLANNING_CAPABILITIES: readonly Capability[] = [...CORE_CAPABILITIES, 'plan'];
-// 0015 adds `approve` for human, boss and qa-reviewer only; the scrum-master
-// keeps plan but does NOT approve.
+// 0015 added `approve` for human, boss and qa-reviewer; D47 (2026-12-19,
+// superseding OD-2) removes it from qa-reviewer again: approval is the
+// human's, with Boss as delegate. Migration 0025 revokes existing rows and
+// records the policy override, so this seed never re-grants it.
 const APPROVAL_CAPABILITIES: readonly Capability[] = [...PLANNING_CAPABILITIES, 'approve'];
 
 const roles: Record<string, readonly Capability[]> = {
@@ -25,7 +27,7 @@ const roles: Record<string, readonly Capability[]> = {
   'product-architect': ['read', 'create', 'update', 'comment'],
   'senior-developer': ['read', 'update', 'move', 'comment', 'claim'],
   developer: ['read', 'update', 'move', 'comment', 'claim'],
-  'qa-reviewer': ['read', 'update', 'move', 'comment', 'approve'],
+  'qa-reviewer': ['read', 'update', 'move', 'comment'],
   'devops-maintainer': ['read', 'move', 'comment'],
   system: ['read', 'comment'],
 };

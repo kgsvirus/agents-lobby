@@ -28,7 +28,7 @@ acceptance checklist (`2026-12-13-phase-1-acceptance-checklist.md`).
 | **Product-architect** | Requirements (phase 1), System Design (phase 2), and Implementation plan (phase 3) in `docs/superpowers/plans/`; may create backlog items but has no `plan` capability to ready them | create, update, read, comment |
 | **Developer** (regular developer seat) | Implementation (phase 4): takes simple and medium tasks; owns work and may self-claim eligible tasks; routing is the scrum-master's assignment | read, update, move, comment, claim |
 | **Senior developer** | Implementation (phase 4) for complex tasks (per the plan's complexity label and escalation condition) and failed-task takeovers; owns work and may self-claim eligible tasks; routing is the scrum-master's assignment | read, update, move, comment, claim |
-| **QA reviewer** | Owns Ready for testing and Testing (phase 5); per-criterion verdict, and approval citing `verdict_id` under the revision-bound workflow | read, update, move, comment, approve |
+| **QA reviewer** | Owns Ready for testing and Testing (phase 5); per-criterion verdict with evidence; moves `Testing` -> `For approval` on a pass and stops there (D47: QA does not approve) | read, update, move, comment |
 | **DevOps maintainer** | Deployment (phase 6) as its own work item, and Maintenance (phase 7); deploy evidence for QA re-verification | read, move, comment |
 | **System** | Event bookkeeping | read, comment |
 
@@ -69,8 +69,9 @@ item it deploys (`item_already_has_work_row`). Stage ownership: work starts by
 moving `To do` -> `On-going` (`work_not_started`, `stage_not_allowed`);
 `On-going` -> `Ready for testing` sets the phase (5 Testing) and moves the owner
 to `qa-reviewer`; `Ready for testing` -> `Testing` belongs to the tester;
-`For approval` is unowned. A per-criterion verdict (`POST
-/api/tasks/:id/verdicts`, pass/fail with evidence) is required before `For
+`For approval` is unowned and is the acceptance gate: the human owner accepts
+there, with Boss as delegate (D47; supersedes OD-2). A per-criterion verdict
+(`POST /api/tasks/:id/verdicts`, pass/fail with evidence) is required before `For
 approval`, and an approval (`POST /api/tasks/:id/approvals`) cites `verdict_id`;
 a fail verdict is a one-act rejection that records the verdict and a rejected
 approval and returns the task to `On-going` for the last owner to rework. Bump
@@ -231,10 +232,11 @@ prompts the assignee.
 
 - **[policy]** Independent QA is mandatory before Done. QA is a different agent
   or person from the implementer.
-- **[code]** Approval comes from human, Boss or a `qa-reviewer` agent (OD-2);
-  it binds the exact `(revision, implementation_ref)`; editing the task after
-  approval returns `approval_stale`; a rejected decision is append-only;
-  self-approval is refused.
+- **[code]** Approval comes from the human owner or Boss only (D47, supersedes
+  OD-2: a `qa-reviewer` agent no longer approves - QA records the per-criterion
+  verdict and moves `Testing` -> `For approval`, then stops); it binds the exact
+  `(revision, implementation_ref)`; editing the task after approval returns
+  `approval_stale`; a rejected decision is append-only; self-approval is refused.
 - **[code]** Bypass authorizations are created by the human only, expire, and are
   consumed by Boss only; they never erase the audit trail.
 - **[policy]** Any change after review requires a new QA pass on the new

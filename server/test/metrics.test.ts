@@ -21,6 +21,7 @@ const REGISTRY = {
 const PEER_AUTH = {
   tokens: {
     'tok-human': { name: 'human', kind: 'human' },
+    'tok-boss': { name: 'boss', kind: 'boss' },
     'tok-qa': { name: 'qa', kind: 'agent' },
   },
 };
@@ -74,7 +75,7 @@ async function finishedTask(app: FastifyInstance, title: string, backlogItemId?:
   expect((await patch(app, `/api/tasks/${id}`, { implementation_ref: 'abc1234' })).statusCode).toBe(200);
   const verdictId = await issuePassVerdict(app, id);
   expect((await post(app, `/api/tasks/${id}/move`, { to_status: 'For approval', expected_status: 'Testing', note: 'handoff' })).statusCode).toBe(200);
-  expect((await post(app, `/api/tasks/${id}/approvals`, { decision: 'approved', verdict_id: verdictId }, 'tok-qa')).statusCode).toBe(200);
+  expect((await post(app, `/api/tasks/${id}/approvals`, { decision: 'approved', verdict_id: verdictId }, 'tok-boss')).statusCode).toBe(200);
   expect((await post(app, `/api/tasks/${id}/move`, { to_status: 'Done', expected_status: 'For approval' })).statusCode).toBe(200);
   return id;
 }
@@ -135,7 +136,7 @@ describe('historical metrics', () => {
     expect((await post(app, `/api/tasks/${id}/move`, { to_status: 'Testing', expected_status: 'Ready for testing' })).statusCode).toBe(200);
     const verdictId = await issuePassVerdict(app, id);
     expect((await post(app, `/api/tasks/${id}/move`, { to_status: 'For approval', expected_status: 'Testing', note: 'handoff' })).statusCode).toBe(200);
-      expect((await post(app, `/api/tasks/${id}/approvals`, { decision: 'approved', verdict_id: verdictId }, 'tok-qa')).statusCode).toBe(200);
+      expect((await post(app, `/api/tasks/${id}/approvals`, { decision: 'approved', verdict_id: verdictId }, 'tok-boss')).statusCode).toBe(200);
       expect((await post(app, `/api/tasks/${id}/move`, { to_status: 'Done', expected_status: 'For approval' })).statusCode).toBe(200);
 
       const db = raw(config);

@@ -176,6 +176,13 @@
       "when": 1797629761641,
       "tag": "0024_medical_swarm",
       "breakpoints": true
+    },
+    {
+      "idx": 25,
+      "version": "6",
+      "when": 1797633038796,
+      "tag": "0025_lucky_bruce_banner",
+      "breakpoints": true
     }
   ]
 }
