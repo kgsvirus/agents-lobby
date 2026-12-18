@@ -10,6 +10,8 @@ export interface CoordinationAgent {
   name: string;
   project: string;
   role: string | null;
+  /** Live session agent file, null when offline/unknown/probe failed. */
+  agent?: string | null;
   capabilities: string[];
   presence: {
     state: PresenceState;

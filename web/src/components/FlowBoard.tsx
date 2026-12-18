@@ -5,9 +5,12 @@ import { ChevronDown } from 'lucide-react';
 import { Button } from './ui/button';
 import { ApprovalPanel } from './ApprovalPanel';
 import { fetchBacklog, type BacklogItem } from '../lib/backlog';
+import { agentLabel } from '../lib/api';
 import { inBoardScope, updateTask, type TaskListItem } from '../lib/tasks';
 
 const assigneeOf = (item: TaskListItem): string => item.assignee ?? 'Unassigned';
+const ownerLabelOf = (item: TaskListItem): string | null =>
+  agentLabel(item.assignee_agent, item.assignee_role);
 const tagOf = (item: TaskListItem): string => item.tag?.name ?? 'No tag';
 
 const linkLabel = (item: TaskListItem): string => {
@@ -327,7 +330,7 @@ export function FlowBoard({
                       <p className="mt-0.5 text-[10.5px] text-muted-foreground">Status: {it.status}</p>
                       <p className="mt-0.5 text-[10.5px] text-muted-foreground">
                         {assigneeOf(it)}
-                        {it.assignee_role ? ` (${it.assignee_role})` : ''}
+                        {ownerLabelOf(it) ? ` (${ownerLabelOf(it)})` : ''}
                       </p>
                     {it.handoff_note ? (
                       <p

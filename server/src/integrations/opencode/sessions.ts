@@ -7,11 +7,13 @@ import type { OpenCodeHttpClient } from './client.js';
 import { toPortError } from './errors.js';
 import type { SessionResolver } from './events.js';
 
-/** One live OpenCode session: the id plus the upstream's last update time.
- *  `updatedAt` is null when the upstream did not carry a usable timestamp. */
+/** One live OpenCode session: the id, the upstream's last update time and the
+ *  agent file the session is pinned to. `updatedAt`/`agent` are null when the
+ *  upstream did not carry them. */
 export interface OpenCodeSessionSummary {
   readonly id: string;
   readonly updatedAt: string | null;
+  readonly agent: string | null;
 }
 
 /** Presence probe port (ACM). It never invents liveness: a rejected call is a
@@ -36,6 +38,7 @@ export interface OpenCodeSessionWindow {
 // reports "unknown" rather than guessing.
 const sessionItemSchema = z.looseObject({
   id: z.string().min(1),
+  agent: z.string().nullable().optional(),
   time: z.looseObject({ updated: z.number().optional() }).optional(),
 });
 const sessionPageSchema = z.looseObject({
@@ -73,6 +76,10 @@ export function createSessionsPort(client: OpenCodeHttpClient): OpenCodeSessions
                 session.time?.updated === undefined
                   ? null
                   : new Date(session.time.updated).toISOString(),
+              agent:
+                typeof session.agent === 'string' && session.agent.trim() !== ''
+                  ? session.agent
+                  : null,
             });
           }
           const next = parsed.data.cursor?.next ?? null;

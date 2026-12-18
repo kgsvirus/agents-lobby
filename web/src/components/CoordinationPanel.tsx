@@ -5,7 +5,7 @@
 // Reads need `read`; the blocker controls need `assign` or `plan`, delivery
 // needs `assign` (the server gates every action the same way).
 import { useCallback, useEffect, useState } from 'react';
-import { ApiError, hh } from '../lib/api';
+import { ApiError, agentLabel, hh } from '../lib/api';
 import {
   deliverTask,
   escalateBlocker,
@@ -44,6 +44,7 @@ export interface CoordinationTask {
   title: string;
   assignee: string | null;
   assignee_role?: string | null;
+  assignee_agent?: string | null;
   status?: string;
 }
 
@@ -287,7 +288,7 @@ export function CoordinationPanel({
               {agentsInProject.map((agent) => (
                 <tr key={agent.name}>
                   <td>{agent.name}</td>
-                  <td>{agent.role === null || agent.role === '' ? '-' : agent.role}</td>
+                  <td>{agentLabel(agent.agent, agent.role) ?? '-'}</td>
                   <td>
                     <span
                       className={cn(
@@ -340,7 +341,9 @@ export function CoordinationPanel({
             {testingQueue.map((task) => (
               <li key={task.id}>
                 #{task.id} {task.title} - {task.assignee ?? 'Unassigned'}
-                {task.assignee_role ? ` (${task.assignee_role})` : ''}
+                {agentLabel(task.assignee_agent, task.assignee_role)
+                  ? ` (${agentLabel(task.assignee_agent, task.assignee_role)})`
+                  : ''}
               </li>
             ))}
           </ul>

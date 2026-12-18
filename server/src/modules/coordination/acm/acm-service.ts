@@ -58,9 +58,14 @@ export interface AcmServiceDeps {
   readonly listProjects: () => Promise<ReadonlyArray<{ id: number; name: string }>>;
 }
 
+interface ProbedSession {
+  readonly updatedAt: string | null;
+  readonly agent: string | null;
+}
+
 interface PresenceProbe {
   readonly ok: boolean;
-  readonly sessions: ReadonlyMap<string, string | null>;
+  readonly sessions: ReadonlyMap<string, ProbedSession>;
   readonly detail: string | null;
   /** null when no probe ran, so truncation is unknown, not "complete". */
   readonly truncated: boolean | null;
@@ -77,6 +82,8 @@ export interface AgentPresenceView {
   name: string;
   project: string;
   role: string | null;
+  /** Live session agent file, null when unknown/offline/probe failed. */
+  agent: string | null;
   capabilities: Capability[];
   presence: {
     state: PresenceState;
@@ -210,11 +217,12 @@ export class AcmService {
         : live === undefined
           ? 'offline'
           : (phases.get(entry.name) ?? 'idle');
-      const lastActivityAt = probe.ok && live !== undefined ? (live ?? null) : null;
+      const lastActivityAt = probe.ok && live !== undefined ? live.updatedAt : null;
       return {
         name: entry.name,
         project: entry.project,
         role,
+        agent: probe.ok && live !== undefined ? live.agent : null,
         capabilities: CAPABILITIES.filter((capability) => capabilities.has(capability)),
         presence: {
           state,
@@ -856,7 +864,12 @@ export class AcmService {
       const window = await this.#sessions.listSessions();
       return {
         ok: true,
-        sessions: new Map(window.sessions.map((session) => [session.id, session.updatedAt])),
+        sessions: new Map(
+          window.sessions.map((session) => [
+            session.id,
+            { updatedAt: session.updatedAt, agent: session.agent },
+          ]),
+        ),
         detail: null,
         truncated: window.truncated,
         limit: window.limit,

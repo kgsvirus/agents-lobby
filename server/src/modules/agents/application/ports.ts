@@ -22,7 +22,16 @@ export interface AgentMirrorStore {
   replaceAll(agents: readonly Agent[]): void;
 }
 
+/** Minimal live-session read the agents list uses for the session agent file. */
+export interface AgentSessionSource {
+  listSessions(): Promise<{
+    sessions: readonly { id: string; agent: string | null }[];
+  }>;
+}
+
 export interface AgentsDeps {
   readonly registry: RegistrySource;
   readonly mirror: AgentMirrorStore;
+  /** Optional presence probe: absent or failing means no agent field (fallback role). */
+  readonly sessions?: AgentSessionSource;
 }

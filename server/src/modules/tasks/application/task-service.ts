@@ -67,6 +67,8 @@ export interface TaskListItem {
   acceptance_criteria: string | null;
   type: string | null;
   assignee_role: string | null;
+  /** Live session agent file of the assignee; null when unavailable. */
+  assignee_agent: string | null;
   board_scope: 'active' | 'carried' | null;
   /** The current pair's latest decision; null when the pair is undecided. */
   approval: {
@@ -158,6 +160,11 @@ export interface TaskServiceDeps {
   readonly hasPassVerdict?: (taskId: number, revision: number, implementationRefNorm: string) => boolean;
   /** T5: the registry role of an assignee, null when there is none. */
   readonly agentRole?: (name: string, project: string) => string | null;
+  /** Live session agent file per assignee name (project-scoped); absent = null. */
+  readonly agentFiles?: (
+    project: string,
+    names: readonly string[],
+  ) => Promise<ReadonlyMap<string, string>>;
 }
 
 export class TaskService {
@@ -169,6 +176,9 @@ export class TaskService {
   readonly #agentByRole: (project: string, role: string) => string | null;
   readonly #hasPassVerdict: (taskId: number, revision: number, implementationRefNorm: string) => boolean;
   readonly #agentRole: (name: string, project: string) => string | null;
+  readonly #agentFiles:
+    | ((project: string, names: readonly string[]) => Promise<ReadonlyMap<string, string>>)
+    | undefined;
 
   constructor(deps: TaskServiceDeps) {
     this.#store = deps.store;
@@ -179,13 +189,16 @@ export class TaskService {
     this.#agentByRole = deps.agentByRole;
     this.#hasPassVerdict = deps.hasPassVerdict ?? (() => false);
     this.#agentRole = deps.agentRole ?? (() => null);
+    this.#agentFiles = deps.agentFiles;
   }
 
   async listTasks(caller: Caller, filter: TaskFilter): Promise<TaskListItem[]> {
     this.#require(caller, 'read');
     requireProjectAccess(caller, filter.project);
     const tags = this.#tagsById();
-    return this.#store.list(filter).map((task) => this.#toListItem(task, tags));
+    const rows = this.#store.list(filter);
+    const agentFiles = await this.#resolveAgentFiles(filter.project, rows);
+    return rows.map((task) => this.#toListItem(task, tags, agentFiles));
   }
 
   async counts(caller: Caller): Promise<TaskCounts> {
@@ -320,7 +333,7 @@ export class TaskService {
     }
     requireProjectAccess(caller, task.project);
     return {
-      ...this.#toListItem(task, this.#tagsById()),
+      ...(await this.#toListItemAsync(task, this.#tagsById())),
       dependencies: this.#store.dependenciesOf(id).map((dep) => ({
         id: dep.dependsOnTaskId,
         gate_status: dep.gateStatus,
@@ -415,7 +428,7 @@ export class TaskService {
       this.#applyMove(persist, caller, id, to, expected, handoffNote);
     });
 
-    return this.#toListItem(this.#store.findById(id)!, this.#tagsById());
+    return this.#toListItemAsync(this.#store.findById(id)!, this.#tagsById());
   }
 
   /** T4: the same move inside a caller-owned transaction (the fail verdict's
@@ -629,7 +642,7 @@ export class TaskService {
       });
     }
 
-    if (changes.length === 0) return this.#toListItem(task, this.#tagsById());
+    if (changes.length === 0) return this.#toListItemAsync(task, this.#tagsById());
 
     this.#bus.transaction((persist) => {
       // The single UPDATE carries the changes, the norm and (for an artifact
@@ -649,7 +662,7 @@ export class TaskService {
       }
     });
 
-    return this.#toListItem(this.#store.findById(id)!, this.#tagsById());
+    return this.#toListItemAsync(this.#store.findById(id)!, this.#tagsById());
   }
 
   async addComment(caller: Caller, id: number, body: string): Promise<TaskEvent> {
@@ -713,7 +726,7 @@ export class TaskService {
       persist('task.updated', { taskId: id, field: 'assignee', actor: caller.name });
     });
 
-    return this.#toListItem(this.#store.findById(id)!, this.#tagsById());
+    return this.#toListItemAsync(this.#store.findById(id)!, this.#tagsById());
   }
 
   async addDependency(
@@ -905,7 +918,7 @@ export class TaskService {
       throw err;
     }
 
-    return this.#toListItem(task, this.#tagsById());
+    return this.#toListItemAsync(task, this.#tagsById());
   }
 
   #require(caller: Caller, capability: Capability): void {
@@ -1155,7 +1168,35 @@ export class TaskService {
     };
   }
 
-  #toListItem(task: TaskRecord, tags: ReadonlyMap<number, Tag>): TaskListItem {
+  async #resolveAgentFiles(
+    project: string,
+    tasks: readonly TaskRecord[],
+  ): Promise<ReadonlyMap<string, string>> {
+    if (this.#agentFiles === undefined) return new Map();
+    const names = [
+      ...new Set(tasks.map((task) => task.assignee).filter((name): name is string => name !== null)),
+    ];
+    if (names.length === 0) return new Map();
+    try {
+      return await this.#agentFiles(project, names);
+    } catch {
+      return new Map();
+    }
+  }
+
+  async #toListItemAsync(
+    task: TaskRecord,
+    tags: ReadonlyMap<number, Tag>,
+  ): Promise<TaskListItem> {
+    const agentFiles = await this.#resolveAgentFiles(task.project, [task]);
+    return this.#toListItem(task, tags, agentFiles);
+  }
+
+  #toListItem(
+    task: TaskRecord,
+    tags: ReadonlyMap<number, Tag>,
+    agentFiles: ReadonlyMap<string, string> = new Map(),
+  ): TaskListItem {
     const latest = this.#approvals.latestForPair(
       task.id,
       task.revision,
@@ -1181,6 +1222,7 @@ export class TaskService {
       type: task.itemType,
       assignee_role:
         task.assignee === null ? null : this.#agentRole(task.assignee, task.project),
+      assignee_agent: task.assignee === null ? null : (agentFiles.get(task.assignee) ?? null),
       board_scope: task.boardScope,
       approval: {
         revision: task.revision,

@@ -284,11 +284,12 @@ export function ProjectDetail({
           reloadKey={reloadKey + version + linkedKey}
           agents={coordinationAgents}
           agentsError={coordinationAgentsError}
-          tasks={boardItems.map(({ id, title, assignee, assignee_role, status }) => ({
+          tasks={boardItems.map(({ id, title, assignee, assignee_role, assignee_agent, status }) => ({
             id,
             title,
             assignee,
             assignee_role,
+            assignee_agent,
             status,
           }))}
         />

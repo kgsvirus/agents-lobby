@@ -33,6 +33,7 @@ export interface TaskListItem {
   acceptance_criteria?: string | null;
   type?: string | null;
   assignee_role?: string | null;
+  assignee_agent?: string | null;
   board_scope?: 'active' | 'carried' | null;
   approval: {
     revision: number;

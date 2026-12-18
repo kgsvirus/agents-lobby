@@ -135,7 +135,6 @@ export function buildApp(config: AppConfig, options: BuildAppOptions = {}): Fast
   // Phase 5 agents module wiring: the SAME per-request registry reader (chat's
   // contract unchanged) plus the read-only agents/projects mirror store.
   const agentMirror = new AgentMirrorRepository(db);
-  const agentsService = new AgentsService({ registry, mirror: agentMirror });
 
   // Startup registry read ONCE (the bridge reads agents.json once for startup
   // config, bridge.mjs:14-38): readSync parses it - the snapshot then seeds
@@ -166,13 +165,18 @@ export function buildApp(config: AppConfig, options: BuildAppOptions = {}): Fast
   const registryFallback = registryFallbackServerUrl(
     startupSnapshot === null ? null : { serverUrl: startupSnapshot.serverUrl },
   );
-  agentsService.syncStartup(startupSnapshot);
   const opencode =
     options.opencode ??
     createOpenCodeIntegration({
       fallbackServerUrl: config.opencodeServerUrl ?? registryFallback,
       timeoutMs: config.opencodeTimeoutMs,
     });
+  const agentsService = new AgentsService({
+    registry,
+    mirror: agentMirror,
+    ...(opencode.sessions === undefined ? {} : { sessions: opencode.sessions }),
+  });
+  agentsService.syncStartup(startupSnapshot);
   const coordination = createCoordinationModule(sqlite);
   const correlation = new CoordinationCorrelationService(
     coordination.deliveries,
@@ -384,6 +388,31 @@ export function buildApp(config: AppConfig, options: BuildAppOptions = {}): Fast
         return registry.readSync().agents.find((agent) => agent.name === name)?.role ?? null;
       } catch {
         return null;
+      }
+    },
+    agentFiles: async (project, names) => {
+      if (opencode.sessions === undefined) return new Map();
+      try {
+        const window = await opencode.sessions.listSessions();
+        const wanted = new Map(
+          registry
+            .readSync()
+            .agents.filter(
+              (agent) =>
+                names.includes(agent.name) &&
+                (agent.project === project || (agent.projects ?? []).includes(project)),
+            )
+            .map((agent) => [agent.session, agent.name]),
+        );
+        const out = new Map<string, string>();
+        for (const session of window.sessions) {
+          if (session.agent === null) continue;
+          const name = wanted.get(session.id);
+          if (name !== undefined) out.set(name, session.agent);
+        }
+        return out;
+      } catch {
+        return new Map();
       }
     },
   });

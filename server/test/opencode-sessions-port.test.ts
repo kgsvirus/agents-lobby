@@ -25,21 +25,31 @@ function clientWith(seen: string[], responses: unknown[]) {
 }
 
 describe('createSessionsPort (real envelope)', () => {
-  it('reads data[] and maps id plus time.updated', async () => {
+  it('reads data[] and maps id, time.updated and the session agent file', async () => {
     const seen: string[] = [];
     const client = clientWith(seen, [
       {
         data: [
-          { id: 'ses_1', time: { created: 1, updated: 1_700_000_000_000 } },
+          {
+            id: 'ses_1',
+            time: { created: 1, updated: 1_700_000_000_000 },
+            agent: 'senior-developer',
+          },
           { id: 'ses_2', time: {} },
+          { id: 'ses_3', agent: null },
         ],
         cursor: { next: null },
       },
     ]);
     const window = await createSessionsPort(client).listSessions();
     expect(window.sessions).toEqual([
-      { id: 'ses_1', updatedAt: new Date(1_700_000_000_000).toISOString() },
-      { id: 'ses_2', updatedAt: null },
+      {
+        id: 'ses_1',
+        updatedAt: new Date(1_700_000_000_000).toISOString(),
+        agent: 'senior-developer',
+      },
+      { id: 'ses_2', updatedAt: null, agent: null },
+      { id: 'ses_3', updatedAt: null, agent: null },
     ]);
     expect(window.truncated).toBe(false);
     expect(window.limit).toBe(300);

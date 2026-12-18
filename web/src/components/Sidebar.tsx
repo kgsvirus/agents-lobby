@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Bot, ChevronDown, ChevronRight, Folder, LayoutGrid } from 'lucide-react';
-import { Agent, Message, View, hh, isVisible, projectGroups } from '../lib/api';
+import { Agent, Message, View, agentLabel, hh, isVisible, projectGroups } from '../lib/api';
 
 interface Props {
   agents: Agent[];
@@ -196,7 +196,9 @@ export function ChatNav({
                     >
                       <span className="truncate">
                         {a.name}
-                        {a.role ? ` - ${roleLabel(a.role)}` : ''}
+                        {agentLabel(a.agent, a.role)
+                          ? ` - ${roleLabel(agentLabel(a.agent, a.role)!)}`
+                          : ''}
                       </span>
                       <span className="ml-auto shrink-0 text-[11px]">
                         {stampOf(`agent:${a.name}`, [a.name])}

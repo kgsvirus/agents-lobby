@@ -15,7 +15,7 @@ export interface Agent {
 }
 
 /** A validated registry snapshot. The boss is null only in the documented
- *  fresh-clone state (agents.json absent → empty registry). */
+ *  fresh-clone state (agents.json absent -> empty registry). */
 export interface RegistrySnapshot {
   readonly serverUrl: string | null;
   readonly boss: Agent | null;
@@ -25,18 +25,21 @@ export interface RegistrySnapshot {
 /** GET /api/agents wire entry - bridge.mjs:258-262 serves {name, project}
  *  (the session and the boss entry never cross this boundary). `role` is
  *  additive: it appears only for entries that have one, so a role-less
- *  registry keeps the bridge's exact shape. */
+ *  registry keeps the bridge's exact shape. `agent` is additive too: the live
+ *  session's agent file when the probe knows it (omitted otherwise). */
 export interface AgentWire {
   readonly name: string;
   readonly project: string;
   readonly role?: string;
+  readonly agent?: string;
 }
 
-export function toAgentWire(agent: Agent): AgentWire {
+export function toAgentWire(agent: Agent, sessionAgent: string | null = null): AgentWire {
   return {
     name: agent.name,
     project: agent.project,
     ...(agent.role === undefined ? {} : { role: agent.role }),
+    ...(sessionAgent === null ? {} : { agent: sessionAgent }),
   };
 }
 

@@ -23,7 +23,20 @@ export interface Agent {
   project: string;
   /** Peer-messaging role; absent when the registry entry has none. */
   role?: string;
+  /** Live session agent file when the probe knows it; omitted otherwise. */
+  agent?: string;
 }
+
+/** Display rule: the session agent file when present, else the registry role,
+ *  else nothing. */
+export const agentLabel = (
+  agent?: string | null,
+  role?: string | null,
+): string | null => {
+  if (agent !== undefined && agent !== null && agent !== '') return agent;
+  if (role !== undefined && role !== null && role !== '') return role;
+  return null;
+};
 
 export interface Message {
   id: number;

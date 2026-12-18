@@ -11,10 +11,12 @@ import type { AgentsDeps } from './ports.js';
 export class AgentsService {
   readonly #registry: AgentsDeps['registry'];
   readonly #mirror: AgentsDeps['mirror'];
+  readonly #sessions: AgentsDeps['sessions'];
 
   constructor(deps: AgentsDeps) {
     this.#registry = deps.registry;
     this.#mirror = deps.mirror;
+    this.#sessions = deps.sessions;
   }
 
   /** Startup mirror sync (decision 3 - the bridge reads agents.json once at
@@ -36,8 +38,22 @@ export class AgentsService {
   }
 
   /** GET /api/agents source (bridge.mjs:255-264): re-read per request, then
-   *  serve the {name, project, role?} projection in registry file order. */
+   *  serve the {name, project, role?, agent?} projection in registry file order.
+   *  The session agent file is resolved from the live probe; an absent or
+   *  failing probe leaves it omitted so callers fall back to the registry role. */
   async listAgents(): Promise<AgentWire[]> {
-    return (await this.sync()).map(toAgentWire);
+    const agents = await this.sync();
+    const liveAgents = new Map<string, string>();
+    if (this.#sessions !== undefined) {
+      try {
+        const window = await this.#sessions.listSessions();
+        for (const session of window.sessions) {
+          if (session.agent !== null) liveAgents.set(session.id, session.agent);
+        }
+      } catch {
+        /* presence unavailable - fall back to the registry role */
+      }
+    }
+    return agents.map((agent) => toAgentWire(agent, liveAgents.get(agent.session) ?? null));
   }
 }

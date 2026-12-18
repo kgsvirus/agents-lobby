@@ -18,6 +18,7 @@ import { tempDir } from './helpers.js';
 export interface FakeSessionSummary {
   readonly id: string;
   readonly updatedAt: string | null;
+  readonly agent?: string | null;
 }
 
 export interface FakeOpenCode {
@@ -77,7 +78,15 @@ export function fakeOpenCode(): FakeOpenCode {
     sessions: {
       async listSessions() {
         if (sessionListError !== null) throw new PortError('unavailable', sessionListError);
-        return { sessions: sessionList, truncated: sessionWindowTruncated, limit: 300 };
+        return {
+          sessions: sessionList.map((session) => ({
+            id: session.id,
+            updatedAt: session.updatedAt,
+            agent: session.agent ?? null,
+          })),
+          truncated: sessionWindowTruncated,
+          limit: 300,
+        };
       },
     },
   };

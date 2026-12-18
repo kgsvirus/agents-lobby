@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { ChevronDown, Folder, LayoutGrid } from 'lucide-react';
-import { hh } from '../lib/api';
+import { agentLabel, hh } from '../lib/api';
 import type { CoordinationAgent, PresenceState } from '../lib/coordination';
 import { Button } from './ui/button';
 
@@ -165,7 +165,7 @@ export function ProjectsNav({
                           <span className="min-w-0 flex-1">
                             <span className="block truncate text-foreground">{agent.name}</span>
                             <span className="block truncate text-[10px] text-muted-foreground">
-                              {agent.role ?? '-'}
+                              {agentLabel(agent.agent, agent.role) ?? '-'}
                             </span>
                           </span>
                           <span className="shrink-0 text-[10px] text-muted-foreground">
