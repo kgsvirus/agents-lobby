@@ -14,6 +14,7 @@ import { AddProjectDialog } from './components/AddProjectDialog';
 import { ChatFeed } from './components/ChatFeed';
 import { Composer } from './components/Composer';
 import { FloatingChatLauncher } from './components/FloatingChatLauncher';
+import { MetricsView } from './components/MetricsView';
 import { TypingIndicator } from './components/TypingIndicator';
 import { Sidebar, SidebarContent, SidebarInset, SidebarProvider } from './components/ui/sidebar';
 import { fetchTaskCounts, fetchTaskMeta, type TaskCounts, type TaskMeta } from './lib/tasks';
@@ -252,15 +253,20 @@ export default function App() {
       : '';
 
   const crumbs =
-    module === 'chat'
-      ? view.kind === 'agent'
-        ? ['Chat room', ...(agentProject ? [agentProject] : []), view.name]
-        : ['Chat room', title]
-      : module === 'projects'
-        ? project === null
-          ? ['Projects', 'ALL']
-          : ['Projects', project, ...(boardPhase === null ? [] : [`Phase ${boardPhase + 1}`])]
-        : ['Office'];
+    module === 'metrics'
+      ? ['Metrics']
+      : module === 'chat'
+        ? view.kind === 'agent'
+          ? ['Chat room', ...(agentProject ? [agentProject] : []), view.name]
+          : ['Chat room', title]
+        : module === 'projects'
+          ? project === null
+            ? ['Projects', 'ALL']
+            : ['Projects', project, ...(boardPhase === null ? [] : [`Phase ${boardPhase + 1}`])]
+          : ['Office'];
+
+  // Metrics is self-contained: no sidebar content and no trigger for it.
+  const metricsActive = module === 'metrics';
 
   return (
     <SidebarProvider
@@ -271,8 +277,9 @@ export default function App() {
     >
       <Rail module={module} onModule={setModule} theme={theme} onTheme={selectTheme} />
 
-      <Sidebar collapsible="offcanvas">
-        <SidebarContent className="gap-0 overflow-hidden p-0">
+      {!metricsActive && (
+        <Sidebar collapsible="offcanvas">
+          <SidebarContent className="gap-0 overflow-hidden p-0">
           {module === 'chat' && (
             <ChatNav
               agents={agents}
@@ -321,10 +328,11 @@ export default function App() {
             />
           )}
         </SidebarContent>
-      </Sidebar>
+        </Sidebar>
+      )}
 
       <SidebarInset className="min-h-0 min-w-0">
-        <ContentBar crumbs={crumbs} />
+        <ContentBar crumbs={crumbs} showTrigger={!metricsActive} />
         {offline && <OfflineBanner onRetry={retryAll} />}
 
         {/* Chat stays MOUNTED but hidden across module round-trips: this
@@ -394,6 +402,8 @@ export default function App() {
             />
           </>
         )}
+
+        {module === 'metrics' && <MetricsView />}
 
         {module === 'office' && (
           <div className="flex min-h-0 flex-1 items-center justify-center p-6">

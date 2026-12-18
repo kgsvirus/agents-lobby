@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react';
 import {
   AlignLeft,
+  BarChart3,
   Building2,
   FolderKanban,
   MessageSquare,
@@ -43,9 +44,10 @@ import {
 } from './ui/dialog';
 import { SettingsDialog } from './SettingsDialog';
 
-export type Module = 'chat' | 'projects' | 'office';
+export type Module = 'metrics' | 'chat' | 'projects' | 'office';
 
 const MODULES: { id: Module; label: string; Icon: LucideIcon }[] = [
+  { id: 'metrics', label: 'Metrics', Icon: BarChart3 },
   { id: 'chat', label: 'Chat room', Icon: MessageSquare },
   { id: 'projects', label: 'Projects', Icon: FolderKanban },
   { id: 'office', label: 'Office', Icon: Building2 },
