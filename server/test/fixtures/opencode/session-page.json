@@ -1,0 +1,73 @@
+{
+  "data": [
+    {
+      "id": "ses_fixture_1",
+      "parentID": "ses_fixture_parent",
+      "projectID": "prj_fixture",
+      "agent": "developer",
+      "model": {
+        "id": "deepseek-v4.1-flash",
+        "providerID": "opencode-go",
+        "variant": "default"
+      },
+      "cost": 0,
+      "tokens": {
+        "input": 18727,
+        "output": 2314,
+        "reasoning": 79,
+        "cache": {
+          "read": 166272,
+          "write": 0
+        }
+      },
+      "outcome": "succeeded",
+      "time": {
+        "created": 1797622482355,
+        "updated": 1797623176404,
+        "busy": 1797623169249,
+        "idle": 1797623176409
+      },
+      "title": "Session one",
+      "location": {
+        "directory": "E:\\work\\project-one"
+      }
+    },
+    {
+      "id": "ses_fixture_2",
+      "projectID": "prj_fixture",
+      "agent": "boss",
+      "model": {
+        "id": "deepseek-v4.1-flash",
+        "providerID": "opencode-go",
+        "variant": "default"
+      },
+      "cost": 0,
+      "tokens": {
+        "input": 15323274,
+        "output": 221849,
+        "reasoning": 286099,
+        "cache": {
+          "read": 186984576,
+          "write": 0
+        }
+      },
+      "outcome": "succeeded",
+      "time": {
+        "created": 1797135077884,
+        "updated": 1797613956182,
+        "busy": 1797613895514,
+        "idle": 1797613949872,
+        "viewed": 1797613949872
+      },
+      "title": "Session two",
+      "permissions": [],
+      "location": {
+        "directory": "E:\\work\\project-two"
+      }
+    }
+  ],
+  "cursor": {
+    "previous": null,
+    "next": null
+  }
+}

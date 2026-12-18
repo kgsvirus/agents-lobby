@@ -1,0 +1,69 @@
+{
+  "data": [
+    {
+      "id": "msg_fixture_a1",
+      "time": {
+        "created": 1797623518170,
+        "firstToken": 1797623520075,
+        "streamed": 1797623522008,
+        "completed": 1797623522099
+      },
+      "type": "assistant",
+      "agent": "senior-developer",
+      "model": {
+        "id": "deepseek-v4.1-flash",
+        "providerID": "opencode-go"
+      },
+      "finish": "stop",
+      "rawFinish": "stop",
+      "cost": 0,
+      "tokens": {
+        "input": 625,
+        "output": 216,
+        "reasoning": 49,
+        "cache": {
+          "read": 56320,
+          "write": 0
+        }
+      }
+    },
+    {
+      "id": "msg_fixture_u1",
+      "time": {
+        "created": 1797623456104
+      },
+      "type": "user"
+    },
+    {
+      "id": "msg_fixture_a2",
+      "time": {
+        "created": 1797623456124,
+        "firstToken": 1797623457000,
+        "streamed": 1797623459000,
+        "completed": 1797623459100
+      },
+      "type": "assistant",
+      "agent": "senior-developer",
+      "model": {
+        "id": "deepseek-v4.1-flash",
+        "providerID": "opencode-go"
+      },
+      "finish": "stop",
+      "rawFinish": "stop",
+      "cost": 0,
+      "tokens": {
+        "input": 40113,
+        "output": 218,
+        "reasoning": 331,
+        "cache": {
+          "read": 0,
+          "write": 0
+        }
+      }
+    }
+  ],
+  "cursor": {
+    "previous": null,
+    "next": null
+  }
+}

@@ -15,6 +15,7 @@ import { createOpenCodeClient } from './client.js';
 import { createEventStream, type OpenCodeEventStream } from './events.js';
 import { createPromptPort, type OpenCodePromptPort } from './prompts.js';
 import { createSessionsPort, type OpenCodeSessionsPort } from './sessions.js';
+import { createUsagePort, type OpenCodeUsagePort } from './usage.js';
 
 // Neutral event/session contract types (Phase 4 implements resolvers with these).
 export type { NormalizedEvent, SessionResolution, SessionResolver, SessionRole } from './events.js';
@@ -22,6 +23,15 @@ export type { NormalizedEvent, SessionResolution, SessionResolver, SessionRole }
 export type { OpenCodeEventStream } from './events.js';
 export type { OpenCodePromptPort } from './prompts.js';
 export type { OpenCodeSessionSummary, OpenCodeSessionsPort } from './sessions.js';
+// Usage audit port types (metrics; the full-paging read, not presence).
+export type {
+  OpenCodeMessageUsage,
+  OpenCodeModelRates,
+  OpenCodeTokenCounts,
+  OpenCodeUsagePort,
+  OpenCodeUsageSession,
+  OpenCodeUsageSessionWindow,
+} from './usage.js';
 // The adapter's DOCUMENTED SPLIT POINT (assessment A6), exported consciously so
 // the composition root and the chat application consume ONLY this entry surface
 // (no module-path reach-ins): createSessionResolver wires the per-event-line
@@ -50,6 +60,9 @@ export interface OpenCodeIntegration {
   /** Presence probe (ACM). Optional so a test double that predates it stays
    *  constructible; an absent port is reported as presence "unknown". */
   readonly sessions?: OpenCodeSessionsPort;
+  /** Usage audit port (metrics). Optional so a test double that predates it
+   *  stays constructible. */
+  readonly usage?: OpenCodeUsagePort;
 }
 
 /** Composition for Phase 4: resolves the effective server URL once (discovery
@@ -64,6 +77,7 @@ export function createOpenCodeIntegration(config: OpenCodeIntegrationConfig): Op
     events: createEventStream(client),
     prompts: createPromptPort(client),
     sessions: createSessionsPort(client),
+    usage: createUsagePort(client),
   };
 }
 
