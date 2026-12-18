@@ -38,6 +38,43 @@ export const agentLabel = (
   return null;
 };
 
+// Fixed role order for agent lists; any other displayed label follows
+// alphabetically, and agents with no label come last.
+const ROLE_ORDER = [
+  'scrum-master',
+  'product-architect',
+  'senior-developer',
+  'developer',
+  'qa-reviewer',
+  'devops-maintainer',
+];
+const OTHER_LABEL_RANK = ROLE_ORDER.length;
+const NO_LABEL_RANK = ROLE_ORDER.length + 1;
+
+const roleRank = (label: string | null): number => {
+  if (label === null) return NO_LABEL_RANK;
+  const index = ROLE_ORDER.indexOf(label);
+  return index === -1 ? OTHER_LABEL_RANK : index;
+};
+
+/** Order agents by their displayed label (agent file else role): fixed role
+ *  order, then other labels alphabetically, then unlabeled; ties by agent
+ *  name. Returns a new array. */
+export const sortAgentsByRole = <
+  T extends { name: string; agent?: string | null; role?: string | null },
+>(
+  agents: readonly T[],
+): T[] =>
+  [...agents].sort((a, b) => {
+    const la = agentLabel(a.agent, a.role);
+    const lb = agentLabel(b.agent, b.role);
+    const ra = roleRank(la);
+    const rb = roleRank(lb);
+    if (ra !== rb) return ra - rb;
+    if (ra === OTHER_LABEL_RANK && la !== lb) return la!.localeCompare(lb!);
+    return a.name.localeCompare(b.name);
+  });
+
 export interface Message {
   id: number;
   time: string; // ISO timestamp

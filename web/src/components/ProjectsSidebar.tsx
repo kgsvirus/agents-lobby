@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { ChevronDown, Folder, LayoutGrid } from 'lucide-react';
-import { agentLabel, hh } from '../lib/api';
+import { agentLabel, hh, sortAgentsByRole } from '../lib/api';
 import type { CoordinationAgent, PresenceState } from '../lib/coordination';
 import { Button } from './ui/button';
 
@@ -108,7 +108,7 @@ export function ProjectsNav({
 
         {visible.map((project) => {
           const open = expanded.has(project);
-          const list = agentsOf(project);
+          const list = sortAgentsByRole(agentsOf(project));
           const active = selected === project;
           return (
             <div key={project}>

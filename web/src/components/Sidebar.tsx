@@ -1,6 +1,15 @@
 import { useState } from 'react';
 import { Bot, ChevronDown, ChevronRight, Folder, LayoutGrid } from 'lucide-react';
-import { Agent, Message, View, agentLabel, hh, isVisible, projectGroups } from '../lib/api';
+import {
+  Agent,
+  Message,
+  View,
+  agentLabel,
+  hh,
+  isVisible,
+  projectGroups,
+  sortAgentsByRole,
+} from '../lib/api';
 
 interface Props {
   agents: Agent[];
@@ -143,7 +152,11 @@ export function ChatNav({
 
         {visibleGroups.map(([project, list]) => {
           const isCollapsed = collapsed.has(project);
-          const agentsOf = list.filter((a) => !q || a.name.toLowerCase().includes(q) || project.toLowerCase().includes(q));
+          const agentsOf = sortAgentsByRole(
+            list.filter(
+              (a) => !q || a.name.toLowerCase().includes(q) || project.toLowerCase().includes(q),
+            ),
+          );
           return (
             <div key={project}>
               <div className={rowClass(isActive({ kind: 'project', name: project }))}>

@@ -5,7 +5,7 @@
 // Reads need `read`; the blocker controls need `assign` or `plan`, delivery
 // needs `assign` (the server gates every action the same way).
 import { useCallback, useEffect, useState } from 'react';
-import { ApiError, agentLabel, hh } from '../lib/api';
+import { ApiError, agentLabel, hh, sortAgentsByRole } from '../lib/api';
 import {
   deliverTask,
   escalateBlocker,
@@ -101,7 +101,7 @@ export function CoordinationPanel({
   const [deliverBusy, setDeliverBusy] = useState(false);
   // The panel is project-scoped: a human/boss API caller receives every
   // registry agent, but this view only shows the project team.
-  const agentsInProject = (roster ?? []).filter((agent) => agent.project === project);
+  const agentsInProject = sortAgentsByRole((roster ?? []).filter((agent) => agent.project === project));
 
   // A task id chosen under one project must not survive a switch: the human and
   // boss are global, so a stale id would deliver another project's task from
