@@ -27,7 +27,7 @@ describe('capability parity', () => {
     ]);
   });
 
-  it('the seeded matrix grants plan only to human, boss and scrum-master, and approve only to human, boss and qa-reviewer', () => {
+  it('the seeded matrix grants plan only to human, boss and scrum-master, and approve only to human and boss (D47)', () => {
     const dir = tempDir();
     const handle = openDatabase(join(dir, 'fresh.db'));
     runMigrations(handle.db, migrationsFolder());
@@ -39,7 +39,7 @@ describe('capability parity', () => {
     const approvals = handle.sqlite
       .prepare("SELECT role FROM role_permissions WHERE capability = 'approve' ORDER BY role")
       .all() as Array<{ role: string }>;
-    expect(approvals.map((row) => row.role)).toEqual(['boss', 'human', 'qa-reviewer']);
+    expect(approvals.map((row) => row.role)).toEqual(['boss', 'human']);
     // OD-1: self-claim is a developer capability (both developer seats).
     const claims = handle.sqlite
       .prepare("SELECT role FROM role_permissions WHERE capability = 'claim' ORDER BY role")
@@ -57,7 +57,7 @@ describe('capability parity', () => {
       'move',
       'comment',
     ]);
-    expect(handle.sqlite.prepare('SELECT COUNT(*) AS n FROM role_permissions').get()).toEqual({ n: 53 });
+    expect(handle.sqlite.prepare('SELECT COUNT(*) AS n FROM role_permissions').get()).toEqual({ n: 52 });
     handle.sqlite.close();
   });
 });

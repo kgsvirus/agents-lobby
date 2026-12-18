@@ -53,6 +53,9 @@ const auth = (token: string) => ({ authorization: `Bearer ${token}` });
 // The client-known vocabulary every settings save now carries (D8).
 const VOCABULARY = ['read', 'create', 'update', 'assign', 'claim', 'move', 'comment', 'plan', 'approve'];
 
+// D47 lands one policy override row in every database; settings tests see it.
+const D47_OVERRIDE = { role: 'qa-reviewer', capability: 'approve', granted: 0, changed_by: 'migration:0025' };
+
 async function tags(app: FastifyInstance): Promise<Array<{ id: number; name: string }>> {
   const res = await app.inject({
     method: 'GET',
@@ -483,7 +486,7 @@ describe('settings - vocabulary guard and seat overrides (D8 / R-58)', () => {
       // Nothing changed and no override was written.
       const developer = (await roles(app)).find((row) => row.role === 'developer');
       expect(developer?.capabilities).toEqual(['read', 'update', 'claim', 'move', 'comment']);
-      expect(overrideRows(config)).toEqual([]);
+      expect(overrideRows(config)).toEqual([D47_OVERRIDE]);
     } finally {
       await app.close();
     }
@@ -500,7 +503,7 @@ describe('settings - vocabulary guard and seat overrides (D8 / R-58)', () => {
         vocabulary: VOCABULARY,
       });
       expect(res.statusCode).toBe(200);
-      expect(overrideRows(config)).toEqual([]);
+      expect(overrideRows(config)).toEqual([D47_OVERRIDE]);
     } finally {
       await app.close();
     }
@@ -518,6 +521,7 @@ describe('settings - vocabulary guard and seat overrides (D8 / R-58)', () => {
       });
       expect(removed.statusCode).toBe(200);
       expect(overrideRows(config)).toEqual([
+        D47_OVERRIDE,
         { role: 'scrum-master', capability: 'plan', granted: 0, changed_by: 'human' },
       ]);
 
@@ -528,6 +532,7 @@ describe('settings - vocabulary guard and seat overrides (D8 / R-58)', () => {
       expect(added.statusCode).toBe(200);
       expect(overrideRows(config)).toEqual([
         { role: 'developer', capability: 'plan', granted: 1, changed_by: 'human' },
+        D47_OVERRIDE,
         { role: 'scrum-master', capability: 'plan', granted: 0, changed_by: 'human' },
       ]);
     } finally {

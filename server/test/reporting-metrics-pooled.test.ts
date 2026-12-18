@@ -32,6 +32,7 @@ const REGISTRY = {
 const PEER_AUTH = {
   tokens: {
     'tok-human': { name: 'human', kind: 'human' },
+    'tok-boss': { name: 'boss', kind: 'boss' },
     'tok-qa': { name: 'qa', kind: 'agent' },
   },
 };
@@ -111,7 +112,7 @@ async function finishedTask(
   ).toBe(200);
   expect(
     (
-      await post(app, `/api/tasks/${id}/approvals`, { decision: 'approved', verdict_id: verdictId }, 'tok-qa')
+      await post(app, `/api/tasks/${id}/approvals`, { decision: 'approved', verdict_id: verdictId }, 'tok-boss')
     ).statusCode,
   ).toBe(200);
   expect(

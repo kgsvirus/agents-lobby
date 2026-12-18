@@ -397,11 +397,12 @@ describe('migration 0013 - sprints', () => {
         .all(),
     };
     runMigrations(handle.db, migrationsFolder());
+    // 0015 adds the approve seats; D47 (0025) removes qa-reviewer's again and
+    // records the policy override.
     const expectedPermissions = [
       ...before.permissions,
       { role: 'boss', capability: 'approve' },
       { role: 'human', capability: 'approve' },
-      { role: 'qa-reviewer', capability: 'approve' },
     ].sort((a, b) =>
       a.role === b.role ? a.capability.localeCompare(b.capability) : a.role < b.role ? -1 : 1,
     );
@@ -412,7 +413,7 @@ describe('migration 0013 - sprints', () => {
       handle.sqlite
         .prepare('SELECT role, capability, granted FROM role_seat_overrides ORDER BY role, capability')
         .all(),
-    ).toEqual(before.overrides);
+    ).toEqual([...before.overrides, { role: 'qa-reviewer', capability: 'approve', granted: 0 }]);
     handle.sqlite.close();
   });
 

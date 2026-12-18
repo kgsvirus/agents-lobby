@@ -259,8 +259,9 @@ describe('migration 0012 - planning foundation', () => {
       .prepare("SELECT role FROM role_permissions WHERE capability = 'plan' ORDER BY role")
       .all() as Array<{ role: string }>;
     expect(rows.map((row) => row.role)).toEqual(['boss', 'human', 'scrum-master']);
-    // 0010 system (2) + 0012 plan (3) + 0015 approve (3).
-    expect(db.prepare('SELECT COUNT(*) AS n FROM role_permissions').get()).toEqual({ n: 8 });
+    // 0010 system (2) + 0012 plan (3) + 0015 approve (3), of which D47 (0025)
+    // removes qa-reviewer's again.
+    expect(db.prepare('SELECT COUNT(*) AS n FROM role_permissions').get()).toEqual({ n: 7 });
     db.close();
   });
 
@@ -272,7 +273,7 @@ describe('migration 0012 - planning foundation', () => {
     // Only the system seats exist (0010's insert); no human row.
     handle.sqlite.exec("DELETE FROM role_permissions");
     runMigrations(handle.db, migrationsFolder());
-    expect(handle.sqlite.prepare('SELECT COUNT(*) AS n FROM role_seat_overrides').get()).toEqual({ n: 0 });
+    expect(handle.sqlite.prepare('SELECT COUNT(*) AS n FROM role_seat_overrides').get()).toEqual({ n: 1 }); // D47's policy override (0025)
     handle.sqlite.close();
   });
 
@@ -287,9 +288,11 @@ describe('migration 0012 - planning foundation', () => {
     }
     runMigrations(handle.db, migrationsFolder());
     seedTaskDefaults(handle.sqlite);
-    expect(handle.sqlite.prepare('SELECT COUNT(*) AS n FROM role_seat_overrides').get()).toEqual({ n: 0 });
-    // 41 legacy pairs + plan (3) + approve (3) + claim (1 for developer) + senior-developer (5); the seed re-applies overrides idempotently.
-    expect(handle.sqlite.prepare('SELECT COUNT(*) AS n FROM role_permissions').get()).toEqual({ n: 53 });
+    // D47 (0025) records one policy override in every database: qa-reviewer
+    // loses approve and the seed must never restore it.
+    expect(handle.sqlite.prepare('SELECT COUNT(*) AS n FROM role_seat_overrides').get()).toEqual({ n: 1 });
+    // 41 legacy pairs + plan (3) + approve (2 under D47) + claim (1 for developer) + senior-developer (5); the seed re-applies overrides idempotently.
+    expect(handle.sqlite.prepare('SELECT COUNT(*) AS n FROM role_permissions').get()).toEqual({ n: 52 });
     handle.sqlite.close();
   });
 
@@ -316,6 +319,7 @@ describe('migration 0012 - planning foundation', () => {
     expect(overrides).toEqual([
       { role: 'designer', capability: 'read', granted: 1, changed_by: 'migration:0012' },
       { role: 'developer', capability: 'move', granted: 0, changed_by: 'migration:0012' },
+      { role: 'qa-reviewer', capability: 'approve', granted: 0, changed_by: 'migration:0025' },
       { role: 'qa-reviewer', capability: 'read', granted: 0, changed_by: 'migration:0012' },
     ]);
 
@@ -327,6 +331,7 @@ describe('migration 0012 - planning foundation', () => {
       ).n;
     expect(pair('developer', 'move')).toBe(0);
     expect(pair('qa-reviewer', 'read')).toBe(0);
+    expect(pair('qa-reviewer', 'approve')).toBe(0);
     expect(pair('designer', 'read')).toBe(1);
     expect(pair('developer', 'read')).toBe(1);
     expect(pair('scrum-master', 'plan')).toBe(1);

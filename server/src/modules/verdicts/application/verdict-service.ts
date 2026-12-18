@@ -59,7 +59,10 @@ export class VerdictService {
   }
 
   async create(caller: Caller, taskId: number, input: CreateVerdictInput): Promise<VerdictRecord> {
-    requireCapability(caller, this.#tasks.roles(), 'approve');
+    // D47: recording a verdict is an audit write on the Testing stage, not an
+    // approval - the `update` capability (QA keeps it); approving stays
+    // approve-gated for the human/Boss in the approvals service.
+    requireCapability(caller, this.#tasks.roles(), 'update');
     const task = this.#taskOr404(taskId);
     requireProjectAccess(caller, task.project);
     const implementationRef =

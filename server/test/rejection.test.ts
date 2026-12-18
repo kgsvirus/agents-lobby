@@ -200,7 +200,7 @@ describe('one-act rejection', () => {
         app,
         `/api/tasks/${task.id}/approvals`,
         { decision: 'approved', verdict_id: fail.json().id },
-        'tok-qa',
+        'tok-boss',
       );
       expect(blocked.statusCode).toBe(409);
       expect(blocked.json().error.code).toBe('approval_rejected');
@@ -229,7 +229,7 @@ describe('one-act rejection', () => {
         app,
         `/api/tasks/${task.id}/approvals`,
         { decision: 'approved', verdict_id: pass.json().id },
-        'tok-qa',
+        'tok-boss',
       );
       expect(approved.statusCode).toBe(200);
     } finally {
