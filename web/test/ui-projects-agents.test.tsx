@@ -292,8 +292,9 @@ describe('App event-driven presence', () => {
     expect(within(list).getByText('idle')).toBeTruthy();
     expect(await screen.findByText('Active board card')).toBeTruthy();
 
-    // One app-level /api/events subscription and one roster fetch on selection.
-    expect(FakeEventSource.instances).toHaveLength(1);
+    // One app-level /api/events subscription plus the Projects floating-chat
+    // overlay stream, and one roster fetch on selection.
+    expect(FakeEventSource.instances).toHaveLength(2);
     const eventSource = FakeEventSource.instances[0]!;
     expect(agentsCalls(fetchMock)).toBe(1);
     expect(screen.getByRole('button', { name: 'Flowboard' }).getAttribute('aria-current')).toBe('page');
@@ -326,22 +327,22 @@ describe('App event-driven presence', () => {
     await waitFor(() =>
       expect(within(list).getByText('Nia').closest('li')!.getAttribute('data-presence')).toBe('working'),
     );
-    expect(FakeEventSource.instances).toHaveLength(1);
+    expect(FakeEventSource.instances).toHaveLength(2);
   });
 
-  it('keeps task.* frames on the same single stream and refreshes the board', async () => {
+  it('keeps task.* frames on the app stream and refreshes the board', async () => {
     const fetchMock = appFetch();
     vi.stubGlobal('fetch', fetchMock);
     render(<App />);
     fireEvent.click(screen.getByLabelText('Projects'));
     fireEvent.click(await screen.findByText('TaskFlow'));
     expect(await screen.findByText('Active board card')).toBeTruthy();
-    expect(FakeEventSource.instances).toHaveLength(1);
+    expect(FakeEventSource.instances).toHaveLength(2);
     const taskCalls = () =>
       fetchMock.mock.calls.filter(([url]) => String(url) === '/api/tasks?project=TaskFlow').length;
     const before = taskCalls();
     act(() => FakeEventSource.instances[0]!.emit('task.moved', '{}'));
     await waitFor(() => expect(taskCalls()).toBe(before + 1));
-    expect(FakeEventSource.instances).toHaveLength(1);
+    expect(FakeEventSource.instances).toHaveLength(2);
   });
 });

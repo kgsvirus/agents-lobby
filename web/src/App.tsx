@@ -13,6 +13,7 @@ import { AllPortfolioView } from './components/AllPortfolioView';
 import { AddProjectDialog } from './components/AddProjectDialog';
 import { ChatFeed } from './components/ChatFeed';
 import { Composer } from './components/Composer';
+import { FloatingChatLauncher } from './components/FloatingChatLauncher';
 import { TypingIndicator } from './components/TypingIndicator';
 import { Sidebar, SidebarContent, SidebarInset, SidebarProvider } from './components/ui/sidebar';
 import { fetchTaskCounts, fetchTaskMeta, type TaskCounts, type TaskMeta } from './lib/tasks';
@@ -20,6 +21,11 @@ import { fetchProjects, type RegisteredProject } from './lib/projects';
 import { fetchCoordinationAgents, type CoordinationAgent, type PresenceState } from './lib/coordination';
 import { typingInView } from './lib/typing';
 import type { ProjectView } from './lib/projectViews';
+
+// The floating boss launcher is enabled only for the Projects module today;
+// another module joins by adding its id to FLOATING_CHAT_MODULES.
+const FLOATING_CHAT_MODULES: readonly string[] = ['projects'];
+const BOSS_CONVERSATION: View = { kind: 'boss' };
 
 // Client-side only (static export; no SSR data fetching, no Server Actions,
 // no db access - decision 2). Sidebar collapse state is read in a mount
@@ -398,6 +404,13 @@ export default function App() {
           </div>
         )}
       </SidebarInset>
+
+      <FloatingChatLauncher
+        module={module}
+        enabledModules={FLOATING_CHAT_MODULES}
+        conversation={BOSS_CONVERSATION}
+        agents={agents}
+      />
     </SidebarProvider>
   );
 }

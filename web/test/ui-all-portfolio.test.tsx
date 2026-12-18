@@ -354,8 +354,9 @@ describe('ALL portfolio view', () => {
       expect(screen.queryByRole('button', { name: label })).toBeNull();
     }
 
-    // One app-level SSE stream and one roster fetch on entering Projects.
-    expect(FakeEventSource.instances).toHaveLength(1);
+    // One app-level SSE stream plus the Projects floating-chat overlay stream,
+    // and one roster fetch on entering Projects.
+    expect(FakeEventSource.instances).toHaveLength(2);
     const rosterCalls = () =>
       fetchMock.mock.calls.filter(([url]) => String(url) === '/api/coordination/agents').length;
     expect(rosterCalls()).toBe(1);
@@ -370,7 +371,7 @@ describe('ALL portfolio view', () => {
     await waitFor(() => expect(within(beta).getByLabelText('Quill: typing')).toBeTruthy());
     expect(within(portfolio).getByText(/2 working/i)).toBeTruthy();
     expect(within(portfolio).getByText(/0 offline/i)).toBeTruthy();
-    expect(FakeEventSource.instances).toHaveLength(1);
+    expect(FakeEventSource.instances).toHaveLength(2);
     expect(rosterCalls()).toBe(1);
 
     // Clicking a card opens that project (tabs are project-scoped).

@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, type Ref } from 'react';
 import { ChevronDown, LoaderCircle, Send } from 'lucide-react';
 import { toast } from 'sonner';
 import {
@@ -18,10 +18,12 @@ interface Props {
   agents: Agent[];
   view: View;
   onSent: () => void;
+  /** Optional focus hook for hosts that manage focus (floating chat). */
+  textareaRef?: Ref<HTMLTextAreaElement>;
 }
 
 // Remounted per view (keyed in App): the picker starts at the view's targets.
-export function Composer({ agents, view, onSent }: Props) {
+export function Composer({ agents, view, onSent, textareaRef }: Props) {
   const [picked, setPicked] = useState<Set<string>>(
     () => new Set(defaultTargets(view, agents)),
   );
@@ -80,6 +82,7 @@ export function Composer({ agents, view, onSent }: Props) {
     <div className="border-t border-border bg-sidebar p-2.5">
       <div className="flex gap-1.5">
         <textarea
+          ref={textareaRef}
           value={text}
           onChange={(e) => setText(e.target.value)}
           onKeyDown={(e) => {
