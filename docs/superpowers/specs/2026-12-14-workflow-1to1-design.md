@@ -50,7 +50,7 @@ estimate, title, description, acceptance criteria, verification) and execution a
 approvals and events re-point to that id. One identity, one stable key, audit intact.
 
 **4.3 Phase advances with status.** Phase is the SDLC category the item is *currently* in;
-it moves as the item advances (design item: phase 3; implementation: 4; verification: 5-6).
+it moves as the item advances (design item: Phase 4 - Implementation plan; implementation: Phase 5 - Implementation; verification: Phase 6 - Testing).
 The transition matrix is keyed on `(phase, type)`. The card shows `System Design / On-going
 / Jap`, so the board names what someone is doing without opening history.
 

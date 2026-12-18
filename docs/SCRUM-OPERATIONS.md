@@ -25,11 +25,11 @@ acceptance checklist (`2026-12-13-phase-1-acceptance-checklist.md`).
 | **Boss** | Portfolio priorities inside approved governance, coordination, release and deployment, approval | same as human |
 | **Scrum-master** (project head) | Backlog items + sprint goal/plan, task breakdown, assignment or delivery to peer agents, project reporting; does not approve | assign, create, update, move, plan, read, comment |
 | **Coordinator** | Task creation and assignment, moves, comments | assign, create, update, move, read, comment |
-| **Product-architect** | Requirements (phase 1), System Design (phase 2), and Implementation plan (phase 3) in `docs/superpowers/plans/`; may create backlog items but has no `plan` capability to ready them | create, update, read, comment |
-| **Developer** (regular developer seat) | Implementation (phase 4): takes simple and medium tasks; owns work and may self-claim eligible tasks; routing is the scrum-master's assignment | read, update, move, comment, claim |
-| **Senior developer** | Implementation (phase 4) for complex tasks (per the plan's complexity label and escalation condition) and failed-task takeovers; owns work and may self-claim eligible tasks; routing is the scrum-master's assignment | read, update, move, comment, claim |
-| **QA reviewer** | Owns Ready for testing and Testing (phase 5); per-criterion verdict with evidence; moves `Testing` -> `For approval` on a pass and stops there (D47: QA does not approve) | read, update, move, comment |
-| **DevOps maintainer** | Deployment (phase 6) as its own work item, and Maintenance (phase 7); deploy evidence for QA re-verification | read, move, comment |
+| **Product-architect** | Requirements (Phase 2), System Design (Phase 3), and Implementation plan (Phase 4) in `docs/superpowers/plans/`; may create backlog items but has no `plan` capability to ready them | create, update, read, comment |
+| **Developer** (regular developer seat) | Implementation (Phase 5): takes simple and medium tasks; owns work and may self-claim eligible tasks; routing is the scrum-master's assignment | read, update, move, comment, claim |
+| **Senior developer** | Implementation (Phase 5) for complex tasks (per the plan's complexity label and escalation condition) and failed-task takeovers; owns work and may self-claim eligible tasks; routing is the scrum-master's assignment | read, update, move, comment, claim |
+| **QA reviewer** | Owns Ready for testing and Testing (Phase 6); per-criterion verdict with evidence; moves `Testing` -> `For approval` on a pass and stops there (D47: QA does not approve) | read, update, move, comment |
+| **DevOps maintainer** | Deployment (Phase 7) as its own work item, and Maintenance (Phase 8); deploy evidence for QA re-verification | read, move, comment |
 | **System** | Event bookkeeping | read, comment |
 
 - **[code]** Capabilities come from the role matrix; a role-less agent has none.
@@ -42,9 +42,9 @@ acceptance checklist (`2026-12-13-phase-1-acceptance-checklist.md`).
 
 ## 2. Work item lifecycle
 
-**Phases [code].** `GET /api/tasks/meta` returns the board's phase list:
-0 Planning, 1 Requirements, 2 System Design, 3 Implementation plan,
-4 Implementation, 5 Testing, 6 Deployment, 7 Maintenance.
+**Phases [code].** `GET /api/tasks/meta` returns the board's phase list as stored 0-based indices; the labels shown on the board are 1-based (index + 1):
+0 Planning (Phase 1), 1 Requirements (Phase 2), 2 System Design (Phase 3), 3 Implementation plan (Phase 4),
+4 Implementation (Phase 5), 5 Testing (Phase 6), 6 Deployment (Phase 7), 7 Maintenance (Phase 8).
 
 **Backlog item [code]:** open -> ready -> done, or dropped. Only a ready item can
 be scheduled into a sprint. An item is done only when it has at least one linked
@@ -67,7 +67,7 @@ work row is the task with the same id (`task.id = item.id`); creating an item
 creates its work row, and a deploy is its own item, never a task linked to the
 item it deploys (`item_already_has_work_row`). Stage ownership: work starts by
 moving `To do` -> `On-going` (`work_not_started`, `stage_not_allowed`);
-`On-going` -> `Ready for testing` sets the phase (5 Testing) and moves the owner
+`On-going` -> `Ready for testing` sets the phase (Phase 6 - Testing) and moves the owner
 to `qa-reviewer`; `Ready for testing` -> `Testing` belongs to the tester;
 `For approval` is unowned and is the acceptance gate: the human owner accepts
 there, with Boss as delegate (D47; supersedes OD-2). A per-criterion verdict
