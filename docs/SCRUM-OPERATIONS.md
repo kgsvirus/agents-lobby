@@ -23,12 +23,12 @@ acceptance checklist (`2026-12-13-phase-1-acceptance-checklist.md`).
 |---|---|---|
 | **Human owner** | Governance, permissions, registrations, OD decisions, exclusions | approve, assign, create, update, move, plan, read, comment |
 | **Boss** | Portfolio priorities inside approved governance, coordination, release and deployment, approval | same as human |
-| **Scrum-master** (project head) | Sprint goal/plan, backlog items, task breakdown, assignment, project reporting | assign, create, update, move, plan, read, comment |
+| **Scrum-master** (project head) | Backlog items + sprint goal/plan, task breakdown, assignment or delivery to peer agents, project reporting; does not approve | assign, create, update, move, plan, read, comment |
 | **Coordinator** | Task creation and assignment, moves, comments | assign, create, update, move, read, comment |
-| **Product-architect** | Task content and design notes | create, update, read, comment |
-| **Developer** | Own work; self-claim of eligible tasks | read, update, move, comment, claim |
-| **QA reviewer** | Approval under the revision-bound workflow | read, update, move, comment, approve |
-| **DevOps maintainer** | Operational tasks, comments, moves | read, move, comment |
+| **Product-architect** | Requirements (phase 1), System Design (phase 2), and Implementation plan (phase 3) in `docs/superpowers/plans/`; may create backlog items but has no `plan` capability to ready them | create, update, read, comment |
+| **Developer** | Implementation (phase 4): own work; self-claim of eligible tasks | read, update, move, comment, claim |
+| **QA reviewer** | Owns Ready for testing and Testing (phase 5); per-criterion verdict, and approval citing `verdict_id` under the revision-bound workflow | read, update, move, comment, approve |
+| **DevOps maintainer** | Deployment (phase 6) as its own work item, and Maintenance (phase 7); deploy evidence for QA re-verification | read, move, comment |
 | **System** | Event bookkeeping | read, comment |
 
 - **[code]** Capabilities come from the role matrix; a role-less agent has none.
@@ -40,6 +40,10 @@ acceptance checklist (`2026-12-13-phase-1-acceptance-checklist.md`).
   changes require the human.
 
 ## 2. Work item lifecycle
+
+**Phases [code].** `GET /api/tasks/meta` returns the board's phase list:
+0 Planning, 1 Requirements, 2 System Design, 3 Implementation plan,
+4 Implementation, 5 Testing, 6 Deployment, 7 Maintenance.
 
 **Backlog item [code]:** open -> ready -> done, or dropped. Only a ready item can
 be scheduled into a sprint. An item is done only when it has at least one linked
@@ -56,6 +60,22 @@ acceptance_criteria, implementation_ref) increments the revision; ownership and
 phase changes and status-only moves do not. Known limit: in a project without a
 `qa-reviewer`, a move to `Ready for testing` or `Testing` keeps the current
 assignee; the stage still walks, but the owner there is not a tester.
+
+**Workflow 1:1 [code]:** One identity - a work item is a backlog item, and its
+work row is the task with the same id (`task.id = item.id`); creating an item
+creates its work row, and a deploy is its own item, never a task linked to the
+item it deploys (`item_already_has_work_row`). Stage ownership: work starts by
+moving `To do` -> `On-going` (`work_not_started`, `stage_not_allowed`);
+`On-going` -> `Ready for testing` sets the phase (5 Testing) and moves the owner
+to `qa-reviewer`; `Ready for testing` -> `Testing` belongs to the tester;
+`For approval` is unowned. A per-criterion verdict (`POST
+/api/tasks/:id/verdicts`, pass/fail with evidence) is required before `For
+approval`, and an approval (`POST /api/tasks/:id/approvals`) cites `verdict_id`;
+a fail verdict is a one-act rejection that records the verdict and a rejected
+approval and returns the task to `On-going` for the last owner to rework. Bump
+fields are `title`, `description`, `acceptance_criteria` and
+`implementation_ref` only; ownership, phase and status-only moves do not bump
+the revision.
 
 ## 3. Definition of Ready
 
@@ -238,7 +258,9 @@ prompts the assignee.
   writes made after the backup and is a deliberate, recorded decision.
 - **[policy]** No deploy with a known blocking defect. No self-certification.
 - **[policy]** A deploy work row is its own item (or carries no item link); a
-  deploy is never a task linked to the item it deploys. **[code]** Linking a
+  deploy is never a task linked to the item it deploys. The deployed commit is
+  `implementation_ref` at the end of `On-going`, with the ops-profile deploy
+  evidence; QA re-verifies the evidence and never redeploys. **[code]** Linking a
   separate row to an item that already has its own work row is refused
   `item_already_has_work_row`.
 
