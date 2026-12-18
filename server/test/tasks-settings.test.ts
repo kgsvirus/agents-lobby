@@ -246,6 +246,7 @@ describe('settings', () => {
         'coordinator',
         'scrum-master',
         'product-architect',
+        'senior-developer',
         'developer',
         'qa-reviewer',
         'devops-maintainer',

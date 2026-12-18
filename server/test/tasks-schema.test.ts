@@ -16,7 +16,7 @@ describe('task schema and seeds', () => {
     expect(tags.map((t) => t.name)).toEqual(['api', 'docs', 'infra', 'qa', 'spec', 'ui']);
 
     const count = sqlite.prepare('SELECT COUNT(*) AS n FROM role_permissions').get() as { n: number };
-    expect(count.n).toBe(8 + 8 + 6 + 7 + 4 + 5 + 5 + 3 + 2);
+    expect(count.n).toBe(8 + 8 + 6 + 7 + 4 + 5 + 5 + 5 + 3 + 2);
     const system = sqlite
       .prepare("SELECT capability FROM role_permissions WHERE role = 'system' ORDER BY capability")
       .all() as Array<{ capability: string }>;

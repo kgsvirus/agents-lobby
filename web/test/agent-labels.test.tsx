@@ -168,7 +168,7 @@ describe('agent labels', () => {
         onSelect={() => {}}
       />,
     );
-    expect(screen.getByText('Mangesh - senior-developer')).toBeTruthy();
+    expect(screen.getByText('Mangesh - Senior-Developer')).toBeTruthy();
     expect(screen.getByText('porty - build')).toBeTruthy();
     expect(screen.getByText('Sumit - Scrum-Master')).toBeTruthy();
   });

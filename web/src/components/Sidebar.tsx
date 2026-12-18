@@ -28,6 +28,7 @@ const ROLE_LABELS: Record<string, string> = {
   'product-architect': 'Product-Architect',
   'qa-reviewer': 'QA-Reviewer',
   'devops-maintainer': 'DevOps-Maintainer',
+  'senior-developer': 'Senior-Developer',
   developer: 'Developer',
   coordinator: 'Coordinator',
 };

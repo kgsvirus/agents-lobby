@@ -288,8 +288,8 @@ describe('migration 0012 - planning foundation', () => {
     runMigrations(handle.db, migrationsFolder());
     seedTaskDefaults(handle.sqlite);
     expect(handle.sqlite.prepare('SELECT COUNT(*) AS n FROM role_seat_overrides').get()).toEqual({ n: 0 });
-    // 41 legacy pairs + plan (3) + approve (3) + claim (1 for developer); the seed re-applies overrides idempotently.
-    expect(handle.sqlite.prepare('SELECT COUNT(*) AS n FROM role_permissions').get()).toEqual({ n: 48 });
+    // 41 legacy pairs + plan (3) + approve (3) + claim (1 for developer) + senior-developer (5); the seed re-applies overrides idempotently.
+    expect(handle.sqlite.prepare('SELECT COUNT(*) AS n FROM role_permissions').get()).toEqual({ n: 53 });
     handle.sqlite.close();
   });
 

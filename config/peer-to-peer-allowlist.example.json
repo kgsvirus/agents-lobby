@@ -5,6 +5,7 @@
     "coordinator",
     "product-architect",
     "developer",
+    "senior-developer",
     "qa-reviewer",
     "devops-maintainer"
   ],
@@ -14,6 +15,7 @@
     "coordinator",
     "product-architect",
     "developer",
+    "senior-developer",
     "qa-reviewer",
     "devops-maintainer"
   ],
@@ -23,8 +25,16 @@
     "scrum-master",
     "product-architect",
     "developer",
+    "senior-developer",
     "qa-reviewer",
     "devops-maintainer"
+  ],
+  "senior-developer": [
+    "human",
+    "scrum-master",
+    "coordinator",
+    "boss",
+    "qa-reviewer"
   ],
   "developer": [
     "human",
@@ -39,6 +49,7 @@
     "coordinator",
     "product-architect",
     "developer",
+    "senior-developer",
     "qa-reviewer",
     "devops-maintainer"
   ],
@@ -47,6 +58,7 @@
     "boss",
     "scrum-master",
     "developer",
+    "senior-developer",
     "qa-reviewer"
   ],
   "qa-reviewer": [
@@ -54,6 +66,7 @@
     "boss",
     "scrum-master",
     "developer",
+    "senior-developer",
     "product-architect",
     "devops-maintainer"
   ],
@@ -62,6 +75,7 @@
     "boss",
     "scrum-master",
     "developer",
+    "senior-developer",
     "qa-reviewer"
   ]
 }
