@@ -105,6 +105,7 @@ function toView(item: BacklogItemRecord): Record<string, unknown> {
     dropped_reason: item.droppedReason,
     linked_tasks: item.linkedTaskCount,
     linked_tasks_done: item.linkedTaskDoneCount,
+    failed_verdicts: item.failedVerdictCount,
     sprint: item.sprint,
   };
 }

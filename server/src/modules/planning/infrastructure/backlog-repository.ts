@@ -25,6 +25,8 @@ const ITEM_COLS = `b.id, b.project_id AS projectId, rp.name AS project, b.number
   b.dropped_at AS droppedAt, b.dropped_reason AS droppedReason,
   (SELECT COUNT(*) FROM tasks t WHERE t.backlog_item_id = b.id) AS linkedTaskCount,
   (SELECT COUNT(*) FROM tasks t WHERE t.backlog_item_id = b.id AND t.status = 'Done') AS linkedTaskDoneCount,
+  (SELECT COUNT(*) FROM task_verdicts v WHERE v.task_id = b.id AND v.decision = 'fail')
+    AS failedVerdictCount,
   s.id AS sprintId, s.number AS sprintNumber, s.name AS sprintName, s.status AS sprintStatus`;
 
 // The open sprint membership at most one per item (partial unique), so the

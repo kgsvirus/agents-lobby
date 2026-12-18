@@ -27,6 +27,8 @@ export interface TaskListItem {
   revision: number;
   implementation_ref: string | null;
   implementation_ref_norm: string;
+  /** Derived read-only failed-verdict count; shown only when > 0. */
+  failed_verdicts?: number;
   handoff_note?: string | null;
   acceptance_criteria?: string | null;
   type?: string | null;

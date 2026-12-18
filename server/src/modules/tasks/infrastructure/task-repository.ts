@@ -23,6 +23,8 @@ const TASK_COLS = `t.id, t.project_id AS projectId, rp.name AS project, t.phase,
   t.backlog_item_id AS backlogItemId, t.created_at AS createdAt, t.updated_at AS updatedAt,
   t.revision, t.implementation_ref AS implementationRef,
   t.implementation_ref_norm AS implementationRefNorm, t.handoff_note AS handoffNote,
+  (SELECT COUNT(*) FROM task_verdicts v WHERE v.task_id = t.id AND v.decision = 'fail')
+    AS failedVerdicts,
   t.created_by AS createdBy,
   b.number AS backlogNumber, b.title AS backlogTitle,
   __ACCEPTANCE__ AS acceptanceCriteria, b.type AS itemType,
@@ -78,6 +80,7 @@ interface TaskRow {
   revision: number;
   implementationRef: string | null;
   implementationRefNorm: string;
+  failedVerdicts: number;
   handoffNote: string | null;
   createdBy: string | null;
   createdAt: string;
@@ -127,6 +130,7 @@ function toRecord(row: TaskRow): TaskRecord {
     revision: row.revision,
     implementationRef: row.implementationRef,
     implementationRefNorm: row.implementationRefNorm,
+    failedVerdicts: row.failedVerdicts,
     handoffNote: row.handoffNote,
     acceptanceCriteria: row.acceptanceCriteria,
     itemType: row.itemType,

@@ -22,6 +22,7 @@ export interface BacklogItem {
   dropped_at: string | null;
   linked_tasks: number;
   linked_tasks_done: number;
+  failed_verdicts?: number;
   sprint: { id: number; number: number; name: string; status: string } | null;
 }
 

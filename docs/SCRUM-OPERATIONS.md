@@ -350,7 +350,19 @@ records the decision on the task. The senior seat reads the item history, the
   separate row to an item that already has its own work row is refused
   `item_already_has_work_row`.
 
-## 12. Exclusions and current limitations
+## 12. Cost visibility baseline
+
+- **Measurement limits [gap]:** the OpenCode session object exposes cumulative
+  tokens and cost per session. Message items expose NO per-message tokens or cost
+  (checked), and agent sessions are long-lived and multi-task. Per-task cost is
+  therefore an attribution estimate - the session delta over the task's active
+  window - not a stored fact; do not report it as exact or persisted.
+- **First baseline [policy]:** report per-session token and cost totals together
+  with escalation/rework counts (failed verdicts on the item) and the QA
+  rejection rate. The comparison that matters is the lowest total cost per
+  independently accepted deliverable, not the lowest session cost.
+
+## 13. Exclusions and current limitations
 
 - **Office module [owner]:** excluded; do not implement.
 - **ImmigApp [owner]:** unregistered. Revisit only after ownership, repository
@@ -399,7 +411,7 @@ records the decision on the task. The senior seat reads the item history, the
 - **TaskFlow path:** normalized to an absolute path (fixed 2026-12-13); no longer
   a limitation.
 
-## 13. Document authority
+## 14. Document authority
 
 - `PROTOCOL.md` governs messaging, identity, refusals and reporting; it remains
   binding for every agent. This document does not change it.

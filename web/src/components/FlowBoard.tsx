@@ -341,6 +341,11 @@ export function FlowBoard({
                     <p className="mt-0.5 text-[10.5px] text-muted-foreground">
                       Approval: {it.approval.decision ?? 'none'} - revision {it.approval.revision}
                     </p>
+                    {approvalsFor !== it.id && (it.failed_verdicts ?? 0) > 0 && (
+                      <p className="mt-0.5 text-[10.5px] text-muted-foreground">
+                        Failed verdicts: {it.failed_verdicts}
+                      </p>
+                    )}
                     <div className="mt-1.5 flex flex-wrap items-center gap-1">
                       {it.tag !== null && (
                         <span className="inline-block rounded-full border border-border px-1.5 text-[9.5px] text-muted-foreground">
@@ -387,6 +392,7 @@ export function FlowBoard({
                         taskId={it.id}
                         taskTitle={it.title}
                         capabilities={capabilities}
+                        failedVerdicts={it.failed_verdicts ?? 0}
                         onChanged={onChanged}
                       />
                     )}

@@ -42,6 +42,8 @@ export interface BacklogItemRecord {
   /** 0014: tasks linked to this item and how many of them are Done. */
   linkedTaskCount: number;
   linkedTaskDoneCount: number;
+  /** Derived read-only count: failed verdicts recorded on the item's work row. */
+  failedVerdictCount: number;
   /** The sprint that currently schedules the item (open membership), if any. */
   sprint: LinkedSprintContext | null;
 }

@@ -61,6 +61,8 @@ export interface TaskListItem {
   revision: number;
   implementation_ref: string | null;
   implementation_ref_norm: string;
+  /** Derived read-only count of failed verdicts for this item; never a gate. */
+  failed_verdicts: number;
   handoff_note: string | null;
   acceptance_criteria: string | null;
   type: string | null;
@@ -1173,6 +1175,7 @@ export class TaskService {
       revision: task.revision,
       implementation_ref: task.implementationRef,
       implementation_ref_norm: task.implementationRefNorm,
+      failed_verdicts: task.failedVerdicts,
       handoff_note: task.handoffNote,
       acceptance_criteria: task.acceptanceCriteria,
       type: task.itemType,

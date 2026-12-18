@@ -22,11 +22,13 @@ export function ApprovalPanel({
   taskId,
   taskTitle,
   capabilities,
+  failedVerdicts = 0,
   onChanged,
 }: {
   taskId: number;
   taskTitle: string;
   capabilities: string[];
+  failedVerdicts?: number;
   onChanged?: () => void;
 }) {
   const [view, setView] = useState<ApprovalView | null>(null);
@@ -80,6 +82,9 @@ export function ApprovalPanel({
       <p className="text-[10.5px] text-muted-foreground">
         Approval: {decisionText} - revision {view?.revision ?? '-'} - {view?.implementation_ref_norm || 'no ref'}
       </p>
+      {failedVerdicts > 0 && (
+        <p className="text-[10.5px] text-muted-foreground">Failed verdicts: {failedVerdicts}</p>
+      )}
       {error !== '' && <p className="text-[10.5px] text-destructive">{error}</p>}
 
       {canApprove && (

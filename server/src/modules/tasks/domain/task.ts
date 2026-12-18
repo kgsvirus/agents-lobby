@@ -37,6 +37,8 @@ export interface TaskRecord {
   revision: number;
   implementationRef: string | null;
   implementationRefNorm: string;
+  /** Read-only derived count: task_verdicts rows for this item with decision=fail. */
+  failedVerdicts: number;
   /** The last stage transition's handoff note (T3), null when none. */
   handoffNote: string | null;
   /** T6: the merged object's planning attributes (from the linked item). */

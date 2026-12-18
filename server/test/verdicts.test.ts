@@ -317,6 +317,119 @@ describe('verdicts', () => {
     }
   });
 
+  it('exposes derived failed_verdicts on the item and work-row payloads without gating transitions', async () => {
+    const { app } = await setupApp();
+    try {
+      await app.ready();
+      const created = await post(app, '/api/backlog', {
+        project: 'TaskFlow',
+        title: 'Visible item',
+        type: 'feature',
+        acceptance_criteria: 'green',
+      });
+      expect(created.statusCode).toBe(200);
+      const itemId = created.json().id as number;
+      const setup = await app.inject({
+        method: 'PATCH',
+        url: `/api/tasks/${itemId}`,
+        headers: auth('tok-human'),
+        payload: { phase: 4, assignee: 'dev', implementation_ref: 'REF-A' },
+      });
+      expect(setup.statusCode).toBe(200);
+      let revision = setup.json().revision as number;
+      expect(revision).toBe(2);
+
+      const readTask = async () =>
+        (await get(app, `/api/tasks/${itemId}`)).json() as Record<string, any>;
+      const readItem = async () => {
+        const rows = (await get(app, '/api/backlog?project=TaskFlow')).json() as Array<
+          Record<string, any>
+        >;
+        return rows.find((row) => row.id === itemId)!;
+      };
+
+      // Zero failed verdicts.
+      expect((await readTask()).failed_verdicts).toBe(0);
+      expect((await readItem()).failed_verdicts).toBe(0);
+
+      expect((await move(app, itemId, 'On-going', 'To do')).statusCode).toBe(200);
+      const enterTesting = async () => {
+        expect((await move(app, itemId, 'Ready for testing', 'On-going', 'ready')).statusCode).toBe(
+          200,
+        );
+        expect((await move(app, itemId, 'Testing', 'Ready for testing')).statusCode).toBe(200);
+      };
+      const fail = async (ref: string, rev: number) => {
+        const res = await verdict(app, itemId, {
+          decision: 'fail',
+          revision: rev,
+          implementation_ref: ref,
+          criteria: [{ criterion: 'green', passed: false, evidence: 'red' }],
+        });
+        expect(res.statusCode).toBe(200);
+      };
+
+      // One failed verdict.
+      await enterTesting();
+      await fail('REF-A', revision);
+      expect((await readTask()).failed_verdicts).toBe(1);
+      expect((await readItem()).failed_verdicts).toBe(1);
+
+      // Several failed verdicts across revisions.
+      for (const [index, ref] of ['REF-B', 'REF-C'].entries()) {
+        const patched = await app.inject({
+          method: 'PATCH',
+          url: `/api/tasks/${itemId}`,
+          headers: auth('tok-human'),
+          payload: { implementation_ref: ref },
+        });
+        expect(patched.statusCode).toBe(200);
+        revision = patched.json().revision as number;
+        await enterTesting();
+        await fail(ref, revision);
+        expect((await readTask()).failed_verdicts).toBe(index + 2);
+        expect((await readItem()).failed_verdicts).toBe(index + 2);
+      }
+      expect((await readTask()).failed_verdicts).toBe(3);
+      expect((await readItem()).failed_verdicts).toBe(3);
+
+      // The count never blocks a transition: same item still walks to Done
+      // (with a fresh revision after the last rejected pair).
+      const refDone = await app.inject({
+        method: 'PATCH',
+        url: `/api/tasks/${itemId}`,
+        headers: auth('tok-human'),
+        payload: { implementation_ref: 'REF-D' },
+      });
+      expect(refDone.statusCode).toBe(200);
+      revision = refDone.json().revision as number;
+      expect((await move(app, itemId, 'Ready for testing', 'On-going', 'ready')).statusCode).toBe(
+        200,
+      );
+      expect((await move(app, itemId, 'Testing', 'Ready for testing')).statusCode).toBe(200);
+      const pass = await verdict(app, itemId, {
+        decision: 'pass',
+        revision,
+        implementation_ref: 'REF-D',
+        criteria: [{ criterion: 'green', passed: true, evidence: 'green' }],
+      });
+      expect(pass.statusCode).toBe(200);
+      expect((await move(app, itemId, 'For approval', 'Testing', 'ready')).statusCode).toBe(200);
+      const approved = await post(
+        app,
+        `/api/tasks/${itemId}/approvals`,
+        { decision: 'approved', verdict_id: pass.json().id },
+        'tok-qa',
+      );
+      expect(approved.statusCode).toBe(200);
+      expect((await move(app, itemId, 'Done', 'For approval')).statusCode).toBe(200);
+      expect(await readTask()).toMatchObject({ status: 'Done', failed_verdicts: 3 });
+      expect((await readItem()).failed_verdicts).toBe(3);
+    } finally {
+      await app.close();
+    }
+  });
+
   it('refuses a wrong actor posting a verdict and appends nothing', async () => {
     const { app, config } = await setupApp();
     try {

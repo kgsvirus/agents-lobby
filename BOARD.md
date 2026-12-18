@@ -95,7 +95,9 @@ GET /api/tasks?project=<name>[&phase=<0-7>][&status=<status>][&assignee=<name>][
 Items: `id`, `project`, `phase`, `title`, `description`, `assignee`, `status`,
 `tag` (`{id, name}` or null), `backlog_item_id`, `backlog_item`
 (`{id, number, title, sprint}` or null), `revision`, `implementation_ref`,
-`implementation_ref_norm`, `approval` (`{revision, implementation_ref_norm,
+`implementation_ref_norm`, `failed_verdicts` (derived read-only count of
+`task_verdicts` rows for the item with `decision=fail`; it gates no transition),
+`approval` (`{revision, implementation_ref_norm,
 decision, bypass_kind}`, where `decision` is `approved`, `rejected`, `bypass` or
 null for the current pair), `created_at`, `updated_at`, and `blocked_by` - the tasks
 gating this one, each `{id, status, gate_status}`.
@@ -332,7 +334,9 @@ POST  /api/backlog/:id/reopen     (no body)
   the item's own work row (the task whose id equals the item id) and bumps that
   row's revision when a value changes; the legacy second-row mirror does not
   run. A revision-guard refusal answers `409 revision_conflict`, never a 500.
-- Items are per project: a backlog list never crosses projects.
+- Items are per project: a backlog list never crosses projects. Read rows carry
+  `linked_tasks`, `linked_tasks_done` and the derived read-only `failed_verdicts`
+  count (failed `task_verdicts` on the item's work row); it gates nothing.
 
 ## Sprints
 
