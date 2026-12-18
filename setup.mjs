@@ -108,7 +108,7 @@ async function runChecks() {
   } else {
     lines.push('OK   port 3005 is free - the new server can bind it');
   }
-  lines.push('ORDER 1) stop the legacy bridge if running  2) back up .data\\messages.db (+ any -wal/-shm sidecars)  3) npm install  4) npm run build -w web  5) start the new server (README "Running")');
+  lines.push('ORDER 1) stop the legacy bridge if running  2) back up .data\\dev.db (+ any -wal/-shm sidecars)  3) npm install  4) npm run build -w web  5) start the new server (README "Running")');
 
   // Workspaces installed? (server deps hoisted to root node_modules)
   const depsInstalled = fsSync.existsSync('./node_modules/fastify') && fsSync.existsSync('./node_modules/next') && fsSync.existsSync('./node_modules/.package-lock.json');
@@ -121,12 +121,14 @@ async function runChecks() {
     ? 'OK   dashboard built (web/out/index.html present)'
     : 'TODO npm run build -w web   - without it the dashboard at /ui returns 404');
 
-  // Message store - backup reminder (migrations apply automatically at
-  // first server start; the backup is for peace of mind, not a requirement -
-  // and only safe to take once the legacy bridge has STOPPED writing)
-  lines.push(fsSync.existsSync('./.data/messages.db')
-    ? 'NOTE .data/messages.db found - schema migrations apply automatically at the first server start (additive, existing rows untouched). Take a backup copy AFTER stopping the legacy bridge (a copy taken while it runs can miss WAL-buffered rows).'
-    : 'NOTE no .data/messages.db yet - the store is created on first start');
+  // Message store - migrations apply automatically at first server start.
+  // Pre-v1.3.0 installs kept the old .data/messages.db: a short pointer at
+  // the README upgrade section keeps the data advice, the path is current.
+  lines.push(fsSync.existsSync('./.data/dev.db')
+    ? 'NOTE .data/dev.db found - schema migrations apply automatically at the first server start (additive, existing rows untouched).'
+    : fsSync.existsSync('./.data/messages.db')
+      ? 'NOTE no .data/dev.db yet - pre-v1.3.0 installs kept .data/messages.db; see README "Setup details and upgrading" for the upgrade and backup steps (the store is created on first start).'
+      : 'NOTE no .data/dev.db yet - the store is created on first start');
 
   // Legacy leftovers that survive the pull (gitignored)
   if (fsSync.existsSync('./dist')) {
@@ -172,12 +174,12 @@ if (FIX) {
   // Backup (sidecar-safe, cutover-runbook pattern): copy main + sidecars
   // RENAMED to the backup base, fold the WAL into the copy, verify, drop
   // the sidecar copies. "Alongside" copying would silently lose WAL rows.
-  if (fsSync.existsSync('./.data/messages.db')) {
+  if (fsSync.existsSync('./.data/dev.db')) {
     const stamp = new Date().toISOString().replace(/[-:T]/g, '').slice(0, 14); // YYYYMMDDHHMMSS, colon-free, no trailing dot
-    const bak = `.data/messages.db.bak-${stamp}`;
-    fsSync.copyFileSync('./.data/messages.db', bak);
+    const bak = `.data/dev.db.bak-${stamp}`;
+    fsSync.copyFileSync('./.data/dev.db', bak);
     for (const s of ['-wal', '-shm']) {
-      if (fsSync.existsSync(`./.data/messages.db${s}`)) fsSync.copyFileSync(`./.data/messages.db${s}`, bak + s);
+      if (fsSync.existsSync(`./.data/dev.db${s}`)) fsSync.copyFileSync(`./.data/dev.db${s}`, bak + s);
     }
     const { DatabaseSync } = await import('node:sqlite');
     const c = new DatabaseSync(bak);
@@ -191,7 +193,7 @@ if (FIX) {
     }
     console.log(`DONE backup ${bak} (integrity: ok)`);
   } else {
-    console.log('NOTE no .data/messages.db yet - nothing to back up');
+    console.log('NOTE no .data/dev.db yet - nothing to back up');
   }
 
   const run = (args, what) => {
@@ -213,7 +215,7 @@ if (FIX) {
     console.log('\nNext: edit config/agents.json - replace the template session IDs with real ones (see config/agents.example.json).');
   }
   console.log('Then start the server (README "Running"):');
-  console.log("  $env:LOBBY_PORT='3005'; $env:LOBBY_DB_PATH='.data/messages.db'");
+  console.log("  $env:LOBBY_PORT='3005'; $env:LOBBY_DB_PATH='.data/dev.db'");
   console.log('  npx tsx server/src/server.ts');
   process.exit(0);
 }
