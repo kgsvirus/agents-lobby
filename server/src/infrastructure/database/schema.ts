@@ -909,3 +909,36 @@ export const taskBlockers = sqliteTable(
     ),
   ],
 );
+
+// Metrics module usage storage (spec 6.3, migration 0024). Pure additive
+// tables, filled from the upstream per-message usage and replaced per session
+// on re-aggregation - nothing else in the schema is touched.
+//
+// shortcut: no index on `day` - the table holds sessions x days x models
+// (thousands of rows); add one if it passes ~100k rows.
+export const usageDaily = sqliteTable(
+  'usage_daily',
+  {
+    sessionId: text('session_id').notNull(),
+    day: text('day').notNull(),
+    model: text('model').notNull(),
+    input: integer('input').notNull().default(0),
+    output: integer('output').notNull().default(0),
+    reasoning: integer('reasoning').notNull().default(0),
+    cacheRead: integer('cache_read').notNull().default(0),
+    cacheWrite: integer('cache_write').notNull().default(0),
+  },
+  (table) => [primaryKey({ columns: [table.sessionId, table.day, table.model] })],
+);
+
+export const usageSessionState = sqliteTable('usage_session_state', {
+  sessionId: text('session_id').primaryKey().notNull(),
+  // Session location.directory, raw; mapped to a project at read time.
+  directory: text('directory'),
+  // Session time.updated (ISO) last processed; null = never processed.
+  watermarkUpdated: text('watermark_updated'),
+  status: text('status').notNull(),
+  // Last fetch error text (null when none).
+  error: text('error'),
+  refreshedAt: text('refreshed_at').notNull(),
+});

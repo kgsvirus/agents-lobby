@@ -169,6 +169,13 @@
       "when": 1797266531125,
       "tag": "0023_needy_nehzno",
       "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "6",
+      "when": 1797629761641,
+      "tag": "0024_medical_swarm",
+      "breakpoints": true
     }
   ]
 }
