@@ -2,7 +2,11 @@
 import { AppError } from '../../../shared/errors/index.js';
 import type { Capability } from '../../tasks/domain/capabilities.js';
 import { requireCapability, requireProjectAccess, type Caller } from '../../tasks/application/caller.js';
-import type { ScrumsReport, PortfolioReport } from '../domain/report.js';
+import type {
+  MetricsReport,
+  PortfolioReport,
+  ScrumsReport,
+} from '../domain/report.js';
 import type { ReportStore } from './ports.js';
 
 export interface ReportingServiceDeps {
@@ -72,6 +76,16 @@ export class ReportingService {
         'Agent availability is not repeated here: each project Coordination panel shows presence from live OpenCode sessions.',
       ],
     };
+  }
+
+  /**
+   * Historical metrics pooled across a list of registered projects (the
+   * metrics module's delivery-health read). No capability or project check
+   * here: the metrics service enforces the caller's access before calling.
+   * An empty list is zero samples, never an error.
+   */
+  metricsFor(projects: readonly string[]): MetricsReport {
+    return this.#store.metricsFor(projects);
   }
 
   #require(caller: Caller, capability: Capability): void {

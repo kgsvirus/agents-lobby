@@ -92,7 +92,7 @@ export class ReportingRepository implements ReportStore {
       authorizations: this.#authorizations(project),
       activity: this.#activity(project),
       operations: this.#operations(project),
-      metrics: this.#metrics(project),
+      metrics: this.#metrics([project]),
       gaps: [...REPORT_GAPS],
     };
   }
@@ -104,8 +104,18 @@ export class ReportingRepository implements ReportStore {
    * returned with `sufficient: false` so a reader shows the sample size instead
    * of an average.
    */
-  #metrics(project: string): MetricsReport {
-    const all = (sql: string): Row[] => this.#db.prepare(sql).all(project) as Row[];
+  metricsFor(projects: readonly string[]): MetricsReport {
+    return this.#metrics(projects);
+  }
+
+  #metrics(projectList: readonly string[]): MetricsReport {
+    // A repeated name would double-count its rows; one IN list per read.
+    const names = [...new Set(projectList)];
+    // Placeholders only: project names never interpolate into SQL. An empty
+    // list runs no query - every metric reads as a zero sample, not an error.
+    const all = (sql: string): Row[] =>
+      names.length === 0 ? [] : (this.#db.prepare(sql).all(...names) as Row[]);
+    const inNames = names.map(() => '?').join(', ');
 
     // First entry into On-going and the LAST entry into Done: a reopened task is
     // measured to its final completion, so the reopen wait is included.
@@ -117,7 +127,7 @@ export class ReportingRepository implements ReportStore {
            FROM task_events e
            JOIN tasks t ON t.id = e.task_id
            JOIN registered_projects rp ON rp.id = t.project_id
-          WHERE rp.name = ? AND e.kind = 'moved'
+          WHERE rp.name IN (${inNames}) AND e.kind = 'moved'
           GROUP BY e.task_id`,
       ),
       'startedAt',
@@ -133,7 +143,7 @@ export class ReportingRepository implements ReportStore {
            JOIN registered_projects rp ON rp.id = b.project_id
            JOIN tasks t ON t.backlog_item_id = b.id
            JOIN task_events e ON e.task_id = t.id AND e.kind = 'moved' AND e.new_value = 'Done'
-          WHERE rp.name = ?
+          WHERE rp.name IN (${inNames})
           GROUP BY b.id`,
       ),
       'createdAt',
@@ -151,7 +161,7 @@ export class ReportingRepository implements ReportStore {
            FROM task_approvals a
            JOIN tasks t ON t.id = a.task_id
            JOIN registered_projects rp ON rp.id = t.project_id
-          WHERE rp.name = ?`,
+          WHERE rp.name IN (${inNames})`,
       ),
       'submittedAt',
       'decidedAt',
@@ -160,7 +170,7 @@ export class ReportingRepository implements ReportStore {
     const blockers = durations(
       all(
         `SELECT created_at AS createdAt, resolved_at AS resolvedAt
-           FROM task_blockers WHERE project = ? AND resolved_at IS NOT NULL`,
+           FROM task_blockers WHERE project IN (${inNames}) AND resolved_at IS NOT NULL`,
       ),
       'createdAt',
       'resolvedAt',
@@ -170,7 +180,7 @@ export class ReportingRepository implements ReportStore {
     const ack = durations(
       all(
         `SELECT created_at AS createdAt, acked_at AS ackedAt
-           FROM task_deliveries WHERE project = ? AND acked_at IS NOT NULL`,
+           FROM task_deliveries WHERE project IN (${inNames}) AND acked_at IS NOT NULL`,
       ),
       'createdAt',
       'ackedAt',
@@ -182,7 +192,7 @@ export class ReportingRepository implements ReportStore {
                   WHERE e.task_id = d.task_id AND e.actor = d.to_agent
                     AND e.ts > d.created_at) AS processedAt
            FROM task_deliveries d
-          WHERE d.project = ? AND d.state IN ('accepted','acked')`,
+           WHERE d.project IN (${inNames}) AND d.state IN ('accepted','acked')`,
       ),
       'createdAt',
       'processedAt',
@@ -191,7 +201,7 @@ export class ReportingRepository implements ReportStore {
     const handoffs = durations(
       all(
         `SELECT created_at AS createdAt, resolved_at AS resolvedAt
-           FROM task_handoffs WHERE project = ? AND resolved_at IS NOT NULL`,
+           FROM task_handoffs WHERE project IN (${inNames}) AND resolved_at IS NOT NULL`,
       ),
       'createdAt',
       'resolvedAt',
@@ -206,7 +216,7 @@ export class ReportingRepository implements ReportStore {
          FROM sprints s
          JOIN registered_projects rp ON rp.id = s.project_id
          LEFT JOIN sprint_items si ON si.sprint_id = s.id
-        WHERE rp.name = ? AND s.status IN ('completed','cancelled')
+        WHERE rp.name IN (${inNames}) AND s.status IN ('completed','cancelled')
         GROUP BY s.id`,
     );
     const total = (key: string): number =>
