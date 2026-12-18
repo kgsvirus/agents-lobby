@@ -290,7 +290,7 @@ Bypass kinds are `missing`, `rejected`, `stale`, `ref_mismatch`,
 ## Backlog
 
 Item statuses: `open` -> `ready` -> `done`, or `dropped` (and back to `open` by
-reopen). Types: `feature`, `bug`, `chore`, `research`.
+reopen). Types: `feature`, `bug`, `chore`, `research`, `deploy`.
 
 ```
 GET   /api/backlog?project=<name>[&status=][&type=][&after_position=][&after_id=][&limit=1..100][&sort=newest|oldest][&after_created_at=]

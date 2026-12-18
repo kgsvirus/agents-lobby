@@ -33,7 +33,7 @@ export interface PlanningMeta {
   caller_kind: string;
 }
 
-export const ITEM_TYPES = ['feature', 'bug', 'chore', 'research'] as const;
+export const ITEM_TYPES = ['feature', 'bug', 'chore', 'research', 'deploy'] as const;
 
 export type BacklogSort = 'newest' | 'oldest';
 /** 'active' is the Open work queue: status open + ready. */

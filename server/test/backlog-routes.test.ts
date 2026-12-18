@@ -1205,7 +1205,7 @@ describe('backlog - meta', () => {
       const human = await app.inject({ method: 'GET', url: '/api/planning/meta', headers: auth('tok-human') });
       expect(human.statusCode).toBe(200);
       expect(human.json()).toMatchObject({
-        types: ['feature', 'bug', 'chore', 'research'],
+        types: ['feature', 'bug', 'chore', 'research', 'deploy'],
         statuses: ['open', 'ready', 'done', 'dropped'],
       });
       expect(human.json().capabilities).toEqual([

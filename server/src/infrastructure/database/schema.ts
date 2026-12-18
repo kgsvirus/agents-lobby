@@ -421,7 +421,7 @@ export const backlogItems = sqliteTable(
   (table) => [
     uniqueIndex('idx_backlog_project_number').on(table.projectId, table.number),
     uniqueIndex('idx_backlog_project_position').on(table.projectId, table.position),
-    check('chk_backlog_type', sql`${table.type} IN ('feature','bug','chore','research')`),
+    check('chk_backlog_type', sql`${table.type} IN ('feature','bug','chore','research','deploy')`),
     check(
       'chk_backlog_estimate',
       sql`${table.estimate} IS NULL OR (${table.estimate} >= 1 AND ${table.estimate} <= 13)`,

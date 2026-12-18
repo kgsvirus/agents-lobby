@@ -195,8 +195,10 @@ describe('stage ownership and the handoff note', () => {
     expect(nextPhase('code', 'To do', 'On-going')).toBe(4);
     expect(nextPhase('ops', 'To do', 'On-going')).toBe(6);
     expect(nextPhase('docs', 'To do', 'On-going')).toBeNull();
+    // D47-era ops profile: Ready for testing no longer re-phases (deploy items
+    // hold their phase end to end).
     expect(nextPhase('code', 'On-going', 'Ready for testing')).toBe(5);
-    expect(nextPhase('ops', 'On-going', 'Ready for testing')).toBe(5);
+    expect(nextPhase('ops', 'On-going', 'Ready for testing')).toBeNull();
     expect(nextPhase('docs', 'On-going', 'For approval')).toBeNull();
     // The reverse is not implied: no other transition declares a phase.
     expect(nextPhase('code', 'On-going', 'To do')).toBeNull();
@@ -242,16 +244,36 @@ describe('stage ownership and the handoff note', () => {
       expect(docsMoved.statusCode).toBe(200);
       expect(docsMoved.json()).toMatchObject({ status: 'On-going', phase: 3 });
 
-      // ops -> 6 (Deployment). The planning vocabulary has no ops/deploy type
-      // yet, so seed the item type directly to exercise the ops profile row.
-      const opsId = await createItem('Ops phase move', 'chore');
-      const raw = new Database(config.dbPath);
-      raw.pragma('ignore_check_constraints = ON');
-      raw.prepare("UPDATE backlog_items SET type = 'deploy' WHERE id = ?").run(opsId);
-      raw.close();
+      // ops -> 6 (Deployment): a deploy-typed item is now part of the
+      // planning vocabulary (created through the API, no raw SQL).
+      const opsId = await createItem('Ops phase move', 'deploy');
       const opsMoved = await move(app, opsId, 'On-going', 'To do');
       expect(opsMoved.statusCode).toBe(200);
       expect(opsMoved.json()).toMatchObject({ status: 'On-going', phase: 6 });
+
+      // A deploy item holds stored phase 6 (Deployment) end to end: QA handoff
+      // no longer re-phases, and Testing / For approval / Done keep it.
+      const deployReady = await move(app, opsId, 'Ready for testing', 'On-going', 'deploy evidence verified');
+      expect(deployReady.statusCode).toBe(200);
+      expect(deployReady.json()).toMatchObject({ status: 'Ready for testing', phase: 6 });
+      const deployTesting = await move(app, opsId, 'Testing', 'Ready for testing');
+      expect(deployTesting.statusCode).toBe(200);
+      expect(deployTesting.json()).toMatchObject({ status: 'Testing', phase: 6 });
+      // D47: QA records the per-criterion verdict (update capability), then
+      // hands over to the acceptance gate.
+      const verdictId = await issuePassVerdict(app, opsId, 'tok-qa');
+      const deployForApproval = await move(app, opsId, 'For approval', 'Testing', 'verdict recorded');
+      expect(deployForApproval.statusCode).toBe(200);
+      expect(deployForApproval.json()).toMatchObject({ status: 'For approval', phase: 6 });
+      // Boss accepts (the human created the item, so the human would self-approve).
+      const accepted = await post(app, `/api/tasks/${opsId}/approvals`, { decision: 'approved', verdict_id: verdictId }, 'tok-boss');
+      expect(accepted.statusCode).toBe(200);
+      const deployDone = await move(app, opsId, 'Done', 'For approval');
+      expect(deployDone.statusCode).toBe(200);
+      expect(deployDone.json()).toMatchObject({ status: 'Done', phase: 6 });
+      const deployDb = new Database(config.dbPath, { readonly: true });
+      expect(deployDb.prepare('SELECT phase FROM tasks WHERE id = ?').get(opsId)).toEqual({ phase: 6 });
+      deployDb.close();
 
       // Other transitions keep their declared phase behaviour: Ready for
       // testing still advances to 5, and the unschedule back to To do keeps 5.
