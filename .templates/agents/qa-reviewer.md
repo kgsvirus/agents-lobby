@@ -1,7 +1,7 @@
 ---
 description: QA Engineer & Code Reviewer. Enforces spec compliance, code quality, and verification before completion.
 mode: all
-model: opencode-go/deepseek-v4.1-flash
+model: opencode-go/glm-5.3-flash
 permissions:
   - action: edit
     resource: "*"

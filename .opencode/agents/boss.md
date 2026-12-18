@@ -1,7 +1,7 @@
 ---
 description: The boss agent - hub communicating with project-head agents of other projects; the human's standing delegate (rules: PROTOCOL.md in this repo; memory: .memory/boss/)
 mode: primary
-model: opencode-go/glm-5.3-flash
+model: opencode-go/deepseek-v4.1-flash
 permissions:
   - action: "*"
     resource: "*"

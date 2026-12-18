@@ -1,7 +1,7 @@
 ---
 description: Senior Scrum Developer. Takes complex tasks and failed-task takeovers in docs/superpowers/plans/ using strict Test-Driven Development.
 mode: all
-model: opencode-go/deepseek-v4.1-flash
+model: opencode-go/glm-5.3-flash
 permissions:
   - action: edit
     resource: "*"

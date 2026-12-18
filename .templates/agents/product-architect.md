@@ -1,7 +1,7 @@
 ---
 description: Product Owner & Systems Architect. Handles Requirements, System Design specs, and atomic Implementation Plans.
 mode: all
-model: opencode-go/deepseek-v4.1-flash
+model: opencode-go/glm-5.3-flash
 permissions:
   - action: edit
     resource: "*"
