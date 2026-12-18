@@ -270,6 +270,49 @@ prompts the assignee.
   channel exists. Recording an escalation and notifying someone are separate
   operations; do not claim someone was notified.
 
+### Developer failed-attempt escalation [policy]
+
+These are process rules only - no code gate and no automatic reassignment at
+this stage (auto-reassignment is deferred).
+
+**What counts as a failed attempt (taxonomy):** an unsuccessful try at the same
+technical problem.
+
+| Attempt type | Counts as a documented failed attempt? |
+|---|---|
+| A test failure the developer could not resolve | Yes |
+| A repeated unsuccessful implementation attempt | Yes |
+| A QA failed verdict caused by an implementation deficiency | Yes |
+| A temporary network or infrastructure outage | No |
+| Unavailable build tooling | No |
+| A pending human decision | No |
+| A blocked dependency | No |
+| A single QA rejection fixed immediately | No |
+
+**Record:** each counted attempt is ONE comment on the task starting
+`Attempt <n>:` with what was tried, what failed and the next step. That comment
+is the record - without it the attempt does not count.
+
+**Rule:** after at most 3 documented failed attempts on the same task, OR
+immediately when the developer judges the task beyond its capability, the
+developer stops and escalates to the senior developer seat:
+
+- the current assignee may request a handoff of its own task to the senior via
+  `POST /api/tasks/:id/handoff` (allowed without `assign`), with the attempts and
+  evidence in the note; or
+- the scrum-master reassigns the task to the senior (`PATCH /api/tasks/:id`
+  `assignee`) with a handoff note comment.
+
+A QA failed verdict returns the item to the last `On-going` owner automatically.
+When the scrum-master decides to escalate after a failed verdict, the
+scrum-master must reassign the task to the senior (or arrange the handoff) with
+a handoff note comment; otherwise the same developer gets it back.
+
+**Validation:** the scrum-master validates the escalation by counting the
+documented `Attempt <n>:` comments and checking the failure taxonomy above, and
+records the decision on the task. The senior seat reads the item history, the
+`Attempt <n>:` comments and the failed verdicts before starting a takeover.
+
 ## 10. Cross-project rules
 
 - **[code]** Work data (tasks, backlog, sprints, coordination blockers and
