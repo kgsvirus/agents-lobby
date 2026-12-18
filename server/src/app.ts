@@ -67,6 +67,12 @@ import { coordinationRoutes } from './api/routes/coordination.js';
 import { AcmRepository } from './modules/coordination/acm/acm-repository.js';
 import { AcmService } from './modules/coordination/acm/acm-service.js';
 import { acmRoutes } from './modules/coordination/acm/routes.js';
+import type { OpenCodeUsagePort } from './integrations/opencode/index.js';
+import { MetricsService } from './modules/metrics/application/metrics-service.js';
+import { UsageRepository } from './modules/metrics/infrastructure/usage-repository.js';
+import { MetricsEventsRepository } from './modules/metrics/infrastructure/events-repository.js';
+import { UsageRefreshService } from './modules/metrics/application/usage-refresh-service.js';
+import { metricsRoutes } from './modules/metrics/presentation/routes.js';
 
 declare module 'fastify' {
   interface FastifyInstance {
@@ -101,6 +107,10 @@ export interface BuildAppOptions {
   /** Pino redaction paths (default none). server.ts passes
    *  `req.headers.authorization` so bearer tokens never reach the log. */
   readonly loggerRedact?: string[];
+  /** Test-only usage port override for the metrics module (spec 6.6).
+   *  Undefined = the integration's own usage port (absent in a test double,
+   *  which makes session reads fail with 503). */
+  readonly usage?: OpenCodeUsagePort;
 }
 
 export function buildApp(config: AppConfig, options: BuildAppOptions = {}): FastifyInstance {
@@ -438,6 +448,32 @@ export function buildApp(config: AppConfig, options: BuildAppOptions = {}): Fast
     agentAccess,
   });
 
+  // Metrics module (spec 6.5/6.6): the usage port comes from the injected or
+  // real integration; absent -> reads fail 503 and no refresh worker runs.
+  const metricsUsage = options.usage ?? opencode.usage;
+  const usageRepo = new UsageRepository(sqlite);
+  const metricsService = new MetricsService({
+    usage: metricsUsage ?? null,
+    resolveAgent: (sessionId) => createSessionResolver(() => registry.loadSync())(sessionId)?.name ?? null,
+    roles: () => taskStore.roles(),
+    listProjects: async () => projectRegistry.all(),
+    deliveryHealth: (projectList) => reportingService.metricsFor(projectList),
+    usageRepo,
+    events: new MetricsEventsRepository(sqlite),
+  });
+  app.register(metricsRoutes, {
+    service: metricsService,
+    principals: config.peerAuth,
+    sessions,
+    authToken: config.authToken,
+    agentAccess,
+  });
+  const usageRefresh =
+    metricsUsage === undefined
+      ? null
+      : new UsageRefreshService({ port: metricsUsage, repo: usageRepo });
+  usageRefresh?.start();
+
   // ACM (Agent Coordination Management): presence, delivery, handoff, blockers
   // and the portfolio/history read surfaces. Same task store and caller hook as
   // the task routes; the OpenCode prompt/session ports stay adapter-neutral.
@@ -547,6 +583,7 @@ export function buildApp(config: AppConfig, options: BuildAppOptions = {}): Fast
 
   app.addHook('onClose', async () => {
     unsubscribeEvents();
+    usageRefresh?.stop();
     clearInterval(typingSweep);
     clearInterval(replySweep);
     clearInterval(reconcileSweep);
