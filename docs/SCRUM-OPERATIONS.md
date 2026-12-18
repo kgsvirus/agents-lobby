@@ -353,10 +353,14 @@ records the decision on the task. The senior seat reads the item history, the
 ## 12. Cost visibility baseline
 
 - **Measurement limits [gap]:** the OpenCode session object exposes cumulative
-  tokens and cost per session. Message items expose NO per-message tokens or cost
-  (checked), and agent sessions are long-lived and multi-task. Per-task cost is
-  therefore an attribution estimate - the session delta over the task's active
-  window - not a stored fact; do not report it as exact or persisted.
+  tokens and cost per session, and message items expose per-message token
+  usage (verified 2026-12-19 via `GET /api/session/{id}/message`); per-message
+  cost is provider-dependent (the deployed gateway reports none) and is
+  computed lobby-side from the model catalog's published rates - a list-price
+  estimate, not a provider figure. Agent sessions are long-lived and
+  multi-task. Per-task cost remains an attribution estimate - the session
+  delta over the task's active window - not a stored fact; do not report it
+  as exact or persisted.
 - **First baseline [policy]:** report per-session token and cost totals together
   with escalation/rework counts (failed verdicts on the item) and the QA
   rejection rate. The comparison that matters is the lowest total cost per
