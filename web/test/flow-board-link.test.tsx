@@ -104,7 +104,7 @@ function stubFetch(overrides: (url: string, init?: RequestInit) => Response | nu
     if (url.startsWith('/api/backlog?project=TaskFlow')) return jsonResponse(200, BACKLOG);
     if (url === '/api/planning/meta') {
       return jsonResponse(200, {
-        types: ['feature', 'bug', 'chore', 'research'],
+        types: ['feature', 'bug', 'chore', 'research', 'deploy'],
         statuses: ['open', 'ready', 'done', 'dropped'],
         capabilities: [],
         caller_kind: 'human',

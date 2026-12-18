@@ -103,6 +103,9 @@ meaning differs by profile, and so does the evidence.
   after `For approval`.
 - `Testing` for a deploy is **read-only re-verification** of the deployer's evidence plus
   the tester's own live probe - never a second deploy.
+- Phase hold: `On-going -> Ready for testing` does NOT re-phase (no stored phase
+  change); a deploy item keeps its stored phase 6 (Deployment) through Ready for
+  testing, Testing, For approval and Done.
 - Deploy evidence required before `Ready for testing`: deployed commit; backup path, size
   and sha256 with integrity result; "scheduled task disabled before kill, zero listeners on
   3005"; build result; ready and health bodies; integrity, quick and foreign-key checks;

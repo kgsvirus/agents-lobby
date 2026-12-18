@@ -1,7 +1,7 @@
 // Planning domain - the backlog item vocabulary and row shape
 // (modules/planning/domain). Numbers are per project and permanent; position is
 // the mutable order; status changes only through the dedicated routes.
-export const ITEM_TYPES = ['feature', 'bug', 'chore', 'research'] as const;
+export const ITEM_TYPES = ['feature', 'bug', 'chore', 'research', 'deploy'] as const;
 export type ItemType = (typeof ITEM_TYPES)[number];
 
 export const ITEM_STATUSES = ['open', 'ready', 'done', 'dropped'] as const;

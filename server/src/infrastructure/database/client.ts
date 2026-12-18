@@ -28,7 +28,18 @@ export function openDatabase(file: string, options: Database.Options = {}): DbHa
 }
 
 export function runMigrations(db: LobbyDb, folder: string): void {
-  migrate(db, { migrationsFolder: folder });
+  // Drizzle wraps every pending migration in ONE transaction, and
+  // better-sqlite3 enables foreign keys by default - PRAGMA foreign_keys is a
+  // no-op inside a transaction, so a table-rebuild migration (0026 drops a
+  // referenced table) needs the toggle here, around the run.
+  const client = (db as unknown as { $client: Database.Database }).$client;
+  const previous = client.pragma('foreign_keys', { simple: true });
+  client.pragma('foreign_keys = OFF');
+  try {
+    migrate(db, { migrationsFolder: folder });
+  } finally {
+    client.pragma(`foreign_keys = ${previous ? 'ON' : 'OFF'}`);
+  }
 }
 
 /**

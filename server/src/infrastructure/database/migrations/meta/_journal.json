@@ -183,6 +183,13 @@
       "when": 1797633038796,
       "tag": "0025_lucky_bruce_banner",
       "breakpoints": true
+    },
+    {
+      "idx": 26,
+      "version": "6",
+      "when": 1797634558374,
+      "tag": "0026_odd_norrin_radd",
+      "breakpoints": true
     }
   ]
 }

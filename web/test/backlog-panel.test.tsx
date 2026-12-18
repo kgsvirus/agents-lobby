@@ -81,7 +81,7 @@ function stubFetch(
     if (url.startsWith('/api/backlog?project=TaskFlow')) return jsonResponse(200, ITEMS);
     if (url === '/api/planning/meta') {
       return jsonResponse(200, {
-        types: ['feature', 'bug', 'chore', 'research'],
+        types: ['feature', 'bug', 'chore', 'research', 'deploy'],
         statuses: ['open', 'ready', 'done', 'dropped'],
         capabilities: [],
         caller_kind: callerKind,

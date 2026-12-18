@@ -126,7 +126,8 @@ const TRANSITIONS: Readonly<Record<ProfileName, readonly Transition[]>> = {
       to: 'Ready for testing',
       ownerRole: 'qa-reviewer',
       evidence: ['implementation_ref', 'deploy_evidence'],
-      phase: 5,
+      // No `phase`: a deploy item keeps its stored phase 6 (Deployment) end to
+      // end - Ready for testing must not re-phase it to Testing.
     },
     { from: 'Ready for testing', to: 'Testing', ownerRole: 'qa-reviewer', evidence: [] },
     { from: 'Testing', to: 'For approval', ownerRole: null, evidence: ['verdict'] },

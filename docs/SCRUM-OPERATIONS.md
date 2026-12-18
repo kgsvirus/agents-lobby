@@ -46,7 +46,9 @@ acceptance checklist (`2026-12-13-phase-1-acceptance-checklist.md`).
 0 Planning, 1 Requirements, 2 System Design, 3 Implementation plan,
 4 Implementation, 5 Testing, 6 Deployment, 7 Maintenance.
 
-**Backlog item [code]:** open -> ready -> done, or dropped. Only a ready item can
+**Backlog item [code]:** open -> ready -> done, or dropped. Item types:
+`feature`, `bug`, `chore`, `research` and `deploy` - deploy work items are
+created with type `deploy` and run the ops profile. Only a ready item can
 be scheduled into a sprint. An item is done only when it has at least one linked
 task and every linked task is Done, unless the human or Boss overrides with a
 recorded reason. A drop records the time and an optional reason (stored as
@@ -68,7 +70,9 @@ creates its work row, and a deploy is its own item, never a task linked to the
 item it deploys (`item_already_has_work_row`). Stage ownership: work starts by
 moving `To do` -> `On-going` (`work_not_started`, `stage_not_allowed`);
 `On-going` -> `Ready for testing` sets the phase (5 Testing) and moves the owner
-to `qa-reviewer`; `Ready for testing` -> `Testing` belongs to the tester;
+to `qa-reviewer` - except on the ops profile (deploy items), which keeps its
+stored phase 6 (Deployment) through Ready for testing, Testing, For approval and
+Done; `Ready for testing` -> `Testing` belongs to the tester;
 `For approval` is unowned and is the acceptance gate: the human owner accepts
 there, with Boss as delegate (D47; supersedes OD-2). A per-criterion verdict
 (`POST /api/tasks/:id/verdicts`, pass/fail with evidence) is required before `For
