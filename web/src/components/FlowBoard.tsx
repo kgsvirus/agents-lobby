@@ -327,7 +327,6 @@ export function FlowBoard({
                         Phase {it.phase + 1}
                         {phases[it.phase] ? ` - ${phases[it.phase]}` : ''}
                       </p>
-                      <p className="mt-0.5 text-[10.5px] text-muted-foreground">Status: {it.status}</p>
                       <p className="mt-0.5 text-[10.5px] text-muted-foreground">
                         {assigneeOf(it)}
                         {ownerLabelOf(it) ? ` (${ownerLabelOf(it)})` : ''}

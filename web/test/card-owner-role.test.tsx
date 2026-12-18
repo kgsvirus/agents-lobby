@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
-// Card fields (Workflow 1:1 T5): phase, status, owner + role, the last handoff
-// note line, and the approval state on every board card.
+// Card fields (Workflow 1:1 T5): phase, owner + role, the last handoff
+// note line, and the approval state on every board card. Status lives on the
+// column header only; a card never repeats a Status line.
 import { afterEach, describe, expect, it } from 'vitest';
 import { cleanup, render, screen } from '@testing-library/react';
 import { FlowBoard } from '../src/components/FlowBoard';
@@ -49,7 +50,7 @@ const item = (over: Partial<TaskListItem> = {}): TaskListItem => ({
 });
 
 describe('card fields', () => {
-  it('shows phase, status, owner and role, handoff note and approval state', () => {
+  it('shows phase, owner and role, handoff note and approval state, without repeating status on the card', () => {
     render(
       <FlowBoard
         phases={PHASES}
@@ -62,7 +63,8 @@ describe('card fields', () => {
     );
 
     expect(screen.getByText('Phase 5 - Implementation')).toBeTruthy();
-    expect(screen.getByText('Status: For approval')).toBeTruthy();
+    expect(screen.queryByText(/Status:/)).toBeNull();
+    expect(screen.getByRole('heading', { name: /For approval/ })).toBeTruthy();
     expect(screen.getByText('qa (qa-reviewer)')).toBeTruthy();
     expect(screen.getByText('Handoff: All checks green; ready to sign')).toBeTruthy();
     expect(screen.getByText('Approval: approved - revision 3')).toBeTruthy();
@@ -96,7 +98,8 @@ describe('card fields', () => {
     );
 
     expect(screen.getByText('Unassigned')).toBeTruthy();
-    expect(screen.getByText('Status: For approval')).toBeTruthy();
+    expect(screen.queryByText(/Status:/)).toBeNull();
+    expect(screen.getByRole('heading', { name: /For approval/ })).toBeTruthy();
     expect(screen.getByText('Approval: none - revision 3')).toBeTruthy();
   });
 });
