@@ -9,6 +9,7 @@ export const KNOWN_ROLES = [
   'coordinator',
   'scrum-master',
   'product-architect',
+  'senior-developer',
   'developer',
   'qa-reviewer',
   'devops-maintainer',

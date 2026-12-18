@@ -204,7 +204,7 @@ describe('migration 0015 - reviews and approvals', () => {
     ).map((row) => row.role);
     expect(approvalRoles).toEqual(['boss', 'human', 'qa-reviewer']);
     seedTaskDefaults(handle.sqlite);
-    expect(handle.sqlite.prepare('SELECT COUNT(*) AS n FROM role_permissions').get()).toEqual({ n: 48 });
+    expect(handle.sqlite.prepare('SELECT COUNT(*) AS n FROM role_permissions').get()).toEqual({ n: 53 });
     handle.sqlite.close();
   });
 

@@ -26,7 +26,8 @@ acceptance checklist (`2026-12-13-phase-1-acceptance-checklist.md`).
 | **Scrum-master** (project head) | Backlog items + sprint goal/plan, task breakdown, assignment or delivery to peer agents, project reporting; does not approve | assign, create, update, move, plan, read, comment |
 | **Coordinator** | Task creation and assignment, moves, comments | assign, create, update, move, read, comment |
 | **Product-architect** | Requirements (phase 1), System Design (phase 2), and Implementation plan (phase 3) in `docs/superpowers/plans/`; may create backlog items but has no `plan` capability to ready them | create, update, read, comment |
-| **Developer** (two seats: regular developer, senior developer) | Implementation (phase 4): the regular developer takes simple and medium tasks; the senior developer takes complex tasks and failed-task takeovers; both own work and may self-claim eligible tasks; routing is the scrum-master's assignment | read, update, move, comment, claim |
+| **Developer** (regular developer seat) | Implementation (phase 4): takes simple and medium tasks; owns work and may self-claim eligible tasks; routing is the scrum-master's assignment | read, update, move, comment, claim |
+| **Senior developer** | Implementation (phase 4) for complex tasks (per the plan's complexity label and escalation condition) and failed-task takeovers; owns work and may self-claim eligible tasks; routing is the scrum-master's assignment | read, update, move, comment, claim |
 | **QA reviewer** | Owns Ready for testing and Testing (phase 5); per-criterion verdict, and approval citing `verdict_id` under the revision-bound workflow | read, update, move, comment, approve |
 | **DevOps maintainer** | Deployment (phase 6) as its own work item, and Maintenance (phase 7); deploy evidence for QA re-verification | read, move, comment |
 | **System** | Event bookkeeping | read, comment |
@@ -163,17 +164,17 @@ Worked example - replace the broad task "implement X and fix Y" with:
 ## 6. Assignment and delivery
 
 - **[code]** Human, Boss, coordinator and scrum-master assign.
-- **[policy]** The developer role has two seats with the same developer
-  capabilities (read, update, move, comment, claim): a regular developer for
-  simple and medium tasks, and a senior developer for complex tasks (per the
-  plan's complexity label and escalation condition) and failed-task takeovers.
-  The senior seat reads the item history, attempt comments and failed verdicts
-  before starting, and may request or accept handoffs. The senior seat is a
-  second agent under the existing developer role - no new permission role, no
-  capability-matrix change and no allowlist change - and routing between the
-  seats goes through the scrum-master's assignment.
-- **[code]** A developer may self-claim an unassigned, non-Done task in its own
-  project, atomically (revision bump, `assigned` task event). No cross-project
+- **[policy]** The developer seats are two roles with the same capabilities
+  (read, update, move, comment, claim): `developer` for simple and medium tasks,
+  and `senior-developer` for complex tasks (per the plan's complexity label and
+  escalation condition) and failed-task takeovers. The senior seat reads the
+  item history, attempt comments and failed verdicts before starting, and may
+  request or accept handoffs. `senior-developer` is its own role in the
+  capability matrix and registry, and carries the same peer allowlist pairs as
+  `developer`; routing between the seats goes through the scrum-master's
+  assignment.
+- **[code]** A developer (either seat) may self-claim an unassigned, non-Done
+  task in its own project, atomically (revision bump, `assigned` task event). No cross-project
   claim, no claiming work assigned to another agent, no reassignment or handoff
   authority through claim.
 - **[code]** The task's current assignee may set `implementation_ref` alone on

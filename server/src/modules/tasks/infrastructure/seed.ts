@@ -23,6 +23,7 @@ const roles: Record<string, readonly Capability[]> = {
   coordinator: CORE_CAPABILITIES,
   'scrum-master': PLANNING_CAPABILITIES,
   'product-architect': ['read', 'create', 'update', 'comment'],
+  'senior-developer': ['read', 'update', 'move', 'comment', 'claim'],
   developer: ['read', 'update', 'move', 'comment', 'claim'],
   'qa-reviewer': ['read', 'update', 'move', 'comment', 'approve'],
   'devops-maintainer': ['read', 'move', 'comment'],
