@@ -168,6 +168,7 @@ Worked example - replace the broad task "implement X and fix Y" with:
 
 ## 6. Assignment and delivery
 
+- **[policy]** Fan out by the dependency graph: the scrum-master reads the plan's dependency map or each task's Dependencies line and the board gates, then assigns and delivers every unblocked task to an idle agent of the matching role at once (regular developer seats for simple and medium tasks, senior seat for complex tasks). Task numbers are not an order; only board dependencies and role fit hold a task back. Before leaving a task in To do, check agent presence and workload (GET /api/coordination/agents) and hold it only when its gate is unsatisfied or no compatible seat is free, noting the reason on the task.
 - **[code]** Human, Boss, coordinator and scrum-master assign.
 - **[policy]** The developer seats are two roles with the same capabilities
   (read, update, move, comment, claim): `developer` for simple and medium tasks,
