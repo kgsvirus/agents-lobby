@@ -88,6 +88,17 @@ prompt to the project's scrum-master (coordinator fallback, never the mover),
 so an acceptance cannot leave the project idle; a failed delivery never fails
 the move.
 
+**Approval pair rule [code]:** a pair with a failed or rejected verdict (the
+verdict plus the rejected approval recorded by the fail act) can never be
+approved afterwards. Rework must change the artifact to make a new
+revision/pair: a new `implementation_ref` (a new commit) or a bump edit to
+`title`, `description` or `acceptance_criteria`. An evidence-only rework -
+rerun tests, new comment, same commit - leaves the closed pair in place; a pass
+verdict recorded on it is meaningless and cannot be submitted for approval
+(`409 approval_rejected`). Precedent: task 121's pair rev 3 / `f17c559c` was
+rejected by verdict 78, and the evidence-only rework had to be redone as a new
+revision before approval.
+
 ## 3. Definition of Ready
 
 **Backlog item:** **[code]** `project` and `type` are required at creation; a
@@ -348,10 +359,16 @@ records the decision on the task. The senior seat reads the item history, the
 - **[policy]** Gates: full test suite, server and web typechecks, production
   build and static export, authorization/isolation tests, migration parity;
   independent QA acceptance; blocking findings fixed and re-reviewed.
-- **[policy]** Merge to `main` is a fast-forward from an accepted branch.
-  Deployment: stop the supervisor, take a fresh verified backup, checkout,
-  rebuild the static export, start, verify ready/health, database integrity, and
-  the live feature.
+- **[policy]** Merge to `main` is a fast-forward from an accepted branch when
+  `main` has not moved; otherwise it is a merge commit named after the approved
+  commit (`merge (v1): <title> (approved <sha>)`) that brings nothing else - the
+  merge diff must be exactly the branch. Deployment: stop the supervisor, take
+  a fresh verified backup, checkout, rebuild the static export, start, verify
+  ready/health, database integrity, and the live feature.
+- **[policy]** Release: write `docs/release-notes/vX.Y.Z.md` and bump the root
+  `package.json` version in one commit (`docs (v1): vX.Y.Z release notes and
+  version bump`), tag it annotated (`vX.Y.Z` carrying the release title), then
+  push `main` and the tag to origin.
 - **[policy]** Rollback is code-first and must be schema-compatible. Never assume
   a code rollback reverses a migration; a database restore must account for
   writes made after the backup and is a deliberate, recorded decision.
@@ -410,8 +427,7 @@ records the decision on the task. The senior seat reads the item history, the
   limits: the tracker is in-memory and swept at 15 minutes, so a lost turn-end can
   read as working that long; phases come only from sessions whose events reach
   the listener.
-- **Delivery visibility [gap]:** the derived `processed` state is not counted in
-  the portfolio; the stored state can be `accepted`, `failed` or `acked`.
+- **Delivery visibility [code]:** the portfolio's delivery counts include the derived `processed` state (same rule as the read route: a row whose effective state is processed, derived from a later assignee event); stored states are `accepted`, `failed` or `acked`.
 - **Handoff and blockers:** implemented and covered by tests; not yet exercised
   by real agent events.
 - **Phase 1 browser acceptance:** pending with the human; not claimed. See
@@ -423,8 +439,7 @@ records the decision on the task. The senior seat reads the item history, the
   carries `sample` and `sufficient`; below 3 complete intervals the UI shows the
   sample, never an average. A missing endpoint is null, never zero. No trend,
   ranking or prediction is computed.
-- **Scrum polish [gap]:** retrospective actions change status but cannot be
-  deleted.
+- **Retrospective actions [code]:** actions change status and can be deleted (`DELETE /api/sprints/:id/retro/actions/:actionId`, audited as `sprint.retro_action.deleted`); the deletion leaves any backlog item the action produced in place.
 - **TaskFlow path:** normalized to an absolute path (fixed 2026-12-13); no longer
   a limitation.
 

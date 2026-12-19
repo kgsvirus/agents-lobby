@@ -2,7 +2,7 @@
 
 The reference list for anyone (human or agent) picking up work in this repo.
 Every version below is the declared range; `package.json` files are the source
-of truth, this document is the map. Last verified 2026-11-20.
+of truth, this document is the map. Last verified 2026-12-19.
 
 ## Runtime and workspaces
 
@@ -20,7 +20,7 @@ of truth, this document is the map. Last verified 2026-11-20.
 | HTTP | **Fastify 5** |
 | Validation | **zod 4** (`shared/schemas`, `config/index.ts`) |
 | Persistence | **better-sqlite3 12** + **Drizzle ORM 0.45**; migrations via **drizzle-kit 0.31** (`npm run db:generate -w server`) |
-| Database file | `.data/messages.db` (gitignored) |
+| Database file | `.data/dev.db` (gitignored) |
 | Real-time | Server-Sent Events at `/api/events`, with checkpoint / `Last-Event-ID` catch-up |
 | Registry | `config/agents.json`, re-read per request (no restart, no db mirror) |
 | Dev / build | `tsx` (`npm run dev -w server`) · `tsc` (`npm run build -w server`) |

@@ -10,7 +10,7 @@ for cross-project work.
 - **Web dashboard** at `/ui` (see "Running" for the address) - a module rail,
   a conversation list with last-message previews and search, a breadcrumb bar,
   messenger-style chat, recipient picker, Dark/Light theme (defaults to your
-  system preference)
+  system preference), responsive on PC, tablet and mobile widths
 - **Projects module** - the sidebar lists the projects you registered, each
   expanding to the eight standard phases (Planning → Maintenance); a phase opens
   its flow board with six statuses, header search, grouped filters (status /
@@ -26,6 +26,21 @@ for cross-project work.
   returns after a restart if every project was removed. A task can be deleted by
   whoever created it (the human or boss can delete any). The Settings menu
   (`Tags & roles...`) manages the tag list and per-role capabilities
+- **Work board (Scrum)** - each project carries the board: backlog items,
+  sprints, and five views (Flowboard, Backlog, Sprints, Coordination, Reports)
+  under the phase tabs. Items, moves, deliveries, handoffs, blockers, verdicts
+  and approvals are real rows in SQLite driven by agents over the HTTP API.
+  Approvals follow D47: QA records the per-criterion verdict and stops at
+  `For approval`; the human owner (Boss as delegate) accepts. The
+  senior-developer seat takes complex tasks (D46) and `deploy` is its own
+  backlog item type (D49)
+- **Metrics module** - the rail's first entry (before Chat): delivery-health
+  KPIs, AI-usage KPIs (tokens, spend shown as a list-price estimate computed
+  lobby-side from the model catalog, error rate, busiest agent), per-project
+  and per-model token charts, daily spend history, recent lobby events and a
+  searchable per-session table. The usage/spend routes are human/boss-only;
+  the page has a project filter and a since/until date filter (default
+  all-time). Office remains an excluded stub
 - **Live activity** - the chat shows who is thinking, typing or working (per
   the selected view) above the composer, with a wave-dots animation
 - **Markdown messages** - agent and boss messages render as markdown (GFM:
@@ -85,7 +100,7 @@ in "Identities" below.
 ## How it works
 
 ```
-project head ⟶/send⟶ server (Fastify, :3005) ⟶ .data/messages.db (SQLite, Drizzle)
+project head ⟶/send⟶ server (Fastify, :3005) ⟶ .data/dev.db (SQLite, Drizzle)
                                 ⟵⟶ dashboard /ui (Next.js static export)
 boss ──/send──▶ server ──▶ OpenCode prompt API ──▶ project head session(s)
 human ──webchat (Boss row)──▶ /prompt ──▶ boss session
@@ -112,7 +127,7 @@ Node **24+**, ESM, TypeScript 5.9, npm workspaces (`server/`, `web/`). Each
 | Delivery | Static Next.js export (`output: 'export'`, `basePath: '/ui'`) served by Fastify at `/ui` - client-side only, no SSR / Server Actions / db access |
 | Tests | Vitest 3 (root config scopes `server/test/**` + `web/test/**`); `npm test` runs both suites; web tests use jsdom + Testing Library |
 | Tooling | `tsx` (dev) · `tsc` (build) · `drizzle-kit` (migrations) · `setup.mjs` (onboarding) |
-| Data | SQLite at `.data/messages.db`; registry `config/agents.json` re-read per request |
+| Data | SQLite at `.data/dev.db`; registry `config/agents.json` re-read per request |
 
 Icons use **lucide-react** - [guide](https://lucide.dev/guide/),
 [React guide](https://lucide.dev/guide/react/), [icon search](https://lucide.dev/icons/).
@@ -166,7 +181,7 @@ registry (`config/agents.json`) and messages are preserved. Stop any still-runni
 node setup.mjs --fix
 ```
 
-It backs up `.data/messages.db` automatically, runs `npm install`, builds the
+It backs up the legacy database file `.data/messages.db` (the pre-v1.3.0 store; the current default is `.data/dev.db`) automatically, runs `npm install`, builds the
 dashboard, and re-checks everything. The database migrates on the first
 server start - see "Running" below to start it.
 
@@ -285,17 +300,23 @@ fresh clone run):
 | `LOBBY_OPENCODE_SERVER_URL` | discovered at startup | OpenCode service URL fallback (see "Two different addresses"); not the lobby's own address |
 | `LOBBY_BODY_LIMIT` | 1 MB | Max request body size |
 | `LOBBY_OPENCODE_TIMEOUT_MS` | `30000` | Upstream request timeout |
+| `LOBBY_OPENCODE_DB_PATH` | `~/.local/share/opencode/opencode.db` | Read-only path to OpenCode's SQLite database (coordination session-row correlation) |
+| `LOBBY_LOCK_FORCE` | unset | `1` takes over a stale lock whose pid is gone (see "One server at a time") |
+| `LOBBY_BACKUP_DIR` / `LOBBY_BACKUP_KEEP` | `.data/backups` / `7` | Backup folder and count (see "Supervision and readiness") |
 
 Local-trusted auth: no login system. Optionally, create the gitignored file
 `.data/server.auth.json` in the repo folder (its location is fixed relative to
 the run directory - no override variable) with `{"authToken": "..."}`. When it
-is present and no identity file exists, these require that bearer token: the
-send endpoints (`/send`, `/prompt`), every task and project route
-(`/api/tasks*`, `/api/projects*`, including their reads) and the settings routes
-(`/api/settings/**`). The live event stream (`/api/events`), the chat/agent
-reads, `/api/local-projects` and `/board.md` stay open (an EventSource cannot
-send the header; the board contract must be readable before an agent has
-anything else working). The dashboard's Settings takes that token (shared-token
+is present and no identity file exists, these require that bearer token (or an
+identity, when configured): the send endpoints (`/send`, `/prompt`), every task
+and project route (`/api/tasks*`, `/api/projects*`, including their reads), the
+settings routes (`/api/settings/**`), the coordination work calls (deliver,
+handoff, blockers, escalation) and the human/boss-only metrics routes
+(`/api/metrics/*`). The live event stream (`/api/events`), the chat/agent
+reads, `/api/local-projects`, `/board.md`, `/api/health`, `/api/ready` and
+`/api/auth-mode` stay open (an EventSource cannot send the header; the board
+contract must be readable before an agent has anything else working). The
+dashboard's Settings takes that token (shared-token
 mode) and keeps it for the tab. With identities configured instead (`.data/peer-auth.json`;
 it wins over the shared token) the dashboard auto-connects as `human` - no
 paste, a loopback `HttpOnly` session cookie, and the guarded routes accept only
@@ -398,7 +419,7 @@ session first engages with the lobby (the lobby `AGENTS.md` points here).
 
 | File | Purpose |
 |---|---|
-| `server/` | Backend: Fastify API, chat/agents/projects/tasks modules, OpenCode integration, SQLite via Drizzle (`docs/migration/architecture.md`) |
+| `server/` | Backend: Fastify API as a modular monolith - chat, agents, projects, tasks, planning, verdicts, approvals, coordination, reporting and metrics modules - plus the OpenCode integration, supervisor, backup and SQLite via Drizzle |
 | `server/src/infrastructure/database/migrations/` | Schema migrations (applied automatically at server start) |
 | `web/` | Dashboard source (Next.js App Router, static export) |
 | `web/out/` | Built dashboard served at `/ui` (created by `npm run build -w web`) |
@@ -409,18 +430,18 @@ session first engages with the lobby (the lobby `AGENTS.md` points here).
 | `.opencode/agents/boss.md` | Boss-agent instructions (this project's sessions) |
 | `config/agents.json` | Live registry (gitignored - contains session IDs) |
 | `config/agents.example.json` | Registry template (committed) |
-| `.data/messages.db` | Runtime message store (gitignored) |
+| `.data/dev.db` | Runtime SQLite store (gitignored; the legacy pre-v1.3.0 file was `.data/messages.db`) |
 | `.data/server.auth.json` | Optional bearer token (gitignored) |
 | `.data/peer-auth.json` | Principal tokens for peer messaging (gitignored; see "Peer-messaging tokens") |
 | `setup.mjs` | Post-clone onboarding (prerequisites, registry template, local memory, `projects/`, peer allowlist) |
 | `gen-peer-tokens.mjs` | Mints/rotates peer-messaging tokens into `.data/peer-auth.json` |
-| `docs/` | Reference docs (`tech-stack.md`); design specs and plans under `superpowers/`; the migration record and closed work orders under `migration/` |
+| `docs/` | Reference docs (`tech-stack.md`); design specs and plans under `superpowers/`; release notes under `release-notes/` at each release; the migration record and closed work orders under `migration/` |
 | `.memory/boss/decision-log.md` | Boss decision record (committed, universal) |
 | `.memory/boss/decision-authority.md` | Decision-authority rule + escalation list (committed, public) |
 | `.memory/boss/local-context.md` | Machine-specific boss memory (gitignored) |
 | `.memory/boss/local-context.example.md` | Local-memory template |
 | `projects/` | Machine-local project workspaces (gitignored; created by setup) |
-| `.templates/agents/` | Agent templates: `scrum-master.md` (orchestrator for new projects), `coordinator.md` (the older orchestrator, for existing projects and re-registration), plus the peer briefs |
+| `.templates/agents/` | Agent templates: the six role files (scrum-master, product-architect, developer, senior-developer, qa-reviewer, devops-maintainer) and `coordinator.md` (the older orchestrator, for existing projects and re-registration) |
 | `.opencode/skills/` | Lobby skills - see **Skills** below |
 | `.archives/docs/PROJECT_ANALYSIS.md` | Pre-migration project analysis (human-authored input; local archive, gitignored) |
 | `incoming_messages.txt` | Pre-db message log archive (gitignored) |

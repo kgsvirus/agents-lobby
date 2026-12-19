@@ -56,6 +56,7 @@ The seeded role matrix (a role-less agent has none):
 | `coordinator` | read, create, update, assign, move, comment |
 | `product-architect` | read, create, update, comment |
 | `developer` | read, update, move, comment, claim |
+| `senior-developer` | read, update, move, comment, claim |
 | `qa-reviewer` | read, update, move, comment |
 | `devops-maintainer` | read, move, comment |
 | `system` | read, comment |
@@ -275,13 +276,15 @@ pair. Editing the task after approval makes it stale.
 ```
 GET  /api/tasks/:id/approvals
 POST /api/tasks/:id/approvals
-{ "decision": "approved" | "rejected", "body": "optional" }
+{ "decision": "approved" | "rejected", "body": "optional",
+  "verdict_id": <id of a pass verdict for this pair; required for approved> }
 ```
 
 - Capability `approve` (human, boss only since D47).
 - A rejected decision is append-only; a later approval is a new row.
 - **Self-approval is refused**: the assignee or the creator of the task cannot
   decide it, even with `approve`.
+- **An approved decision cites the pass verdict for the same (revision, implementation_ref) pair** (`verdict_id`): `409 verdict_required` without one, `409 verdict_mismatch` when the verdict belongs to another pair, `409 approval_rejected` when the cited verdict is a fail or the pair already has one. qa-reviewer does not approve (D47).
 
 Bypass authorizations (human creates, boss consumes, both audited):
 
@@ -298,6 +301,32 @@ POST /api/tasks/:id/approvals
 
 Bypass kinds are `missing`, `rejected`, `stale`, `ref_mismatch`,
 `self_approval`; the authorization expires and is consumed once.
+
+## Verdicts
+
+A verdict is the QA record: pass or fail per acceptance criterion, bound to one
+`(revision, implementation_ref)` pair, append-only.
+
+```
+POST /api/tasks/:id/verdicts
+{ "decision": "pass" | "fail", "revision": 3, "implementation_ref": "abc1234"?,
+  "criteria": [{ "criterion": "...", "passed": true, "evidence": "..." }],
+  "notes": "optional" }
+```
+
+- Capability `update` + membership (the qa-reviewer role carries it).
+- Response: `{ id, task_id, revision, implementation_ref,
+  implementation_ref_norm, decision, criteria, notes, actor, actor_kind, ts }`.
+- One verdict per `(task, revision, ref, decision)` (`409 verdict_exists`). The
+  decision must agree with the criteria: a `pass` needs every criterion passed,
+  a `fail` needs at least one failed (`409 verdict_criteria_mismatch`). The
+  pair must be the task's current one (`409 revision_conflict`); a non-empty
+  `implementation_ref` is required when the task has one (`400
+  validation_error`).
+- A `fail` verdict is a one-act rejection: it records the verdict, a `rejected`
+  approval for the pair, and returns the task to the last `On-going` owner.
+  `Testing` -> `For approval` requires a pass verdict for the current pair
+  (`409 verdict_required`), and the Done approval must cite it.
 
 ## Backlog
 

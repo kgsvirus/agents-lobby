@@ -160,7 +160,7 @@ so the non-owner condition is met by construction), human bypass audited.
 Because the tester signs after writing the verdict, the approval must be a separate act that
 **references the verdict** for the same pair - QA is independent of the artifact, not of its
 own verdict, and the record must show the difference. Human or boss sign-off reads the same
-verdict record; on high-risk items their signature is the stronger independent check.
+verdict record; on high-risk items their signature is the stronger independent check. (2026-12-19: D47 supersedes the OD-2 wording - `approve` left the qa-reviewer role; the approval is the human owner's, with Boss as delegate.)
 
 ## 10. The board
 
