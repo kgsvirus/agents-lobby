@@ -293,9 +293,10 @@ describe('App event-driven presence', () => {
     expect(await screen.findByText('Active board card')).toBeTruthy();
 
     // One app-level /api/events subscription plus the Projects floating-chat
-    // overlay stream, and one roster fetch on selection.
-    expect(FakeEventSource.instances).toHaveLength(2);
-    const eventSource = FakeEventSource.instances[0]!;
+    // overlay stream and the closed Metrics stream (D54 default landing), and
+    // one roster fetch on selection. The app stream is the last one created.
+    expect(FakeEventSource.instances).toHaveLength(3);
+    const eventSource = FakeEventSource.instances[2]!;
     expect(agentsCalls(fetchMock)).toBe(1);
     expect(screen.getByRole('button', { name: 'Flowboard' }).getAttribute('aria-current')).toBe('page');
 
@@ -327,7 +328,7 @@ describe('App event-driven presence', () => {
     await waitFor(() =>
       expect(within(list).getByText('Nia').closest('li')!.getAttribute('data-presence')).toBe('working'),
     );
-    expect(FakeEventSource.instances).toHaveLength(2);
+    expect(FakeEventSource.instances).toHaveLength(3);
   });
 
   it('keeps task.* frames on the app stream and refreshes the board', async () => {
@@ -337,12 +338,12 @@ describe('App event-driven presence', () => {
     fireEvent.click(screen.getByLabelText('Projects'));
     fireEvent.click(await screen.findByText('TaskFlow'));
     expect(await screen.findByText('Active board card')).toBeTruthy();
-    expect(FakeEventSource.instances).toHaveLength(2);
+    expect(FakeEventSource.instances).toHaveLength(3);
     const taskCalls = () =>
       fetchMock.mock.calls.filter(([url]) => String(url) === '/api/tasks?project=TaskFlow').length;
     const before = taskCalls();
-    act(() => FakeEventSource.instances[0]!.emit('task.moved', '{}'));
+    act(() => FakeEventSource.instances[2]!.emit('task.moved', '{}'));
     await waitFor(() => expect(taskCalls()).toBe(before + 1));
-    expect(FakeEventSource.instances).toHaveLength(2);
+    expect(FakeEventSource.instances).toHaveLength(3);
   });
 });

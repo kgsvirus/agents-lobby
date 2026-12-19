@@ -109,23 +109,24 @@ describe('Rail module list', () => {
   });
 });
 
-describe('App metrics module', () => {
-  it('a fresh render defaults to Chat, not Metrics', () => {
+describe('App metrics module (D54: Metrics is the default landing)', () => {
+  it('a fresh render defaults to Metrics, not Chat', async () => {
     stubAppFetch();
     render(<App />);
-    expect(screen.getByText('Conversations')).toBeTruthy();
-    expect(screen.queryByText('Completion rate')).toBeNull();
-    expect(screen.getByText('Chat room')).toBeTruthy();
+    await waitFor(() => expect(screen.getByText('Completion rate')).toBeTruthy());
+    expect(screen.queryByText('Conversations')).toBeNull(); // no chat sidebar
+    expect(within(screen.getByRole('navigation', { name: 'breadcrumb' })).getByText('Metrics')).toBeTruthy();
+    expect(document.querySelector('[data-slot="sidebar-trigger"]')).toBeNull();
+    // The floating boss launcher is enabled in Metrics too (D54).
+    expect(screen.getByRole('button', { name: 'Chat with Boss' })).toBeTruthy();
   });
 
-  it('the Metrics branch renders the view without the sidebar and hides the trigger', async () => {
+  it('clicking Chat room still opens Chat', async () => {
     stubAppFetch();
     render(<App />);
-    fireEvent.click(screen.getByRole('button', { name: 'Metrics' }));
-    await waitFor(() => expect(screen.getByText('Completion rate')).toBeTruthy());
-    expect(within(screen.getByRole('navigation', { name: 'breadcrumb' })).getByText('Metrics')).toBeTruthy(); // the crumb
-    expect(screen.queryByText('Conversations')).toBeNull(); // no sidebar content
-    expect(document.querySelector('[data-slot="sidebar-trigger"]')).toBeNull();
-    expect(screen.getByRole('button', { name: 'Refresh' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Chat room' }));
+    await waitFor(() => expect(screen.getByText('Conversations')).toBeTruthy());
+    expect(screen.queryByText('Completion rate')).toBeNull();
+    expect(screen.getByText('Chat room')).toBeTruthy();
   });
 });
