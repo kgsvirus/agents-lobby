@@ -170,7 +170,10 @@ export function FlowBoard({
           </span>
         </div>
 
-        <div className="ml-auto flex items-center gap-2">
+        {/* The controls row wraps its own items on mobile/tablet (T12 audit:
+            an unwrapped row clipped Sort at x 360..455 and Clear at 801..844
+            inside a 390px viewport). Desktop keeps one right-aligned line. */}
+        <div className="ml-auto flex min-w-0 max-w-full flex-wrap items-center gap-2">
           <label className="flex items-center gap-1.5 text-[11.5px] text-muted-foreground">
             Phase:
             <select
@@ -236,7 +239,11 @@ export function FlowBoard({
             {panel && (
               <>
                 <div className="fixed inset-0 z-40" onClick={() => setPanel(false)} aria-hidden="true" />
-                <div role="group" aria-label="Work item filters" className="absolute top-full right-0 z-50 mt-1.5 max-h-[430px] w-60 overflow-auto rounded-lg border border-border bg-card p-1.5 shadow-xl">
+                <div
+                  role="group"
+                  aria-label="Work item filters"
+                  className="max-md:fixed max-md:inset-x-3 max-md:bottom-3 max-md:top-auto max-md:z-50 max-md:max-h-[60vh] max-md:w-auto md:absolute md:top-full md:right-0 md:z-50 md:mt-1.5 max-h-[430px] w-60 overflow-auto rounded-lg border border-border bg-card p-1.5 shadow-xl"
+                >
                   <Group label="Status">
                     {statuses.length === 0 ? (
                       <p className="px-1 text-[11px] text-muted-foreground">No statuses</p>
