@@ -184,6 +184,10 @@ POST /api/tasks/:id/move
   a role-less agent keeps the current assignee. `For approval` is unowned, and a
   rejection returns the task to the last `On-going` owner. An owner change needs
   a handoff note.
+- **Acceptance wakes the scrum-master:** a move into `Done` delivers one short
+  Boss prompt to the project's scrum-master (coordinator fallback; never the
+  mover itself, never another project's), so an acceptance cannot leave the
+  project idle. A failed delivery is logged and never fails the move.
 - **Always send `expected_status`** - every move requires it, and it must be the
   status you read. If it no longer matches, the call answers `409 status_conflict`
   with `details.status` set to the current one. The move was **not** applied:

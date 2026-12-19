@@ -83,7 +83,10 @@ a fail verdict is a one-act rejection that records the verdict and a rejected
 approval and returns the task to `On-going` for the last owner to rework. Bump
 fields are `title`, `description`, `acceptance_criteria` and
 `implementation_ref` only; ownership, phase and status-only moves do not bump
-the revision.
+the revision. Acceptance wakes: a move into `Done` delivers one short Boss
+prompt to the project's scrum-master (coordinator fallback, never the mover),
+so an acceptance cannot leave the project idle; a failed delivery never fails
+the move.
 
 ## 3. Definition of Ready
 

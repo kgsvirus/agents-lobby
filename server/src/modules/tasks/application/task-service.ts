@@ -165,6 +165,14 @@ export interface TaskServiceDeps {
     project: string,
     names: readonly string[],
   ) => Promise<ReadonlyMap<string, string>>;
+  /** Acceptance wake: called ONCE after a successful Done move, outside the
+   *  move transaction. The wiring delivers the prompt; a callback that throws
+   *  or a delivery failure must never fail the move. */
+  readonly notifyAcceptance?: (input: {
+    caller: Caller;
+    task: TaskRecord;
+    approvalId: number | null;
+  }) => void;
 }
 
 export class TaskService {
@@ -179,6 +187,9 @@ export class TaskService {
   readonly #agentFiles:
     | ((project: string, names: readonly string[]) => Promise<ReadonlyMap<string, string>>)
     | undefined;
+  readonly #notifyAcceptance:
+    | ((input: { caller: Caller; task: TaskRecord; approvalId: number | null }) => void)
+    | undefined;
 
   constructor(deps: TaskServiceDeps) {
     this.#store = deps.store;
@@ -190,6 +201,7 @@ export class TaskService {
     this.#hasPassVerdict = deps.hasPassVerdict ?? (() => false);
     this.#agentRole = deps.agentRole ?? (() => null);
     this.#agentFiles = deps.agentFiles;
+    this.#notifyAcceptance = deps.notifyAcceptance;
   }
 
   async listTasks(caller: Caller, filter: TaskFilter): Promise<TaskListItem[]> {
@@ -427,6 +439,20 @@ export class TaskService {
     this.#bus.transaction((persist) => {
       this.#applyMove(persist, caller, id, to, expected, handoffNote);
     });
+
+    // Acceptance wake (once per successful transition, AFTER the commit so a
+    // prompt can never roll the move back or run inside the transaction).
+    if (to === 'Done' && this.#notifyAcceptance !== undefined) {
+      const moved = this.#store.findById(id);
+      if (moved !== null) {
+        const approvalId = this.#approvals.latestForPair(id, moved.revision, moved.implementationRefNorm)?.id ?? null;
+        try {
+          this.#notifyAcceptance({ caller, task: moved, approvalId });
+        } catch (err) {
+          console.error('[tasks] acceptance wake failed:', err);
+        }
+      }
+    }
 
     return this.#toListItemAsync(this.#store.findById(id)!, this.#tagsById());
   }

@@ -370,6 +370,35 @@ export function buildApp(config: AppConfig, options: BuildAppOptions = {}): Fast
     authToken: config.authToken,
     agentAccess,
   });
+  // Registry lookup for the task routes and the acceptance wake: the agent
+  // holding `role` in `project` (first match, registry order).
+  const agentByRoleFn = (project: string, role: string): string | null =>
+    registry
+      .readSync()
+      .agents.find(
+        (agent) =>
+          (agent.project === project || agent.projects?.includes(project)) &&
+          agent.role === role,
+      )?.name ?? null;
+  // Acceptance wake (human-approved 2026-12-19): a Done move must not leave
+  // the scrum-master idle - coordination is pull-based, so the acceptance
+  // delivers one short Boss prompt to the project's scrum-master (coordinator
+  // fallback, as acm reportingRecipient does). Never self-prompt the mover;
+  // a failed delivery is logged and never fails the move.
+  const notifyAcceptance = (input: {
+    caller: { name: string };
+    task: { id: number; title: string; project: string };
+    approvalId: number | null;
+  }): void => {
+    const recipient =
+      agentByRoleFn(input.task.project, 'scrum-master') ??
+      agentByRoleFn(input.task.project, 'coordinator');
+    if (recipient === null || recipient === input.caller.name) return;
+    const text = `Task ${input.task.id} "${input.task.title}" accepted and moved Done (approval ${input.approvalId}). Clear the linked backlog item and continue with the next unblocked item.`;
+    void chat
+      .sendMessage({ to: [recipient], message: text, from: 'boss', authenticated: false })
+      .catch((err) => console.error('[tasks] acceptance wake delivery failed:', err));
+  };
   const tasks = new TaskService({
     store: taskStore,
     bus,
@@ -383,14 +412,7 @@ export function buildApp(config: AppConfig, options: BuildAppOptions = {}): Fast
           .filter((role): role is string => Boolean(role)),
       ),
     ],
-    agentByRole: (project, role) =>
-      registry
-        .readSync()
-        .agents.find(
-          (agent) =>
-            (agent.project === project || agent.projects?.includes(project)) &&
-            agent.role === role,
-        )?.name ?? null,
+    agentByRole: agentByRoleFn,
     hasPassVerdict: (taskId, revision, implementationRefNorm) =>
       verdictStore.hasPassVerdict(taskId, revision, implementationRefNorm),
     agentRole: (name) => {
@@ -425,6 +447,7 @@ export function buildApp(config: AppConfig, options: BuildAppOptions = {}): Fast
         return new Map();
       }
     },
+    notifyAcceptance,
   });
   app.register(tasksRoutes, {
     service: tasks,
