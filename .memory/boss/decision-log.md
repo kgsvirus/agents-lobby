@@ -403,6 +403,172 @@
   approved - shipped with the board-contract change (uncommitted at the time of
   writing)
 
+- **D46** `senior-developer` is its own role (human, 2026-12-19, overturning the
+  v1.9.0 "second seat under the existing developer role" design): added to
+  `KNOWN_ROLES` and the seed matrix with the same capabilities as `developer`
+  (read, update, move, comment, claim, including self-claim); allowlist carries a
+  `senior-developer` key mirroring `developer` and lists it as a recipient
+  wherever `developer` is listed (no developer<->senior-developer pair, routing
+  stays through the scrum-master); web label `Senior-Developer` (already first in
+  the role display order); docs SCRUM-OPERATIONS s1/s6 updated; agent template
+  wording updated. Mangesh carries the role; the earlier swapped session agent
+  files were corrected (Mani -> `developer`, Mangesh -> `senior-developer`) via
+  the OpenCode session-agent API. No migration: the idempotent seed adds the rows
+  on startup and the live DB was seeded directly. - approved - implementation
+  applied (working tree, uncommitted at the time of writing)
+
+- **D47** `For approval` is a real acceptance gate owned by the Human owner
+  with Boss as delegate; the `qa-reviewer` role loses `approve` (OD-2 is
+  superseded). Practice, effective 2026-12-19: QA audits, records the
+  per-criterion verdict, and on pass moves `Testing` -> `For approval` and
+  stops; QA does not approve and does not move `For approval` -> `Done` (the
+  fail-verdict path is unchanged). Only human or Boss approves: check that the
+  verdict covers every acceptance criterion with evidence, that revision and
+  `implementation_ref` match, and that the diff scope matches the task; post the
+  approval citing `verdict_id`, move `For approval` -> `Done`, or bounce weak
+  evidence to `On-going`. Human retains final say and release timing.
+  Enforcement: seed removes `approve` from `qa-reviewer` (capabilities become
+  read, update, move, comment); a migration after 0024 deletes
+  `role_permissions ('qa-reviewer','approve')` and records
+  `role_seat_overrides (qa-reviewer, approve, granted=0, changed_by migration)`
+  the way `setRoleCapabilities` does, so the `INSERT OR IGNORE` seed does not
+  restore it; the same revoke is verified on the live DB at deploy.
+  SCRUM-OPERATIONS s1 (QA row), s2 (`For approval` unowned plus acceptance by
+  human/Boss) and s8 (approval text) updated. - approved 2026-12-19 - planned
+  (board item pending)
+
+- **D48** Board phase labels are the 1-based labels shown in the web Phase filter
+  (with counts): Phase 1 - Planning, Phase 2 - Requirements, Phase 3 - System
+  Design, Phase 4 - Implementation plan, Phase 5 - Implementation, Phase 6 -
+  Testing, Phase 7 - Deployment, Phase 8 - Maintenance (human, 2026-12-19, "this
+  should be the right labels as the filter has the facts"). The web board already
+  displays them everywhere (filter, cards, breadcrumb); the stored/API `phase`
+  field stays the 0-based index 0-7 and the transition matrix, web code and tests
+  do not change. Docs, agent role files/templates and the workflow spec 4.3 are
+  corrected from their 0-based "phase N" wording to these labels; a technical text
+  that needs the stored index writes it explicitly (e.g. "index 4 (Phase 5 -
+  Implementation)"). - approved 2026-12-19 - forwarded to Sumit (board item
+  pending)
+
+- **D49** Deploy work items get a real `deploy` backlog item type that reaches
+  the existing ops stage profile (human, 2026-12-19, "ok. forward it"): add
+  `deploy` to the item-type vocabulary end to end - server planning ITEM_TYPES,
+  DB migration for `chk_backlog_type` (SQLite table rebuild; number 0026, after
+  131's 0025), `schema.ts`, web backlog ITEM_TYPES/BacklogPanel, `BOARD.md`
+  types list, planning-meta fixtures/tests; update the stage-ownership test to
+  create the ops case with type `deploy` through the API. Also hold the deploy
+  phase: remove `phase: 5` from the ops profile's `On-going -> Ready for testing`
+  transition so deploy items keep stored phase 6 = "Phase 7 - Deployment" through
+  Ready for testing, Testing, For approval and Done; update the matrix tests and
+  spec 4.3/6.3 note. Effect: a deploy item started On-going shows "Phase 7 -
+  Deployment" (not "Phase 5 - Implementation"), QA handoff requires
+  `deploy_evidence` instead of `verification_output`, and the card stays
+  Deployment end to end. After it lands Sumit patches open deploy items 132,
+  136 and 125 from chore to deploy; future deploy items are created as deploy.
+  - approved 2026-12-19 - forwarded to Sumit (board item pending)
+
+- **D50** Next release is `v1.10.0` with a docs audit before it (human,
+  2026-12-19: "when all task/sprints are done. push and add a release notes.
+  also you commit my changes."; "in this latest release. make sure to audit
+  everything so readme and other docs are updated to the current state of the
+  app/system."; "agree. forward"): stay on the 1.x minor convention (every
+  release since v1.0.0 incremented the second number, incl. the v1.3.0
+  architecture rewrite and v1.7.0 one-way merge; no semver policy exists) and
+  confirmed v1.10.0 over v2. Before release, a docs-refresh item (gated on all
+  pipeline tasks Done and integrated) brings README.md, docs/tech-stack.md,
+  server/README.md, BOARD.md (senior-developer role row, qa-reviewer approve
+  removal, verdicts route + verdict_id approval contract) and
+  docs/SCRUM-OPERATIONS.md (false s13 gaps, s11 merge and release wording) to
+  the current state; a separate small item fixes setup.mjs `.data/messages.db`
+  -> `.data/dev.db`. Human's 8 model/config edits were committed as `b7868e4`
+  `chore (v1): set agent model lines and deepseek context limits`. At
+  completion Boss writes `docs/release-notes/v1.10.0.md` + root package.json
+  bump commit `docs (v1): v1.10.0 release notes and version bump`, annotated tag
+  `v1.10.0 - <title>`, and pushes main + tag to origin. - approved 2026-12-19
+  - forwarded to Sumit (board items pending)
+
+- **D51** Scrum-master fan-out rule (human, 2026-12-19, "what's your
+  recommendation?" -> "go"): the scrum-master assigns and delivers every
+  unblocked task to an idle agent of the matching role at once - regular
+  developer seats for simple and medium tasks, the senior seat for complex -
+  in dependency order (the plan's dependency map or each task's Dependencies
+  line, plus the board gates), never chaining by task number; before leaving
+  a task in To do, it checks agent presence and workload
+  (`GET /api/coordination/agents`) and holds a task only when its gate is
+  unsatisfied or no compatible seat is free, noting the reason on the task.
+  Trigger: T11 (122), T12 (123) and T13 (124) each depended only on Task 10
+  and the board gates were wired correctly, but the scrum-master routed them
+  as a chain by number, so Anya and Mantosh sat idle while Mani did T11. The
+  rule is written into `docs/SCRUM-OPERATIONS.md` s6 (one `[policy]` bullet)
+  and the Sprint Execution bullet of `.templates/agents/scrum-master.md` and
+  its byte-identical `.opencode/agents/scrum-master.md`, via a new small
+  chore backlog item (owner product-architect, docs-only, `templates.test.ts`
+  green, ASCII only, no code/DB/migration), landing before item 142 so 142
+  branches from main with the text present. No plan-format change (per-task
+  Dependencies already carry the graph) and no code guardrail or auto-nudge.
+  The acceptance-wake gap (Boss acceptance does not notify the scrum-master)
+  stays a separate candidate. - approved 2026-12-19 - forwarded to Sumit
+  (board item pending)
+
+- **D52** The agent who works a card owns it: on a stage move, an agent whose
+  role matches the destination stage's owner role self-assigns (human,
+  2026-12-19, "the one who works on the card/task should assign it to itself").
+  Trigger: on task 124 (T13) Priyanka moved the card `Ready for testing` ->
+  `Testing` and the board assigned it to Nia instead - `#nextAssignee`
+  (`server/src/modules/tasks/application/task-service.ts`) always picks
+  `agentByRole(project, 'qa-reviewer')`, the first registry qa-reviewer
+  (`server/src/app.ts`, `config/agents.json` lists Nia before Priyanka),
+  overriding the scrum-master's assignment and the acting QA; same on task 152
+  (event 2058). Rule: on a move to `Ready for testing` or `Testing`, if the
+  caller's role matches the stage owner role (`qa-reviewer`), the assignee
+  becomes the caller (self-assign), even when the card was assigned to another
+  qa-reviewer; otherwise the existing fallback `agentByRole(project, role) ??
+  task.assignee` stays (a developer's `On-going` -> `Ready for testing` handoff
+  still assigns a registered qa-reviewer). No new capability; `For approval`
+  stays unowned; fail-verdict return-to-last-On-going-owner unchanged; no
+  DB/migration. BOARD.md / `SCRUM-OPERATIONS.md` owner wording updated in the
+  same bug item; fix code + tests go through Sumit -> board item -> QA -> Boss
+  accept -> deploy (server change; until deployed Sumit PATCHes the assignee
+  back to Priyanka, which does not bump the revision). Developer routing stays
+  the scrum-master's assignment (D46/s6; self-claim for unassigned cards
+  unchanged). - approved 2026-12-19 - forwarded to Sumit (board item 157,
+  delivered to Anya; landed on main e87d0b0 via task 159)
+
+- **D53** Acceptance wakes the scrum-master (human "go", 2026-12-19, after the
+  02:27Z stall: Boss accepted task 159 but the scrum-master stayed idle because
+  a Done move prompts nobody - pull-based coordination, only /send, deliveries
+  and human messages wake an agent session). Rule: when a task transitions to
+  `Done` (approval gate passed), the server delivers one short prompt to the
+  project's scrum-master (registry role scrum-master, coordinator fallback) -
+  stored as a normal message from sender boss and sent via the existing prompt
+  transport - saying the task was accepted and moved Done (approval id), to
+  clear the linked backlog item and continue with the next unblocked item. One
+  prompt per transition; no self-prompt when the mover is that agent; prompt
+  failure never fails the move; no new capability, no gate/status/revision
+  change, no schema change if avoidable; one line in SCRUM-OPERATIONS and
+  BOARD.md Move. Server change via Sumit -> board item -> QA -> Boss accept ->
+  landing -> deploy (can ride the D52 deploy 161 if landed in time).
+  - approved 2026-12-19 - forwarded to Sumit (board item pending)
+
+- **D54** Dashboard first-look tweaks (human, 2026-12-19, after checking the live
+  dashboard: "20 is too long", "also page reload. the default should be the
+  dashboard", "lets also include the floating chat in dashboard too like we
+  have in projects module"). Three UI changes to the Metrics module (called
+  the dashboard): (1) Recent events panel shows the 5 newest rows (matches the
+  mockup; `EVENTS_CAP` 20 -> 5; API route default 20 and limit 1..50 unchanged);
+  (2) a fresh page load/reload lands on Metrics (`App.tsx` initial module
+  'chat' -> 'metrics'; no persistence - each reload lands on Metrics), which
+  reverses the earlier 2026-12-19 task #108 ruling "default landing stays
+  Chat"; (3) the floating boss chat launcher is enabled in Metrics as well as
+  Projects (`FLOATING_CHAT_MODULES` ['projects'] -> ['projects', 'metrics']; Chat
+  and Office still render nothing). Spec 2026-12-19-metrics-module-design.md
+  updated for the new intended behaviour (header ruling, 4.1/constraints, 4.9
+  cap, floating launcher notes) plus plan/README lines if they state the old
+  behaviour (coordinate with item 142's plan edit). Web-only change; tests:
+  rail-metrics (fresh render defaults to Metrics), metrics-view (5 rows),
+  floating-chat-launcher (mounts in Projects and Metrics, not Chat/Office).
+  - approved 2026-12-19 - forwarded to Sumit (board item pending)
+
 ## Open items (system-level)
 
 None open. O02 and O11 were archived to `amnesia.md` on the human's "forget"
