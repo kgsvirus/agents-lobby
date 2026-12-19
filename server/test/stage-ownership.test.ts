@@ -31,14 +31,17 @@ const PEER_AUTH = {
   },
 };
 
-async function setupApp(): Promise<{ app: FastifyInstance; config: AppConfig }> {
+async function setupApp(
+  registry: Record<string, unknown> = REGISTRY,
+  tokens: Record<string, { name: string; kind: string }> = PEER_AUTH.tokens,
+): Promise<{ app: FastifyInstance; config: AppConfig }> {
   const dir = tempDir();
   const registryPath = `${dir}/agents.json`;
-  writeFileSync(registryPath, JSON.stringify(REGISTRY));
+  writeFileSync(registryPath, JSON.stringify(registry));
   const projectsDir = `${dir}/projects`;
   mkdirSync(`${projectsDir}/TaskFlow`, { recursive: true });
   const peerAuthFile = `${dir}/peer-auth.json`;
-  writeFileSync(peerAuthFile, JSON.stringify({ tokens: PEER_AUTH.tokens }));
+  writeFileSync(peerAuthFile, JSON.stringify({ tokens }));
   const config = makeConfig(
     dir,
     { LOBBY_REGISTRY_PATH: registryPath, LOBBY_PROJECTS_DIR: projectsDir },
@@ -286,6 +289,101 @@ describe('stage ownership and the handoff note', () => {
       const backOnGoing = await move(app, codeId, 'On-going', 'To do');
       expect(backOnGoing.statusCode).toBe(200);
       expect(backOnGoing.json()).toMatchObject({ status: 'On-going', phase: 4 });
+    } finally {
+      await app.close();
+    }
+  });
+});
+
+// D52: the agent working a card self-assigns on the stage move. agentByRole
+// returns the FIRST registered qa-reviewer, which flipped the acting QA's
+// assignee to another qa-reviewer on every Ready for testing / Testing move.
+describe('stage ownership - self-assign (D52)', () => {
+  const TWO_QA = {
+    serverUrl: 'http://localhost:4096',
+    boss: { name: 'boss', project: 'Agents-Lobby', session: 'ses_boss' },
+    // The FIRST qa-reviewer wins agentByRole - the incident's shape.
+    agents: [
+      { name: 'qa', project: 'TaskFlow', session: 'ses_qa', role: 'qa-reviewer' },
+      { name: 'qa2', project: 'TaskFlow', session: 'ses_qa2', role: 'qa-reviewer' },
+      { name: 'dev', project: 'TaskFlow', session: 'ses_dev', role: 'developer' },
+    ],
+  };
+  const TWO_QA_TOKENS = {
+    'tok-human': { name: 'human', kind: 'human' },
+    'tok-boss': { name: 'boss', kind: 'boss' },
+    'tok-qa': { name: 'qa', kind: 'agent' },
+    'tok-qa2': { name: 'qa2', kind: 'agent' },
+    'tok-dev': { name: 'dev', kind: 'agent' },
+  };
+
+  const moveAs = (app: FastifyInstance, id: number, to: string, expected: string, token: string, note?: string) =>
+    post(app, `/api/tasks/${id}/move`, {
+      to_status: to,
+      expected_status: expected,
+      ...(note === undefined ? {} : { note }),
+    }, token);
+
+  it('a second qa-reviewer moving to Testing self-assigns over the first qa-reviewer', async () => {
+    const { app } = await setupApp(TWO_QA, TWO_QA_TOKENS);
+    try {
+      await app.ready();
+      const task = await createTask(app);
+      // Developer hands to QA: the fallback still assigns the registered
+      // qa-reviewer (the first one, as before).
+      expect((await moveAs(app, task.id, 'On-going', 'To do', 'tok-dev')).statusCode).toBe(200);
+      const ready = await moveAs(app, task.id, 'Ready for testing', 'On-going', 'tok-dev', 'ready for QA');
+      expect(ready.statusCode).toBe(200);
+      expect(ready.json()).toMatchObject({ assignee: 'qa' });
+
+      // The D52 incident: a DIFFERENT qa-reviewer takes the card from Ready
+      // for testing to Testing and becomes the assignee (Priyanka was
+      // flipped to Nia by exactly this move).
+      const takeover = await moveAs(app, task.id, 'Testing', 'Ready for testing', 'tok-qa2', 'taking over the audit');
+      expect(takeover.statusCode).toBe(200);
+      expect(takeover.json()).toMatchObject({ assignee: 'qa2' });
+    } finally {
+      await app.close();
+    }
+  });
+
+  it('the assigned qa-reviewer moving to Testing stays the assignee without a handoff note', async () => {
+    const { app } = await setupApp(TWO_QA, TWO_QA_TOKENS);
+    try {
+      await app.ready();
+      const task = await createTask(app);
+      expect((await moveAs(app, task.id, 'On-going', 'To do', 'tok-dev')).statusCode).toBe(200);
+      const ready = await moveAs(app, task.id, 'Ready for testing', 'On-going', 'tok-dev', 'ready for QA');
+      expect(ready.statusCode).toBe(200);
+      expect(ready.json()).toMatchObject({ assignee: 'qa' });
+      // Self-assign keeps the caller: no owner change, so no note is needed.
+      const testing = await moveAs(app, task.id, 'Testing', 'Ready for testing', 'tok-qa');
+      expect(testing.statusCode).toBe(200);
+      expect(testing.json()).toMatchObject({ assignee: 'qa', handoff_note: null });
+    } finally {
+      await app.close();
+    }
+  });
+
+  it('Ready for testing self-assigns to a qa-reviewer caller; a human mover keeps the fallback', async () => {
+    const { app } = await setupApp(TWO_QA, TWO_QA_TOKENS);
+    try {
+      await app.ready();
+      const task = await createTask(app);
+      // qa2 picks the card up from On-going: self-assign beats agentByRole.
+      expect((await moveAs(app, task.id, 'On-going', 'To do', 'tok-dev')).statusCode).toBe(200);
+      const picked = await moveAs(app, task.id, 'Ready for testing', 'On-going', 'tok-qa2', 'picking up the audit');
+      expect(picked.statusCode).toBe(200);
+      expect(picked.json()).toMatchObject({ assignee: 'qa2' });
+
+      const other = await createTask(app, { title: 'T2' });
+      expect((await move(app, other.id, 'On-going', 'To do')).statusCode).toBe(200);
+      const ready = await move(app, other.id, 'Ready for testing', 'On-going', 'ready for QA');
+      expect(ready.statusCode).toBe(200);
+      expect(ready.json()).toMatchObject({ assignee: 'qa' });
+      const testing = await move(app, other.id, 'Testing', 'Ready for testing');
+      expect(testing.statusCode).toBe(200);
+      expect(testing.json()).toMatchObject({ assignee: 'qa' });
     } finally {
       await app.close();
     }

@@ -56,7 +56,7 @@ The seeded role matrix (a role-less agent has none):
 | `coordinator` | read, create, update, assign, move, comment |
 | `product-architect` | read, create, update, comment |
 | `developer` | read, update, move, comment, claim |
-| `qa-reviewer` | read, update, move, comment, approve |
+| `qa-reviewer` | read, update, move, comment |
 | `devops-maintainer` | read, move, comment |
 | `system` | read, comment |
 
@@ -176,6 +176,14 @@ POST /api/tasks/:id/move
 ```
 
 - Capability `move`.
+- **Stage ownership:** a move into `Ready for testing` or `Testing` sets the
+  owner to the stage's `qa-reviewer` role. D52: when the mover's own role is
+  that owner role (a `qa-reviewer` works the card), the mover **self-assigns** -
+  even when the card was assigned to another `qa-reviewer`. Any other mover
+  (developer handoff, human, boss) keeps the registered-`qa-reviewer` fallback;
+  a role-less agent keeps the current assignee. `For approval` is unowned, and a
+  rejection returns the task to the last `On-going` owner. An owner change needs
+  a handoff note.
 - **Always send `expected_status`** - every move requires it, and it must be the
   status you read. If it no longer matches, the call answers `409 status_conflict`
   with `details.status` set to the current one. The move was **not** applied:
@@ -266,7 +274,7 @@ POST /api/tasks/:id/approvals
 { "decision": "approved" | "rejected", "body": "optional" }
 ```
 
-- Capability `approve` (human, boss, `qa-reviewer`).
+- Capability `approve` (human, boss only since D47).
 - A rejected decision is append-only; a later approval is a new row.
 - **Self-approval is refused**: the assignee or the creator of the task cannot
   decide it, even with `approve`.

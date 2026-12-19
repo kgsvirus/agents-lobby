@@ -497,7 +497,7 @@ export class TaskService {
       if (to === 'Done') this.#assertApproval(current);
     }
     const note = handoffNote?.trim() ?? null;
-    const nextAssignee = this.#nextAssignee(profile, current, to);
+    const nextAssignee = this.#nextAssignee(profile, caller, current, to);
     const phase = nextPhase(profile, current.status, to) ?? current.phase;
     if (nextAssignee !== current.assignee && (note === null || note.length === 0)) {
       throw new AppError(
@@ -995,11 +995,15 @@ export class TaskService {
 
   /** T3: the declared stage owner for the destination, with the two spec rules
    *  ownerRoleFor cannot state alone: For approval is unowned, and a rejection
-   *  returns to the last On-going owner. */
-  #nextAssignee(profile: ProfileName, task: TaskRecord, to: Status): string | null {
+   *  returns to the last On-going owner. D52: the agent working the card
+   *  self-assigns when the caller's role matches the destination stage owner
+   *  role - the registered-role fallback must not flip the acting QA to
+   *  another qa-reviewer. */
+  #nextAssignee(profile: ProfileName, caller: Caller, task: TaskRecord, to: Status): string | null {
     if (to === 'Ready for testing' || to === 'Testing') {
       const role = ownerRoleFor(profile, to);
       if (role === null) return task.assignee;
+      if (caller.kind === 'agent' && caller.role === role) return caller.name;
       return this.#agentByRole(task.project, role) ?? task.assignee;
     }
     if (to === 'For approval') return null;

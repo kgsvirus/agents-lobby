@@ -70,7 +70,9 @@ creates its work row, and a deploy is its own item, never a task linked to the
 item it deploys (`item_already_has_work_row`). Stage ownership: work starts by
 moving `To do` -> `On-going` (`work_not_started`, `stage_not_allowed`);
 `On-going` -> `Ready for testing` sets the phase (Phase 6 - Testing) and moves the owner
-to `qa-reviewer` - except on the ops profile (deploy items), which keeps its
+to the stage's `qa-reviewer` role - the acting `qa-reviewer` self-assigns on the
+move (D52); any other mover hands to a registered `qa-reviewer` - except on the
+ops profile (deploy items), which keeps its
 stored phase 6 (Deployment) through Ready for testing, Testing, For approval and
 Done; `Ready for testing` -> `Testing` belongs to the tester;
 `For approval` is unowned and is the acceptance gate: the human owner accepts
