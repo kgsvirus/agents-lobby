@@ -100,7 +100,7 @@ in "Identities" below.
 ## How it works
 
 ```
-project head ⟶/send⟶ server (Fastify, :3005) ⟶ .data/dev.db (SQLite, Drizzle)
+project head -> /send -> server (Fastify, :3005) -> .data/dev.db (SQLite, Drizzle)
                                 ⟵⟶ dashboard /ui (Next.js static export)
 boss ──/send──▶ server ──▶ OpenCode prompt API ──▶ project head session(s)
 human ──webchat (Boss row)──▶ /prompt ──▶ boss session
@@ -343,16 +343,22 @@ of going through the Boss relay.
 
 - **Policy:** `config/peer-to-peer-allowlist.json` maps a **role** to the roles
   it may address; the roles are `human`, `boss`, and whatever an agent carries
-  in `config/agents.json` (the committed example assigns `coordinator`). The
-  real file is machine-local (gitignored); the example is committed and copied
-  by setup on first run.
-
-  | Sender | May address |
-  |---|---|
-  | `human` | `boss`, `coordinator`, `developer` |
-  | `boss` | `human`, `coordinator` |
-  | `coordinator` | `human`, `boss` |
-  | `developer` | `human`, `coordinator` |
+  in `config/agents.json`. The committed example
+  (`config/peer-to-peer-allowlist.example.json`) covers all nine roles: human,
+  boss, scrum-master, coordinator, product-architect, developer,
+  senior-developer, qa-reviewer, devops-maintainer. Shape of the example:
+  `human` and `boss` address the eight other roles; `scrum-master` and
+  `coordinator` address every other role except themselves (including each
+  other); `developer` and `senior-developer` address `human`, `scrum-master`,
+  `coordinator`, `boss` and `qa-reviewer` (work and verdict handoffs);
+  `product-architect` addresses `human`, `boss`, `scrum-master`, `developer`,
+  `senior-developer` and `qa-reviewer`; `qa-reviewer` addresses `human`,
+  `boss`, `scrum-master`, `developer`, `senior-developer`,
+  `product-architect` and `devops-maintainer`; `devops-maintainer` addresses
+  `human`, `boss`, `scrum-master`, `developer`, `senior-developer` and
+  `qa-reviewer`. Read the example file for the exact matrix rather than
+  duplicating it here. The real file is machine-local (gitignored); the
+  example is committed and copied by setup on first run.
 
   - An agent's role lives in `config/agents.json`: `{"name": "<agent>", ...,
     "role": "coordinator"}`. Adding another coordinator needs no policy edit -
