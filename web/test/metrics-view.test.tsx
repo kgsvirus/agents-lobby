@@ -401,14 +401,14 @@ describe('filter bar', () => {
 });
 
 describe('recent events panel', () => {
-  it('renders at most 20 rows newest first with the category chips', async () => {
+  it('renders at most 5 rows newest first with the category chips', async () => {
     stubMetrics(OVERVIEW, { events: events(25, ['task', 'blocker', 'approval', 'message']) });
     vi.stubGlobal('EventSource', vi.fn((url: string) => new FakeEventSource(url)));
     render(<MetricsView />);
     await waitFor(() => expect(screen.getByText('Recent events')).toBeTruthy());
     const list = screen.getByRole('list', { name: 'Recent events' });
     const rows = within(list).getAllByRole('listitem');
-    expect(rows).toHaveLength(20);
+    expect(rows).toHaveLength(5);
     expect(within(rows[0] as HTMLElement).getByText('task')).toBeTruthy();
     const chips = rows.map((row) => {
       for (const chip of ['task', 'blocker', 'approve', 'msg']) {

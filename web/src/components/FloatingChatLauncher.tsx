@@ -2,7 +2,7 @@
 
 // Reusable floating conversation launcher: a round button pinned bottom-right
 // that opens an overlay chat panel. The caller enables it per module and names
-// the conversation; only Projects enables it (for the boss conversation).
+// the conversation; Projects and Metrics enable it (for the boss conversation).
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { MessageSquare, X } from 'lucide-react';
 import type { Agent, View } from '../lib/api';

@@ -354,16 +354,18 @@ describe('ALL portfolio view', () => {
       expect(screen.queryByRole('button', { name: label })).toBeNull();
     }
 
-    // One app-level SSE stream plus the Projects floating-chat overlay stream,
-    // and one roster fetch on entering Projects.
-    expect(FakeEventSource.instances).toHaveLength(2);
+    // One app-level SSE stream plus the Projects floating-chat overlay stream
+    // and the closed Metrics stream (D54 default landing), and one roster fetch
+    // on entering Projects.
+    expect(FakeEventSource.instances).toHaveLength(3);
     const rosterCalls = () =>
       fetchMock.mock.calls.filter(([url]) => String(url) === '/api/coordination/agents').length;
     expect(rosterCalls()).toBe(1);
 
-    // Presence stays event-driven from the shared typing frames.
+    // Presence stays event-driven from the shared typing frames (the app-level
+    // stream is the last one created).
     act(() => {
-      FakeEventSource.instances[0]!.emit(
+      FakeEventSource.instances[2]!.emit(
         'typing',
         JSON.stringify({ name: 'Quill', phase: 'typing' }),
       );
@@ -371,7 +373,7 @@ describe('ALL portfolio view', () => {
     await waitFor(() => expect(within(beta).getByLabelText('Quill: typing')).toBeTruthy());
     expect(within(portfolio).getByText(/2 working/i)).toBeTruthy();
     expect(within(portfolio).getByText(/0 offline/i)).toBeTruthy();
-    expect(FakeEventSource.instances).toHaveLength(2);
+    expect(FakeEventSource.instances).toHaveLength(3);
     expect(rosterCalls()).toBe(1);
 
     // Clicking a card opens that project (tabs are project-scoped).

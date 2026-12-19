@@ -3,12 +3,18 @@
 Status: FINAL for implementation (2026-12-19). The design brief in task #108 is
 human-approved (2026-12-19); this document turns it into a buildable contract and
 resolves the twelve review findings recorded on the task. Boss rulings of 2026-12-19
-(human-delegated, recorded on task #108, item #71) are applied throughout: default
-landing stays Chat; additive data only, no destructive clearing; date filter
+(human-delegated, recorded on task #108, item #71) are applied throughout: additive
+data only, no destructive clearing; date filter
 default all-time; error rate = (failed + interrupted) / sessions-with-usage in the
 selected window; recent events from the lobby event stream (stored activity + SSE);
 usage/spend routes are human/boss-only. No production code here.
 Owner: Jap (product-architect). Plan: `docs/superpowers/plans/2026-12-19-metrics-module-plan.md`.
+
+Change note (human, 2026-12-19, task #164 / D54): the default landing is now the
+dashboard (Metrics) on every fresh load/reload, the recent-events panel shows the
+5 newest rows, and the floating boss chat launcher is enabled in Metrics as well
+as Projects. This supersedes the task #108 ruling "default landing stays Chat" and
+the earlier 20-row panel cap; the plan file is left as history.
 
 Read the brief on task #108 and the mockup `web/public/mockups/metrics-module.html`
 first. Mock-only parts (not requirements): the daily chart's bar heights and the two
@@ -53,7 +59,9 @@ work on PC, tablet and mobile - not just Metrics - becomes a checked requirement
   behaviour; the full metrics read is a separate port method (section 6.1).
 - No change to Office: it is the excluded stub (SCRUM-OPERATIONS s13). It keeps its
   rail entry and "Coming soon" panel and is not part of the responsive audit.
-- No change to which module the dashboard lands on: default stays Chat (section 4.1).
+- The default landing module is not changed by this spec's original ruling either
+  way; D54 (2026-12-19, task #164) sets it to Metrics (see the change note and
+  section 4.1).
 - No open loopback read for usage/spend: both metrics routes are human/boss-only
   authenticated routes (section 6.5).
 - No edits to SCRUM-OPERATIONS.md by this feature (boss-maintained; s12 already
@@ -67,8 +75,9 @@ work on PC, tablet and mobile - not just Metrics - becomes a checked requirement
   Chat room, Projects, Office (settings stays pinned at the bottom).
 - Metrics takes the first position with its own icon (lucide-react, already a
   dependency) and accessible label `Metrics`.
-- Default landing module stays Chat: `useState<Module>('chat')` is unchanged. Metrics
-  sits first in the rail for reach; landing does not change.
+- Default landing module is Metrics (D54, human change 2026-12-19: superseded by task
+  #164; previously "default stays Chat"): `useState<Module>('metrics')`. Metrics
+  sits first in the rail for reach; every fresh load/reload lands on it.
 - While the Metrics module is active the left app sidebar is not rendered (it is the
   Chat/Projects navigation and Metrics has none): the content area is full width, the
   ContentBar breadcrumb is `Metrics`, and the ContentBar's sidebar trigger is hidden
@@ -241,8 +250,9 @@ and the event chips of section 4.9.
   read, plus live updates over the existing SSE channel `GET /api/events`. The server
   composes rows; the client renders `{ category, text, ts }` with no client-side
   label logic beyond the chip.
-- Rows: newest first, capped at 20 (`~20` rows; the client renders at most 20 even if
-  more arrive). Chip label per category as in the mockup: `task` -> `task`,
+- Rows: newest first, capped at 5 (D54, human change 2026-12-19: the mockup shows 5;
+  the earlier ~20 was drift; the client renders at most 5 even if more arrive). Chip
+  label per category as in the mockup: `task` -> `task`,
   `blocker` -> `blocker`, `approval` -> `approve`, `message` -> `msg`. Time: relative
   age on the right (`2m`, `18m`, `1h`, `3h`, `5h`; compact form without "ago").
 - Live updates: while the Metrics module is mounted, the client subscribes to
@@ -622,7 +632,8 @@ interface MetricsOverview {
 **`GET /api/metrics/recent-events`** - query `project?` (non-empty registered project
 name), `limit?` (integer 1..50, default 20). Returns `{ events: RecentEventRow[] }`
 per section 6.4. Same auth and `project` validation as the overview. Re-fetches on
-SSE frames and on Refresh replace the rendered list (client keeps at most 20).
+SSE frames and on Refresh replace the rendered list (the API default 20 and the
+limit range are unchanged; the client renders at most 5, D54).
 
 ### 6.6 Server module layout and wiring
 
@@ -795,8 +806,8 @@ the task owns:
 4. Delivery health is pooled across the registered projects when All projects is
    selected, and single-project when filtered (reporting metrics builder takes a
    project list); it is not date-filtered.
-5. Default landing module stays Chat; Metrics is first in the rail and renders without
-   the left sidebar.
+5. Default landing module is Metrics (D54, 2026-12-19: supersedes the earlier
+   "stays Chat"); Metrics is first in the rail and renders without the left sidebar.
 6. Cost uses `input*rate_in + (output+reasoning)*rate_out + cache_read*rate_cache_read`
    from the catalog at read time; cache write excluded; unpriced is `-`, never $0; the
    catalog is cached 60 minutes with stale fallback.

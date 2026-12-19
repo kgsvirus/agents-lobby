@@ -38,7 +38,7 @@ const FEED_EVENT_TYPES = [
 ] as const;
 
 const EVENT_DEBOUNCE_MS = 500;
-const EVENTS_CAP = 20;
+const EVENTS_CAP = 5;
 const TABLE_PAGE_SIZE = 10;
 
 const CHIP_LABEL: Record<RecentEventRow['category'], string> = {

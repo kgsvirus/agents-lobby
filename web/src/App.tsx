@@ -23,9 +23,9 @@ import { fetchCoordinationAgents, type CoordinationAgent, type PresenceState } f
 import { typingInView } from './lib/typing';
 import type { ProjectView } from './lib/projectViews';
 
-// The floating boss launcher is enabled only for the Projects module today;
-// another module joins by adding its id to FLOATING_CHAT_MODULES.
-const FLOATING_CHAT_MODULES: readonly string[] = ['projects'];
+// The floating boss launcher is enabled for Projects and Metrics (D54,
+// 2026-12-19); another module joins by adding its id to FLOATING_CHAT_MODULES.
+const FLOATING_CHAT_MODULES: readonly string[] = ['projects', 'metrics'];
 const BOSS_CONVERSATION: View = { kind: 'boss' };
 
 // Client-side only (static export; no SSR data fetching, no Server Actions,
@@ -33,7 +33,9 @@ const BOSS_CONVERSATION: View = { kind: 'boss' };
 // effect, not in the initializer: the page is prerendered at build time, so
 // render-path localStorage access would break the export (and hydration).
 export default function App() {
-  const [module, setModule] = useState<Module>('chat');
+  // D54 (human, 2026-12-19): every fresh load/reload lands on the dashboard;
+  // no persistence - the rail still switches freely until the next reload.
+  const [module, setModule] = useState<Module>('metrics');
   const [agents, setAgents] = useState<Agent[]>([]);
   const [view, setView] = useState<View>({ kind: 'boss' });
   // Chat list: expanded by default (empty collapsed set on first load); the

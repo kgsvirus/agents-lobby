@@ -29,6 +29,32 @@ const AGENTS = [{ name: 'Mani', project: 'TaskFlow', role: 'developer' }];
 const PHASES = ['Planning', 'Requirements', 'System Design', 'Implementation plan', 'Implementation', 'Testing', 'Deployment', 'Maintenance'];
 const STATUSES = ['To do', 'On-going', 'Ready for testing', 'Testing', 'For approval', 'Done'];
 
+// Minimal overview payload: a fresh load lands on Metrics (D54), so the app
+// fetches the metrics reads before any launcher interaction.
+const OVERVIEW = {
+  generated_at: '2026-12-19T00:00:00.000Z',
+  scope: { project: null, projects: ['TaskFlow'], range: { since: null, until: null } },
+  sessions: { total: 0, excluded_unmatched: 0, truncated: false, by_outcome: { succeeded: 0, failed: 0, interrupted: 0, unknown: 0 } },
+  kpis: {
+    delivery_health: {
+      min_sample: 3,
+      completion: { value: null, completed: 0, committed: 0, sprints: 0, sufficient: false },
+      cycle_time: { sample: 0, sufficient: false, median_ms: null, mean_ms: null, min_ms: null, max_ms: null },
+      lead_time: { sample: 0, sufficient: false, median_ms: null, mean_ms: null, min_ms: null, max_ms: null },
+      review_turnaround: { sample: 0, sufficient: false, median_ms: null, mean_ms: null, min_ms: null, max_ms: null },
+    },
+    tokens: { headline: 0, input: 0, output: 0, reasoning: 0, cache_read: 0 },
+    spend: { usd: null, priced_sessions: 0, total_sessions: 0, catalog_available: true, catalog_stale: false },
+    error_rate: { value: null, failed: 0, interrupted: 0, denominator: 0 },
+    busiest_agent: null,
+  },
+  by_project: [],
+  by_model: [],
+  table: [],
+  daily: [],
+  daily_truncated_sessions: 0,
+};
+
 const TASK = {
   id: 1,
   project: 'TaskFlow',
@@ -78,6 +104,8 @@ function stubApp(initialBoss: Message[] = [], options: { hasMore?: boolean; olde
     if (url.startsWith('/api/sprints?')) return jsonResponse(200, []);
     if (url === '/api/coordination/agents')
       return jsonResponse(200, { agents: [], sessionWindow: { truncated: false, limit: 300 } });
+    if (url.startsWith('/api/metrics/overview')) return jsonResponse(200, OVERVIEW);
+    if (url.startsWith('/api/metrics/recent-events')) return jsonResponse(200, { events: [] });
     if (url === '/prompt' && init?.method === 'POST') {
       const body = JSON.parse(String(init.body)) as Record<string, unknown>;
       prompts.push(body);
@@ -115,14 +143,19 @@ const openProject = async () => {
 };
 
 describe('floating chat launcher', () => {
-  it('mounts only in Projects, opens/closes from the corner, survives tab switches and manages focus', async () => {
+  it('mounts in Projects AND Metrics (not Chat or Office), opens/closes from the corner, survives tab switches and manages focus', async () => {
     stubApp([bossMsg(1, 'Boss greeting')]);
     render(<App />);
+    // D54: a fresh render lands on Metrics and the launcher mounts there too.
+    expect(screen.queryByRole('button', { name: 'Chat with Boss' })).not.toBeNull();
+    fireEvent.click(screen.getByLabelText('Chat room'));
+    expect(screen.queryByRole('button', { name: 'Chat with Boss' })).toBeNull();
+    fireEvent.click(screen.getByLabelText('Office'));
     expect(screen.queryByRole('button', { name: 'Chat with Boss' })).toBeNull();
     fireEvent.click(screen.getByLabelText('Projects'));
     expect(await screen.findByRole('button', { name: 'Chat with Boss' })).toBeTruthy();
-    fireEvent.click(screen.getByLabelText('Office'));
-    expect(screen.queryByRole('button', { name: 'Chat with Boss' })).toBeNull();
+    fireEvent.click(screen.getByLabelText('Metrics'));
+    expect(await screen.findByRole('button', { name: 'Chat with Boss' })).toBeTruthy();
     fireEvent.click(screen.getByLabelText('Projects'));
     fireEvent.click(await screen.findByText('TaskFlow'));
     expect(await screen.findByText('Board card')).toBeTruthy();
@@ -161,7 +194,7 @@ describe('floating chat launcher', () => {
   it('shows an unread badge for a new boss message while closed, clears it on open and never shows it while open', async () => {
     stubApp([bossMsg(1, 'Boss greeting')]);
     await openProject();
-    await waitFor(() => expect(FakeEventSource.instances).toHaveLength(2));
+    await waitFor(() => expect(FakeEventSource.instances).toHaveLength(3));
     expect(screen.queryByLabelText(/unread message/i)).toBeNull();
 
     const overlayStream = FakeEventSource.instances[1]!;
@@ -201,8 +234,10 @@ describe('floating chat launcher', () => {
       { hasMore: true, older: [bossMsg(10, 'Older boss message')] },
     );
     await openProject();
-    await waitFor(() => expect(FakeEventSource.instances).toHaveLength(2));
-    const appStream = FakeEventSource.instances[0]!;
+    // Fresh-load order (D54): [0] MetricsView stream, [1] the launcher's
+    // overlay stream, [2] the app-level chat stream.
+    await waitFor(() => expect(FakeEventSource.instances).toHaveLength(3));
+    const appStream = FakeEventSource.instances[2]!;
     const overlayStream = FakeEventSource.instances[1]!;
 
     fireEvent.click(screen.getByRole('button', { name: 'Chat with Boss' }));
