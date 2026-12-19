@@ -548,7 +548,7 @@ export function SprintPanel({
                   <>
                     <select
                       aria-label="Carryover target"
-                      className="h-8 rounded-md border border-border bg-background px-2 text-sm"
+                      className="h-8 max-w-full rounded-md border border-border bg-background px-2 text-sm"
                       value={carryoverTo}
                       onChange={(event) => setCarryoverTo(event.target.value)}
                     >
@@ -652,7 +652,7 @@ export function SprintPanel({
             <div className="mt-2 flex flex-wrap items-center gap-1.5">
               <select
                 aria-label="Backlog item to schedule"
-                className="h-8 rounded-md border border-border bg-background px-2 text-sm"
+                className="h-8 max-w-full rounded-md border border-border bg-background px-2 text-sm"
                 value={scheduleId}
                 onChange={(event) => setScheduleId(event.target.value)}
               >

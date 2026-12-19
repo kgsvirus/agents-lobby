@@ -274,41 +274,43 @@ export function CoordinationPanel({
         ) : agentsInProject.length === 0 ? (
           <p className="mt-1 text-sm text-muted-foreground">No agents visible.</p>
         ) : (
-          <table className="mt-1 w-full text-left text-sm">
-            <thead>
-              <tr className="text-[10px] tracking-[0.06em] text-muted-foreground uppercase">
-                <th className="font-medium">Name</th>
-                <th className="font-medium">Role</th>
-                <th className="font-medium">Presence</th>
-                <th className="font-medium">Open tasks</th>
-                <th className="font-medium">Last activity</th>
-              </tr>
-            </thead>
-            <tbody>
-              {agentsInProject.map((agent) => (
-                <tr key={agent.name}>
-                  <td>{agent.name}</td>
-                  <td>{agentLabel(agent.agent, agent.role) ?? '-'}</td>
-                  <td>
-                    <span
-                      className={cn(
-                        'rounded-full px-1.5 py-0.5 text-[10px] font-medium',
-                        PRESENCE_CLASS[agent.presence.state],
-                      )}
-                    >
-                      {agent.presence.state}
-                    </span>
-                  </td>
-                  <td>{agent.workload.openTasks}</td>
-                  <td>
-                    {agent.presence.lastActivityAt === null
-                      ? '-'
-                      : hh(agent.presence.lastActivityAt)}
-                  </td>
+          <div className="mt-1 overflow-x-auto">
+            <table className="w-full min-w-[480px] text-left text-sm">
+              <thead>
+                <tr className="text-[10px] tracking-[0.06em] text-muted-foreground uppercase">
+                  <th className="font-medium">Name</th>
+                  <th className="font-medium">Role</th>
+                  <th className="font-medium">Presence</th>
+                  <th className="font-medium">Open tasks</th>
+                  <th className="font-medium">Last activity</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
+              </thead>
+              <tbody>
+                {agentsInProject.map((agent) => (
+                  <tr key={agent.name}>
+                    <td>{agent.name}</td>
+                    <td>{agentLabel(agent.agent, agent.role) ?? '-'}</td>
+                    <td>
+                      <span
+                        className={cn(
+                          'rounded-full px-1.5 py-0.5 text-[10px] font-medium',
+                          PRESENCE_CLASS[agent.presence.state],
+                        )}
+                      >
+                        {agent.presence.state}
+                      </span>
+                    </td>
+                    <td>{agent.workload.openTasks}</td>
+                    <td>
+                      {agent.presence.lastActivityAt === null
+                        ? '-'
+                        : hh(agent.presence.lastActivityAt)}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         )}
         <p className="mt-1.5 text-[11px] text-muted-foreground">
           Presence composes the live-session probe with the in-memory activity tracker. The
@@ -434,7 +436,7 @@ export function CoordinationPanel({
           <div className="mt-1 flex flex-wrap items-center gap-1.5">
             <select
               aria-label="Assigned task to deliver"
-              className="h-8 rounded-md border border-border bg-background px-2 text-sm"
+              className="h-8 max-w-full rounded-md border border-border bg-background px-2 text-sm"
               value={deliverId}
               onChange={(event) => setDeliverId(event.target.value)}
             >
